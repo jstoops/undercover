@@ -317,21 +317,21 @@ From the lab, for each claim, where a claim the agent didn't decide counts as a 
 
 **Success criteria**
 
-- [ ] After `npm run seed` and with `npm run dev` running, a dispatch at N=3 starts from the dashboard. Partway through, every process listening on port 8002 is killed, which stops `npm run dev`. On Windows: `Get-NetTCPConnection -LocalPort 8002 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`
-- [ ] After `npm run dev` starts again, that dispatch shows as stopped. A dispatch at N=25 carries on its claims with the same threads and failure counts, and works the rest
-- [ ] The start times show the claims of the N=25 dispatch running at once, and the run takes well under the sum of its claims' times
-- [ ] For claims worked from the start, the time per claim is about the same as at N=3. If it is slower, the report says where the time goes
-- [ ] No claim fails for want of a connection, and `pg_stat_activity` shows no more than 12 connections for the user `postgres` during the dispatch, through the Supabase MCP server
-- [ ] Claims held for sign-off wait. One signed off in the browser shows as paid within five seconds
-- [ ] Each claim has one decision and at most one payment, checked through the Supabase MCP server
-- [ ] Langfuse's API finds the N=25 dispatch's claims together by its tag
-- [ ] An evaluation of the evaluation set at N=25, and one of the held-out set's `tiny` claims at N=5, appear on the scoreboard with every measure. The queue page's counts are the same before and after
-- [ ] The documents describe the product as it now is:
+- [x] After `npm run seed` and with `npm run dev` running, a dispatch at N=3 starts from the dashboard. Partway through, every process listening on port 8002 is killed, which stops `npm run dev`. On Windows: `Get-NetTCPConnection -LocalPort 8002 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`
+- [x] After `npm run dev` starts again, that dispatch shows as stopped. A dispatch at N=25 carries on its claims with the same threads and failure counts, and works the rest
+- [x] The start times show the claims of the N=25 dispatch running at once, and the run takes well under the sum of its claims' times
+- [x] For claims worked from the start, the time per claim is about the same as at N=3. If it is slower, the report says where the time goes
+- [x] No claim fails for want of a connection, and `pg_stat_activity` shows no more than 12 connections for the user `postgres` during the dispatch, through the Supabase MCP server
+- [x] Claims held for sign-off wait. One signed off in the browser shows as paid within five seconds
+- [x] Each claim has one decision and at most one payment, checked through the Supabase MCP server
+- [x] Langfuse's API finds the N=25 dispatch's claims together by its tag
+- [x] An evaluation of the evaluation set at N=25, and one of the held-out set's `tiny` claims at N=5, appear on the scoreboard with every measure. The queue page's counts are the same before and after
+- [x] The documents describe the product as it now is:
   - `docs/SPEC.md`: working the queue and what the team needs to see, with its Rules untouched
   - `docs/TECH_STACK.md`: the dispatcher, the default model, the pools and the new operations
   - `docs/PROCESS.md`: these runs in place of the five-claim cap
   - `docs/CODE_STANDARDS.md`: rules 10 and 13, the agent's fifth part, and the new structure checks
   - `docs/STATUS.md`: what's built, how to run it and what the live runs showed
-- [ ] `npm run check` passes in full with `.env` moved out of the way, and `.env` is put back
+- [x] `npm run check` passes in full with `.env` moved out of the way, and `.env` is put back
 
 **Cost.** The live runs work about 55 claims. In the lab, 25 claims on GPT-6 Luna cost about a cent. The product's agent makes more calls per claim because it looks sections up, so I expect well under a dollar in all. The scoreboard will show the exact figure.

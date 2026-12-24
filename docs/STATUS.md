@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md` and durable state from `docs/PLAN_DURABLE.md` are built, and `docs/PLAN_SWARM.md` is under way. A dispatcher with no model works the queue with up to 25 claim agents at once. Each looks up what it needs, decides its claim and pays it. A payout over $1,000 waits for a handler, and the agent picks the claim up when they sign off. Work that is stopped partway carries on in the next dispatch. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
+The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md` and the swarm from `docs/PLAN_SWARM.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. Each looks up what it needs, decides its claim and pays it. A payout over $1,000 waits for a handler, and the agent picks the claim up when they sign off. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
 
 After the harness build, a code review (`docs/HUMAN_REVIEW_HARNESS.md`) found problems in the code and the instructions:
 
@@ -15,7 +15,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 
 - `uv sync` and `npm install` install everything.
 - `.env` needs `OPENROUTER_API_KEY` and `DATABASE_URL`, Supabase's session pooler connection string. Langfuse's three keys turn tracing on.
-- `npm run seed` creates or resets the queue on Supabase: every claim goes back to waiting, with no decisions, payments, steps or runs. Run it once before the first `npm run dev`, and again before working the queue afresh, since a decided claim is final. It is safe while the app is running, but not during a run. It leaves the agent's old saved threads in the database, where nothing looks them up again.
+- `npm run seed` creates or resets the queue on Supabase: every claim goes back to waiting, with no decisions, payments, steps, dispatches or evaluations. Run it once before the first `npm run dev`, and again before working the queue afresh, since a decided claim is final. It is safe while the app is running, but not during a run. It leaves the agent's old saved threads in the database, where nothing looks them up again.
 - `npm run dev` starts the backend on port 8000, the agent's service on port 8002 and the dashboard at http://localhost:5173. The service doesn't reload when its code changes, so restart it.
 - A dispatch works every claim in progress and every waiting claim, oldest submitted first. Start one on the queue page, with 1 to 25 claim agents at once. Only one runs at a time. The service prints a line per claim, such as "CLM-1001: approve $420.00, paid".
 - `uv run -m agent CLM-1001` works one claim, or carries on with it, outside any dispatch.
@@ -88,7 +88,7 @@ The rules the backend enforces:
 - `request_dispatch` asks the agent's service to start a dispatch and creates nothing itself. It passes on the service's 409 while a run is going, and answers 503 when the service isn't running. The service then calls `start_dispatch`.
 - `get_current_dispatch` adds a summary once the dispatch has ended, built from the claims' records each time it is read.
 - `stop_runs`, called when the agent's service starts, marks a run still running as stopped, and ends its open work at the last step recorded. Its claims stay in progress for the next dispatch.
-- An evaluation works copies of a labelled set, the queue's 25 claims or the 25 held out, or just a set's five `tiny` ones. A copy holds the claim as submitted, under a new id such as `CLM-100301`, and has its run's id in `evaluation_id`. Copies never show in `list_claims`, no dispatch works them, and `sign_off_claim` refuses them.
+- An evaluation works copies of a labelled set, the queue's 25 claims or the 25 held out, or just a set's five `tiny` ones. A copy holds the claim as submitted, under a new id such as `CLM-100301`, and has its run's id in `evaluation_id`. Copies never show in `list_claims`, no dispatch works them, and `sign_off_claim` refuses them. An approved copy of $1,000 or less gets a payment record like any other claim, so leave copies out of any count of payments.
 - `scoring.py` holds the measures as plain functions. A claim the agent didn't decide counts as a referral. An evaluation has no measures while it runs. One that stopped has them, over all its claims.
 
 The backend holds at most 4 connections to Supabase. A request waits for one without holding a thread (`get_db`), because waiting requests could otherwise fill the thread pool and stall the ones that hold the connections. A request that only reads, or makes one change, uses `StatementDb`, which saves the round trips that open and close a transaction.
@@ -104,7 +104,7 @@ The UnderCover Agent, in six modules, each with one job:
 - `harness.py`: the model, the claim agent's graph and checkpointers, running it on a claim, and tracing.
 - `dispatcher.py`: works a run's claims, up to N at once, with no model.
 - `service.py`: the agent's web service, which the backend calls. It starts dispatches and evaluations, one at a time, and pays a claim after a sign-off.
-  Stopped during a dispatch, it leaves at once, and the next dispatch carries on.
+  Stopped during a dispatch, it leaves at once, and the next dispatch carries on. On Windows, ending `npm run dev` by any means but Ctrl-C can leave the backend and the service running, so check ports 8000 and 8002.
 - `__main__.py`: the `uv run -m agent CLM-1001` command.
 
 The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`):
@@ -144,7 +144,7 @@ React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`),
 
 ### `e2e/`
 
-Playwright tests of the queue, the instructions, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a handler's sign-off reaching the agent's service (`e2e/agent-service.ts` stands in for it) a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
+Playwright tests of the queue, the instructions, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a handler's sign-off reaching the agent's service (`e2e/agent-service.ts` stands in for it), a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
 
 ### Other
 
@@ -224,4 +224,37 @@ A rehearsal on Supabase, in a schema of its own and with a stub model that takes
 
 No claim failed for want of a connection in any of them. What's left is the round trips to Supabase, about 60 ms each, on 4 connections for the backend and 4 for the agent's saved progress.
 
-The agent's accuracy against the handlers' decisions isn't measured yet.
+The live runs on December 24, 2026, on GPT-6 Luna at low effort, after one reseed:
+
+| Run | Claims | Time per claim | Whole run | Model cost |
+|---|---|---|---|---|
+| Dispatch at N=3, killed partway | 6 finished, 3 cut off | 11 s for those finished | 31 s | $0.0072 |
+| Dispatch at N=25 | 19, 3 of them carried on | 21 s | 30 s | $0.0173 |
+| Evaluation set at N=25 | 25 | 31 s | 43 s | $0.0010 a claim |
+| Held-out set's `tiny` claims at N=5 | 5 | 14 s | 21 s | $0.0010 a claim |
+
+- After the kill, the first dispatch showed as stopped. The second carried on CLM-1003, CLM-1004 and CLM-1012 on the same threads, with no failure counted. All 19 of its claims started within 3 seconds of each other, and their times add up to 394 seconds.
+- Claims take about twice as long at N=25 as at N=3, or longer. Langfuse shows the model isn't the reason: it took 8 seconds a claim in the dispatch and 7 in the evaluation, the same as at N=5. The rest is the database. The tool calls took 1.4 seconds a claim at N=5, 5 in the dispatch and 10 in the evaluation, and saving progress and steps grew too, as the claims share 4 connections in each process. The runs still finish far sooner than at N=3.
+- `pg_stat_activity` showed 9 connections for the user `postgres` with 17 claims in progress. No claim failed for want of one.
+- CLM-1003 ($3,750.00), signed off in the browser, was paid 1.7 seconds after the click.
+- All 55 claims have one decision, and none has more than one payment. Langfuse finds the 19 claims of the second dispatch by the tag `dispatch-2`.
+- One copy failed its first try, because the model stopped without recording a decision, and was decided on its second.
+
+The agent against our handlers:
+
+| | Decision accuracy | Accuracy | Cost of mistakes | Straight through |
+|---|---|---|---|---|
+| Evaluation set, 25 claims | 88% | 80% | $2,066.00 | 88% |
+| Held-out set, 5 `tiny` claims | 100% | 100% | $0.00 | 80% |
+
+The five misses on the evaluation set:
+
+| Claim | The agent | The handler |
+|---|---|---|
+| CLM-1008 | approve $2,040.00 | approve $2,240.00 |
+| CLM-1019 | approve $210.00 | refer |
+| CLM-1022 | approve $70.00 | approve $155.00 |
+| CLM-1023 | decline | refer |
+| CLM-1025 | approve $71.00 | refer |
+
+Three of the five are claims a handler would have referred, which the agent decided itself. This is one run, and the same claim can come out differently on the next. The instructions haven't been changed in answer to these results.

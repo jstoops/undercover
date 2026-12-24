@@ -54,7 +54,10 @@ If a phase stretches a module past its job, refactor it in that phase rather tha
 - Add tests with each change. Tests never call a model; use a stub model, passed in the way the product passes its model.
 - Outside a plan, commit each change once you have checked it.
 - Run `npm run check` before you hand work over.
-- For a live run with the real model, run `npm run seed` first and cap the run at five claims.
+- For live runs with the real model, run `npm run seed` once first and keep to the runs the brief or the plan names. For a change to how claims are worked, those are:
+  - a dispatch at N=3, killed partway, then one at N=25 that carries on its claims
+  - a sign-off in the browser, paid within five seconds
+  - an evaluation of the evaluation set at N=25, and one of the held-out set's `tiny` claims at N=5
 - Never use `git commit --no-verify`.
 - Never lower a threshold, turn off a rule or exclude a file to get a green run. If a rule looks wrong, stop and ask.
 - Keep `docs/STATUS.md` up to date.
