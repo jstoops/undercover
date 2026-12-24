@@ -270,14 +270,14 @@ The agent's service has one operation, `resume_claim`: `POST /claims/{claim_id}/
 
 **Success criteria**
 
-- [ ] pytest: signing off through the API, with the backend's call wired to the real service app and a stub model, ends with the claim paid once, with the handler and the time
-- [ ] pytest: when the service is called, the sign-off is already saved, as seen from another connection
-- [ ] pytest: with the service unreachable, the sign-off returns 200, is saved, and the claim is in progress. The next run pays it
-- [ ] pytest: the service answers 202, and a second call for a paid claim changes nothing
-- [ ] Playwright: signing off on the dashboard reaches the stand-in on port 8003 with the claim's id, and the claim shows In progress
-- [ ] With `npm run dev` running, `npm run e2e` passes, and neither the queue on Supabase nor the service on port 8002 sees it
-- [ ] On Windows, `npm run dev` starts all three, and Ctrl-C leaves nothing listening on 5173, 8000 or 8002
-- [ ] `npm run check` passes
+- [x] pytest: signing off through the API, with the backend's call wired to the real service app and a stub model, ends with the claim paid once, with the handler and the time
+- [x] pytest: when the service is called, the sign-off is already saved, as seen from another connection
+- [x] pytest: with the service unreachable, the sign-off returns 200, is saved, and the claim is in progress. The next run pays it
+- [x] pytest: the service answers 202, and a second call for a paid claim changes nothing
+- [x] Playwright: signing off on the dashboard reaches the stand-in on port 8003 with the claim's id, and the claim shows In progress
+- [x] With `npm run dev` running, `npm run e2e` passes, and neither the queue on Supabase nor the service on port 8002 sees it
+- [x] On Windows, `npm run dev` starts all three, and Ctrl-C leaves nothing listening on 5173, 8000 or 8002
+- [x] `npm run check` passes
 
 ## Phase 6: The live run and the handover
 

@@ -7,6 +7,14 @@ import {
 // The backend's API, driven the way the agent drives it: every path the
 // end-to-end tests call is here. The tests never run a model.
 
+/** The stand-in for the agent's service, in e2e/agent-service.ts. */
+export const AGENT_SERVICE = "http://127.0.0.1:8003";
+
+/** The claims the backend has asked the agent's service to pick back up. */
+export async function resumedClaims(request: APIRequestContext) {
+  return (await (await request.get(AGENT_SERVICE)).json()) as string[];
+}
+
 async function ok(response: Promise<APIResponse>) {
   expect((await response).ok()).toBe(true);
 }

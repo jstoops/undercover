@@ -35,7 +35,6 @@ def run(argv: list[str], model: BaseChatModel, claims: harness.ClaimAgent) -> No
 
 if __name__ == "__main__":
     load_dotenv(override=True)
-    with harness.checkpointer() as saver:
-        chosen = harness.model()
-        graph = harness.claim_graph(chosen, saver)
-        run(sys.argv[1:], chosen, harness.ClaimAgent(graph, harness.tracing()))
+    chosen = harness.model()
+    with harness.open_claim_agent(chosen) as opened:
+        run(sys.argv[1:], chosen, opened)

@@ -19,7 +19,8 @@ def test_a_claims_status_changes_in_one_place():
     assert homes(r"update\(claims\)") == ["claims.py"]
 
 
-def test_one_way_to_reach_the_database():
+def test_one_way_to_reach_the_database_and_the_agent():
     assert set(homes(r"create_engine\(")) == {"db.py"}
+    assert set(homes(r"httpx\.Client\(")) == {"agent_service.py"}
     assert homes(r"sqlite3|\btext\(") == []
     assert homes(r"execute\(\s*f?\"") == []

@@ -399,6 +399,13 @@ class ClaimAgent:
         return Command(resume=claim["sign_off"]) if saved.interrupts else None
 
 
+@contextmanager
+def open_claim_agent(model: BaseChatModel) -> Iterator[ClaimAgent]:
+    """Open the claim agent on Supabase and Langfuse, for either entry point."""
+    with checkpointer() as saver:
+        yield ClaimAgent(claim_graph(model, saver), tracing())
+
+
 def work_claim(claim_id: str, claims: ClaimAgent) -> str:
     """Work one named claim, carrying on with it if it was stopped partway."""
     if claim_id in [claim["claim_id"] for claim in api.claims_in_progress()]:

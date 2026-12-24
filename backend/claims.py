@@ -2,9 +2,10 @@
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from sqlalchemy import Connection, RowMapping, Table, Update, insert, select, update
 
+from backend import agent_service
 from backend.db import Db, found, now
 from backend.models import (
     Claim,
@@ -263,7 +264,9 @@ def require_signatory(db: Connection, handler_id: str) -> None:
 
 
 @router.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
-def sign_off_claim(claim_id: str, sign_off: SignOffInput, db: Db) -> Claim:
+def sign_off_claim(
+    claim_id: str, sign_off: SignOffInput, db: Db, background: BackgroundTasks
+) -> Claim:
     """Sign off an approval over $1,000 as a handler, so the agent can pay it."""
     with db.begin():
         require_status(lock_claim(db, claim_id), "awaiting_sign_off")
@@ -271,4 +274,6 @@ def sign_off_claim(claim_id: str, sign_off: SignOffInput, db: Db) -> Claim:
         signed = {"handler_id": sign_off.handler_id, "signed_off_at": now()}
         db.execute(insert(sign_offs).values(claim_id=claim_id, **signed))
         set_status(db, claim_id, "in_progress")
-        return load_claim(db, claim_id)
+        claim = load_claim(db, claim_id)
+    background.add_task(agent_service.resume_claim, claim_id)
+    return claim

@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { addStep, decide, pay, readSection, startClaim } from "./api";
+import {
+  addStep,
+  decide,
+  pay,
+  readSection,
+  resumedClaims,
+  startClaim,
+} from "./api";
 
 test("a claim's page shows it in full", async ({ page }) => {
   await page.goto("/claims/CLM-1002");
@@ -100,6 +107,7 @@ test("a handler signs off a held payment", async ({ page, request }) => {
   await page.getByRole("button", { name: "Sign off" }).click();
   await expect(page.locator(".claim-header")).toContainText("In progress");
   await expect(decision).toContainText("The agent is paying this claim");
+  await expect.poll(() => resumedClaims(request)).toEqual(["CLM-1012"]);
   expect((await pay(request, "CLM-1012", 1500)).ok()).toBe(true);
   await expect(page.locator(".claim-header")).toContainText("Decided");
   await expect(decision).toContainText("Paid $1,500.00");
