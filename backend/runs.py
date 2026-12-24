@@ -1,11 +1,25 @@
 """Runs of the dispatcher: starting one, ending it, and what it did and cost."""
 
+from collections import Counter
+
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import Connection, func, insert, select, update
 
+from backend import agent_service
 from backend.claims import claim_summaries
 from backend.db import Db, StatementDb, found, now
-from backend.models import Run, RunClaim, RunInput, RunKind, RunStatus
+from backend.models import (
+    AgentsInput,
+    Dispatch,
+    DispatchSummary,
+    HeldPayout,
+    Run,
+    RunClaim,
+    RunInput,
+    RunKind,
+    RunStatus,
+    Status,
+)
 from backend.tables import claims, run_claims, runs
 from backend.work import close_stopped, seconds_between, work_by_claim
 
@@ -69,6 +83,34 @@ def end_run(db: Connection, run_id: int, status: RunStatus, finished_at: str) ->
     db.execute(update(runs).where(runs.c.run_id == run_id).values(ended))
 
 
+def summarize(listed: list[RunClaim]) -> DispatchSummary:
+    """Say how a dispatch's claims stand now, from their records."""
+    decided = Counter(claim.decision for claim in listed)
+    ids: dict[Status, list[str]] = {}
+    for claim in listed:
+        ids.setdefault(claim.status, []).append(claim.claim_id)
+    return DispatchSummary(
+        approved=decided["approve"],
+        declined=decided["decline"],
+        referred=decided["refer"],
+        awaiting_sign_off=[
+            HeldPayout(claim_id=claim.claim_id, payout=claim.payout or 0)
+            for claim in listed
+            if claim.status == "awaiting_sign_off"
+        ],
+        left_for_handler=ids.get("left_for_handler", []),
+        in_progress=ids.get("in_progress", []),
+        waiting=ids.get("waiting", []),
+    )
+
+
+@router.post("/agent/dispatches", operation_id="request_dispatch", status_code=202)
+def request_dispatch(asked: AgentsInput) -> AgentsInput:
+    """Ask the agent's service to start a dispatch with this many claim agents."""
+    agent_service.start_dispatch(asked.agents)
+    return asked
+
+
 @router.post("/dispatches", operation_id="start_dispatch")
 def start_dispatch(run: RunInput, db: Db) -> Run:
     """Start a dispatch on each claim in progress or waiting, oldest submitted first."""
@@ -83,11 +125,15 @@ def start_dispatch(run: RunInput, db: Db) -> Run:
 
 
 @router.get("/dispatches/current", operation_id="get_current_dispatch")
-def get_current_dispatch(db: StatementDb) -> Run | None:
-    """Read the latest dispatch with its claims, or nothing before the first."""
+def get_current_dispatch(db: StatementDb) -> Dispatch | None:
+    """Read the latest dispatch with its claims, and its summary once it has ended."""
     dispatches = select(func.max(runs.c.run_id)).where(runs.c.kind == "dispatch")
     latest = db.execute(dispatches).scalar()
-    return load_run(db, latest) if latest else None
+    if latest is None:
+        return None
+    run = load_run(db, latest)
+    summary = None if run.status == "running" else summarize(run.claims)
+    return Dispatch(**run.model_dump(), summary=summary)
 
 
 @router.get("/runs/{run_id}", operation_id="get_run")

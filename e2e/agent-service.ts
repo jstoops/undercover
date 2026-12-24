@@ -1,15 +1,23 @@
 import { createServer } from "node:http";
+import { text } from "node:stream/consumers";
 
-// Stands in for the agent's service: it notes each claim the backend asks it to
-// pick back up, and a GET lists them. It never works a claim.
+// Stands in for the agent's service: it notes each request the backend makes, to
+// pick a claim back up or to start a run, and a GET lists them. It never works a
+// claim.
 
-const resumed: string[] = [];
+const asked: { path: string; body: unknown }[] = [];
+
+async function note(path: string, body: Promise<string>) {
+  asked.push({ path, body: JSON.parse((await body) || "null") as unknown });
+}
 
 createServer((request, response) => {
-  const claimId = /^\/claims\/(.+)\/resume$/.exec(request.url ?? "")?.[1];
-  if (request.method === "POST" && claimId) resumed.push(claimId);
-  response.writeHead(claimId ? 202 : 200, {
-    "Content-Type": "application/json",
+  const posted = request.method === "POST";
+  const noted = posted ? note(request.url ?? "", text(request)) : null;
+  void Promise.resolve(noted).then(() => {
+    response.writeHead(posted ? 202 : 200, {
+      "Content-Type": "application/json",
+    });
+    response.end(JSON.stringify(asked));
   });
-  response.end(JSON.stringify(resumed));
 }).listen(8003, "127.0.0.1");

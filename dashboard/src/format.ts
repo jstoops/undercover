@@ -2,6 +2,11 @@ const dollars = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
 });
+const smallDollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 4,
+});
 const day = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeZone: "UTC",
@@ -15,6 +20,19 @@ const clock = new Intl.DateTimeFormat("en-US", { timeStyle: "medium" });
 /** An amount in US dollars, such as $1,250.00. */
 export function money(amount: number): string {
   return dollars.format(amount);
+}
+
+/** What the model cost, which is often under a cent, such as $0.0021. */
+export function modelCost(amount: number): string {
+  return smallDollars.format(amount);
+}
+
+/** A length of time, such as 42 s or 3 min 5 s. */
+export function duration(seconds: number): string {
+  const whole = Math.round(seconds);
+  const minutes = Math.floor(whole / 60);
+  const rest = `${String(whole % 60)} s`;
+  return minutes === 0 ? rest : `${String(minutes)} min ${rest}`;
 }
 
 /** A calendar date such as 2026-06-18, shown as Jun 18, 2026. */

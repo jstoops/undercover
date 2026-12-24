@@ -1,8 +1,10 @@
+import httpx
 import pytest
 from sqlalchemy import update
 
+from backend import agent_service
 from backend.db import engine
-from backend.tables import steps, work
+from backend.tables import claims, steps, work
 
 RUN = {"agents": 3, "model": "openai/gpt-6-luna", "effort": "low"}
 
@@ -20,28 +22,32 @@ def start_work(client, claim_id, run_id):
     return started.json()["work_id"]
 
 
+def settle(client, claim_id, decision, payout=0.0):
+    start_claim(client, claim_id)
+    client.post(
+        f"/api/claims/{claim_id}/decision",
+        json={
+            "decision": decision,
+            "payout": payout,
+            "reason": "The wording settles it.",
+            "policy_section": "Section 5, Baggage and Personal Effects",
+        },
+    )
+
+
 def current(client):
     return client.get("/api/dispatches/current").json()
 
 
 def at(table, **values):
-    """Set the times on a table's rows, which the tests can't wait for."""
+    """Set values on every row of a table, such as times the tests can't wait for."""
     with engine().begin() as db:
         db.execute(update(table).values(values))
 
 
 def test_a_dispatch_lists_its_claims_oldest_first(client):
     assert current(client) is None
-    start_claim(client, "CLM-1002")
-    client.post(
-        "/api/claims/CLM-1002/decision",
-        json={
-            "decision": "decline",
-            "payout": 0,
-            "reason": "The wording excludes it.",
-            "policy_section": "Section 5, Baggage and Personal Effects",
-        },
-    )
+    settle(client, "CLM-1002", "decline")
     start_claim(client, "CLM-1003")
     run = start_run(client).json()
     assert run | RUN == run
@@ -118,3 +124,80 @@ def test_a_run_keeps_its_own_cost_and_time(client):
         client.post(f"/api/work/{work_id}/finish")
     costs = [client.get(f"/api/runs/{n}").json()["cost"] for n in (1, 2, 3)]
     assert costs == [0.25, 0.625, 0]
+
+
+def test_the_summary_comes_from_the_records(client):
+    at(claims, failures=1)
+    kept = [f"CLM-{n}" for n in range(1001, 1008)]
+    start_run(client)
+    settle(client, kept[0], "approve", 420)
+    client.post(f"/api/claims/{kept[0]}/payment", json={"amount": 420})
+    settle(client, kept[1], "approve", 3750)
+    settle(client, kept[2], "decline")
+    settle(client, kept[3], "refer")
+    start_claim(client, kept[4])
+    failure = {"thread_id": "t1", "reason": "Boom"}
+    client.post(f"/api/claims/{kept[4]}/failure", json=failure)
+    start_claim(client, kept[5])
+    assert current(client)["summary"] is None
+    client.post("/api/runs/1/finish")
+    summary = current(client)["summary"]
+    waiting = summary.pop("waiting")
+    assert summary == {
+        "approved": 2,
+        "declined": 1,
+        "referred": 1,
+        "awaiting_sign_off": [{"claim_id": kept[1], "payout": 3750}],
+        "left_for_handler": [kept[4]],
+        "in_progress": [kept[5]],
+    }
+    assert (len(waiting), kept[6] in waiting) == (19, True)
+    client.post(f"/api/claims/{kept[1]}/sign-off", json={"handler_id": "HND-01"})
+    assert set(current(client)["summary"]["in_progress"]) == {kept[1], kept[5]}
+    client.post(f"/api/claims/{kept[1]}/payment", json={"amount": 3750})
+    after = current(client)["summary"]
+    assert (after["approved"], after["awaiting_sign_off"]) == (2, [])
+    assert after["in_progress"] == [kept[5]]
+
+
+def answers(monkeypatch, answer):
+    """Stand in for the agent's service, and note what it is asked."""
+    asked = []
+
+    def handle(request):
+        asked.append((request.url.path, request.content))
+        return answer(request)
+
+    stub = httpx.Client(transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(agent_service, "client", stub)
+    return asked
+
+
+def test_a_dispatch_is_asked_for_and_never_created_by_the_backend(client, monkeypatch):
+    asked = answers(monkeypatch, lambda _: httpx.Response(202))
+    answer = client.post("/api/agent/dispatches", json={"agents": 7})
+    assert (answer.status_code, answer.json()) == (202, {"agents": 7})
+    assert asked == [("/dispatches", b'{"agents":7}')]
+    assert current(client) is None
+    for agents in (0, 26):
+        refused = client.post("/api/agent/dispatches", json={"agents": agents})
+        assert refused.status_code == 422
+    assert len(asked) == 1
+
+
+def test_the_services_refusal_is_passed_on(client, monkeypatch):
+    busy = {"detail": "A dispatch or an evaluation is already running"}
+    answers(monkeypatch, lambda _: httpx.Response(409, json=busy))
+    refused = client.post("/api/agent/dispatches", json={"agents": 3})
+    assert (refused.status_code, refused.json()) == (409, busy)
+
+
+def test_a_start_says_when_the_service_is_away(client, monkeypatch):
+    def refuse(_):
+        raise httpx.ConnectError("Nobody is listening")
+
+    answers(monkeypatch, refuse)
+    away = client.post("/api/agent/dispatches", json={"agents": 3})
+    assert away.status_code == 503
+    assert away.json()["detail"] == "The agent's service isn't running"
+    assert current(client) is None

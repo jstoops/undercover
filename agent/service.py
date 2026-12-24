@@ -3,6 +3,7 @@
 uv run -m agent.service starts it, and the backend calls it.
 """
 
+import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from threading import Lock
@@ -15,6 +16,7 @@ from pydantic import BaseModel
 from agent import api, dispatcher, harness
 
 HOST, PORT = "127.0.0.1", 8002
+STOP_SECONDS = 1
 
 
 class DispatchInput(BaseModel):
@@ -33,7 +35,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 def create_app(claims: harness.ClaimAgent) -> FastAPI:
     """Build the service around the claim agent it runs."""
     app = FastAPI(title="The UnderCover Agent", lifespan=lifespan)
-    running = Lock()
+    running = app.state.running = Lock()
 
     def begin(start: Callable[[], api.Json], background: BackgroundTasks) -> None:
         """Start a run and work it, after answering; refuse while one is going."""
@@ -71,7 +73,19 @@ def create_app(claims: harness.ClaimAgent) -> FastAPI:
     return app
 
 
+def serve(claims: harness.ClaimAgent) -> None:
+    """Run the service until it is stopped, and leave at once if a run is going.
+
+    Its claim agents would otherwise keep the process alive until every claim is
+    worked. They save each step, so the next dispatch carries on from there.
+    """
+    app = create_app(claims)
+    uvicorn.run(app, host=HOST, port=PORT, timeout_graceful_shutdown=STOP_SECONDS)
+    if app.state.running.locked():
+        os._exit(0)
+
+
 if __name__ == "__main__":
     load_dotenv(override=True)
     with harness.open_claim_agent(harness.model()) as claims:
-        uvicorn.run(create_app(claims), host=HOST, port=PORT)
+        serve(claims)

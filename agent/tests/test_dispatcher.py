@@ -1,7 +1,6 @@
 """The dispatcher on the real backend and the real claim agent, with a stub model."""
 
 import threading
-import time
 from dataclasses import replace
 from typing import Any
 
@@ -46,26 +45,34 @@ def claim(claim_id="CLM-1001"):
     return api.get_claim(claim_id)
 
 
-class Watched(ClaimStub):
-    """Declines every claim, and counts how many it is working at once."""
+class Watched:
+    """Counts the claims being worked at once, holding the first until N are."""
 
-    now: set[str] = set()
-    peaks: list[int] = []
+    def __init__(self, claims, agents):
+        self.claims, self.agents = claims, agents
+        self.lock, self.reached = threading.Lock(), threading.Event()
+        self.now = self.peak = 0
 
-    def _generate(self, messages, *args, **kwargs):
-        name = threading.current_thread().name
-        self.now.add(name)
-        self.peaks.append(len(self.now))
-        time.sleep(0.05)
-        self.now.discard(name)
-        return super()._generate(messages, *args, **kwargs)
+    def run_claim(self, claim_id, run):
+        with self.lock:
+            self.now += 1
+            self.peak = max(self.peak, self.now)
+            if self.now == self.agents:
+                self.reached.set()
+        self.reached.wait(10)
+        try:
+            return self.claims.run_claim(claim_id, run)
+        finally:
+            with self.lock:
+                self.now -= 1
 
 
 @pytest.mark.parametrize("agents", [1, 3])
 def test_never_more_than_n_at_once(queue, agents):
-    model = Watched(actions={c: [DECLINE] for c in queue(8)}, now=set(), peaks=[])
-    run = dispatch(claim_agent(model), agents)
-    assert max(model.peaks) == agents
+    model = ClaimStub(actions={c: [DECLINE] for c in queue(8)})
+    watched = Watched(claim_agent(model), agents)
+    run = dispatch(watched, agents)
+    assert watched.peak == agents
     assert run["status"] == "finished"
     assert {c["status"] for c in run["claims"]} == {"decided"}
 

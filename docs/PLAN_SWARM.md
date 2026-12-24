@@ -262,15 +262,15 @@ From the lab, for each claim, where a claim the agent didn't decide counts as a 
 
 **Success criteria**
 
-- [ ] API: N of 0 or 26 gives 422. With the service away, `request_dispatch` gives 503 with "The agent's service isn't running" and creates no run
-- [ ] pytest: the summary matches a dispatch with one of each outcome: approved and paid, held, declined, referred, left for a handler and still in progress. It changes when the held payout is signed off and paid
-- [ ] pytest: the backend creates no run itself when a dispatch is requested
-- [ ] vitest: the form's default and limits, a refusal shown to the handler, the panel while running, the summary, and the empty state
-- [ ] Playwright: starting a dispatch with N=7 reaches the stand-in with 7. A dispatch the test plays out through the API fills in the panel without a reload and ends with its summary
-- [ ] Playwright: the instructions page shows one set of instructions, read only
-- [ ] With the service, backend and dashboard running on a stub model and SQLite, Ctrl-C during a dispatch leaves nothing listening on their ports, on Windows
-- [ ] Checked in the Playwright MCP browser, light and dark mode and at 390 pixels wide: the panel reads clearly with 25 claims, with no console errors
-- [ ] `npm run check` passes
+- [x] API: N of 0 or 26 gives 422. With the service away, `request_dispatch` gives 503 with "The agent's service isn't running" and creates no run
+- [x] pytest: the summary matches a dispatch with one of each outcome: approved and paid, held, declined, referred, left for a handler and still in progress. It changes when the held payout is signed off and paid
+- [x] pytest: the backend creates no run itself when a dispatch is requested
+- [x] vitest: the form's default and limits, a refusal shown to the handler, the panel while running, the summary, and the empty state
+- [x] Playwright: starting a dispatch with N=7 reaches the stand-in with 7. A dispatch the test plays out through the API fills in the panel without a reload and ends with its summary
+- [x] Playwright: the instructions page shows one set of instructions, read only
+- [x] With the service, backend and dashboard running on a stub model and SQLite, Ctrl-C during a dispatch leaves nothing listening on their ports, on Windows
+- [x] Checked in the Playwright MCP browser, light and dark mode and at 390 pixels wide: the panel reads clearly with 25 claims, with no console errors
+- [x] `npm run check` passes
 
 ## Phase 4: Evaluations, scored in the backend
 

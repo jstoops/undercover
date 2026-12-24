@@ -17,7 +17,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 - `.env` needs `OPENROUTER_API_KEY` and `DATABASE_URL`, Supabase's session pooler connection string. Langfuse's three keys turn tracing on.
 - `npm run seed` creates or resets the queue on Supabase: every claim goes back to waiting, with no decisions, payments, steps or runs. Run it once before the first `npm run dev`, and again before working the queue afresh, since a decided claim is final. It is safe while the app is running, but not during a run. It leaves the agent's old saved threads in the database, where nothing looks them up again.
 - `npm run dev` starts the backend on port 8000, the agent's service on port 8002 and the dashboard at http://localhost:5173. The service doesn't reload when its code changes, so restart it.
-- A dispatch works every claim in progress and every waiting claim, oldest submitted first. `POST http://127.0.0.1:8002/dispatches` with `{"agents": 3}` starts one with 3 claim agents at once. The service prints a line per claim, such as "CLM-1001: approve $420.00, paid".
+- A dispatch works every claim in progress and every waiting claim, oldest submitted first. Start one on the queue page, with 1 to 25 claim agents at once. Only one runs at a time. The service prints a line per claim, such as "CLM-1001: approve $420.00, paid".
 - `uv run -m agent CLM-1001` works one claim, or carries on with it, outside any dispatch.
 - The backend must be running for any of these. Each claim makes several model calls on your OpenRouter key: `openai/gpt-6-luna` at low reasoning effort, or the model in `MODEL_NAME`, which runs with no reasoning effort set.
 - `OPENROUTER_IGNORE` in `.env` lists the OpenRouter providers to skip, separated by commas. It defaults to `wafer`, which ignored GLM 5.3 Flash's low reasoning setting in the Week 1 Day 4 lab. Set it to nothing to skip none.
@@ -64,6 +64,7 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 | `start_work` | `POST /api/claims/{claim_id}/work` |
 | `add_model_call` | `POST /api/work/{work_id}/model-calls` |
 | `finish_work` | `POST /api/work/{work_id}/finish` |
+| `request_dispatch` | `POST /api/agent/dispatches` |
 | `start_dispatch` | `POST /api/dispatches` |
 | `get_current_dispatch` | `GET /api/dispatches/current` |
 | `get_run` | `GET /api/runs/{run_id}` |
@@ -79,6 +80,8 @@ The rules the backend enforces:
 - `pay_claim` pays only an approved claim, and only for the exact payout. Over $1,000 it refuses with a 403 until a handler signs off, whatever the agent does. The payment copies who signed off and when.
 - `sign_off_claim` records a handler's sign-off and puts the claim back in progress. Once that is saved and answered, `agent_service.py` asks the agent's service to pick the claim up. If the service can't be reached, the sign-off stands and the next run pays the claim.
 - A run has a number of claim agents, the model and its effort, a status (`running`, `finished` or `stopped`), its times and its claims in order, chosen when it starts. Its cost and time on each claim are its own, failed attempts included.
+- `request_dispatch` asks the agent's service to start a dispatch and creates nothing itself. It passes on the service's 409 while a run is going, and answers 503 when the service isn't running. The service then calls `start_dispatch`.
+- `get_current_dispatch` adds a summary once the dispatch has ended, built from the claims' records each time it is read.
 - `stop_runs`, called when the agent's service starts, marks a run still running as stopped, and ends its open work at the last step recorded. Its claims stay in progress for the next dispatch.
 
 The backend holds at most 4 connections to Supabase. A request waits for one without holding a thread (`get_db`), because waiting requests could otherwise fill the thread pool and stall the ones that hold the connections. A request that only reads, or makes one change, uses `StatementDb`, which saves the round trips that open and close a transaction.
@@ -94,6 +97,7 @@ The UnderCover Agent, in six modules, each with one job:
 - `harness.py`: the model, the claim agent's graph and checkpointers, running it on a claim, and tracing.
 - `dispatcher.py`: works a run's claims, up to N at once, with no model.
 - `service.py`: the agent's web service, which the backend calls. It starts dispatches, one at a time, and pays a claim after a sign-off.
+  Stopped during a dispatch, it leaves at once, and the next dispatch carries on.
 - `__main__.py`: the `uv run -m agent CLM-1001` command.
 
 The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`):
@@ -122,7 +126,7 @@ The instructions (`backend/instructions/claim.md`) are written from the policy w
 
 React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`), following the system's light or dark mode. The title and the menu are in a bar across the top.
 
-- The queue (`/`): the latest dispatch, with its status, N and where each of its claims stands; a count for each status (Waiting, In progress, Waiting for sign-off, Decided and Left for a handler, in Bright red), which you can click to filter, and the claims with their status, decision and payout. It refreshes every 2 seconds.
+- The queue (`/`): a form to start a dispatch; the latest dispatch, with its status, N, model cost, time, where each of its claims stands and, once it ends, its summary; a count for each status (Waiting, In progress, Waiting for sign-off, Decided and Left for a handler, in Bright red), which you can click to filter, and the claims with their status, decision and payout. It refreshes every 2 seconds.
 - A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment and a sign-off form, and "The agent is paying this claim" in between; what the agent read, such as "Claims manual, 7. Interpretation notes"; the agent's steps as they arrive, in plain words, such as "Read the claims manual, section 7", and any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
 - The instructions (`/instructions`): the claim agent's, read only, with their Markdown shown as headings, lists and code.
 
@@ -130,7 +134,7 @@ React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`),
 
 ### `e2e/`
 
-Playwright tests of the queue, the instructions, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a handler's sign-off reaching the agent's service (`e2e/agent-service.ts` stands in for it) and a dispatch's claims being worked. `e2e/run.spec.ts` is the only test that starts a dispatch. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
+Playwright tests of the queue, the instructions, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a handler's sign-off reaching the agent's service (`e2e/agent-service.ts` stands in for it) and a dispatch from its start to its summary. `e2e/run.spec.ts` is the only test that starts a dispatch. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
 
 ### Other
 

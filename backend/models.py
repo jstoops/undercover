@@ -232,8 +232,11 @@ class Handler(BaseModel):
     can_approve_over_limit: bool
 
 
-class RunInput(BaseModel):
+class AgentsInput(BaseModel):
     agents: Agents
+
+
+class RunInput(AgentsInput):
     model: str = Field(min_length=1)
     effort: str | None
 
@@ -256,6 +259,25 @@ class Run(BaseModel):
     seconds: float
     cost: float
     claims: list[RunClaim]
+
+
+class HeldPayout(BaseModel):
+    claim_id: str
+    payout: float
+
+
+class DispatchSummary(BaseModel):
+    approved: int
+    declined: int
+    referred: int
+    awaiting_sign_off: list[HeldPayout]
+    left_for_handler: list[str]
+    in_progress: list[str]
+    waiting: list[str]
+
+
+class Dispatch(Run):
+    summary: DispatchSummary | None
 
 
 class SectionSummary(BaseModel):

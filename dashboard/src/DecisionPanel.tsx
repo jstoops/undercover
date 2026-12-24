@@ -1,8 +1,9 @@
-import { useState, type SyntheticEvent } from "react";
-import { paths, postJson, type Claim } from "./api";
+import { useState } from "react";
+import { paths, type Claim } from "./api";
 import { DecisionBadge } from "./Badges";
 import { dateTime, money } from "./format";
 import { useApi } from "./useApi";
+import { useSubmit } from "./useSubmit";
 
 interface Props {
   claim: Claim;
@@ -91,28 +92,17 @@ function SignOffForm({
 }: Readonly<{ claimId: string; onSignedOff: () => void }>) {
   const { data: handlers } = useApi(paths.handlers, false);
   const [handlerId, setHandlerId] = useState("");
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-
-  async function signOff(event: SyntheticEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(undefined);
-    try {
-      await postJson(paths.signOff(claimId), { handler_id: handlerId });
-      onSignedOff();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, error, submit } = useSubmit(
+    paths.signOff(claimId),
+    onSignedOff,
+  );
 
   return (
     <form
-      className="sign-off"
+      className="form"
       onSubmit={(event) => {
-        void signOff(event);
+        event.preventDefault();
+        void submit({ handler_id: handlerId });
       }}
     >
       <label htmlFor="handler">Handler</label>

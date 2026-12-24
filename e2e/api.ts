@@ -10,9 +10,13 @@ import {
 /** The stand-in for the agent's service, in e2e/agent-service.ts. */
 export const AGENT_SERVICE = "http://127.0.0.1:8003";
 
-/** The claims the backend has asked the agent's service to pick back up. */
-export async function resumedClaims(request: APIRequestContext) {
-  return (await (await request.get(AGENT_SERVICE)).json()) as string[];
+/** What the backend has asked the agent's service to do at a path. */
+export async function askedOfAgent(request: APIRequestContext, path: string) {
+  const asked = (await (await request.get(AGENT_SERVICE)).json()) as {
+    path: string;
+    body: unknown;
+  }[];
+  return asked.filter((one) => one.path === path).map(({ body }) => body);
 }
 
 async function ok(response: Promise<APIResponse>) {

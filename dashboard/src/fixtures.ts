@@ -2,9 +2,9 @@ import type {
   Claim,
   ClaimSummary,
   Customer,
+  Dispatch,
   Handler,
   Policy,
-  Run,
   Step,
 } from "./api";
 
@@ -265,7 +265,7 @@ export const queue: ClaimSummary[] = [
   },
 ];
 
-export const dispatch: Run = {
+export const dispatch: Dispatch = {
   run_id: 1,
   kind: "dispatch",
   agents: 3,
@@ -282,4 +282,5 @@ export const dispatch: Run = {
     seconds: claim.status === "awaiting_sign_off" ? 41.5 : 0,
     cost: claim.status === "waiting" ? 0 : 0.004,
   })),
+  summary: null,
 };

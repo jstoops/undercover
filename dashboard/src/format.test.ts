@@ -1,10 +1,29 @@
 import { expect, it } from "vitest";
-import { date, dateTime, humanize, money, time } from "./format";
+import {
+  date,
+  dateTime,
+  duration,
+  humanize,
+  modelCost,
+  money,
+  time,
+} from "./format";
 
 it("shows money in US dollars", () => {
   expect(money(1250)).toBe("$1,250.00");
   expect(money(0)).toBe("$0.00");
   expect(money(99.5)).toBe("$99.50");
+});
+
+it("shows what the model cost, down to a hundredth of a cent", () => {
+  expect(modelCost(0.00214)).toBe("$0.0021");
+  expect(modelCost(1.5)).toBe("$1.5000");
+});
+
+it("shows lengths of time", () => {
+  expect(duration(41.6)).toBe("42 s");
+  expect(duration(59.7)).toBe("1 min 0 s");
+  expect(duration(185)).toBe("3 min 5 s");
 });
 
 it("shows calendar dates as they are, whatever the time zone", () => {

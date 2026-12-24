@@ -157,6 +157,20 @@ export interface Run {
   claims: RunClaim[];
 }
 
+export interface DispatchSummary {
+  approved: number;
+  declined: number;
+  referred: number;
+  awaiting_sign_off: { claim_id: string; payout: number }[];
+  left_for_handler: string[];
+  in_progress: string[];
+  waiting: string[];
+}
+
+export interface Dispatch extends Run {
+  summary: DispatchSummary | null;
+}
+
 /** A path in the API, tagged with the type of its response. */
 export type ApiPath<T> = string & { readonly response?: T };
 
@@ -167,9 +181,10 @@ export const paths = {
   signOff: (id: string) => `/api/claims/${id}/sign-off` as ApiPath<Claim>,
   policy: (id: string) => `/api/policies/${id}` as ApiPath<Policy>,
   customer: (id: string) => `/api/customers/${id}` as ApiPath<Customer>,
+  requestDispatch: "/api/agent/dispatches" as ApiPath<{ agents: number }>,
   handlers: "/api/handlers" as ApiPath<Handler[]>,
   instructions: "/api/instructions" as ApiPath<Instructions>,
-  currentDispatch: "/api/dispatches/current" as ApiPath<Run | null>,
+  currentDispatch: "/api/dispatches/current" as ApiPath<Dispatch | null>,
 };
 
 async function request<T>(apiPath: ApiPath<T>, init?: RequestInit): Promise<T> {

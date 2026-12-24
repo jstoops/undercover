@@ -1,5 +1,5 @@
-import type { DecisionKind, Status } from "./api";
-import { DECISION_LABELS, STATUS_LABELS } from "./labels";
+import type { DecisionKind, RunStatus, Status } from "./api";
+import { DECISION_LABELS, RUN_LABELS, STATUS_LABELS } from "./labels";
 
 export function StatusBadge({ status }: Readonly<{ status: Status }>) {
   return (
@@ -15,4 +15,8 @@ export function DecisionBadge({
       {DECISION_LABELS[decision]}
     </span>
   );
+}
+
+export function RunBadge({ status }: Readonly<{ status: RunStatus }>) {
+  return <span className={`badge run-${status}`}>{RUN_LABELS[status]}</span>;
 }

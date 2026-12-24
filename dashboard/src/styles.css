@@ -444,6 +444,36 @@ td .mono {
   color: var(--ink-soft);
 }
 
+.form + .run-meta {
+  margin-top: 1.25rem;
+}
+
+.form [role="status"] {
+  margin: 0;
+}
+
+.run .facts {
+  margin-bottom: 1rem;
+}
+
+.run-summary {
+  margin-top: 1.25rem;
+}
+
+.run-summary h3 {
+  margin-top: 0;
+}
+
+.run-summary .facts {
+  margin-bottom: 0;
+}
+
+.claim-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
 .run-claims {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
@@ -656,7 +686,7 @@ tfoot th {
   font-size: 0.95rem;
 }
 
-/* The decision, the payment and sign-off. */
+/* The decision, the payment, and the forms to sign off and to start a run. */
 
 .decision-line {
   display: flex;
@@ -683,33 +713,35 @@ tfoot th {
   font-weight: 400;
 }
 
-.sign-off {
+.form {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
 }
 
-.sign-off label {
+.form label {
   font-weight: 600;
   letter-spacing: 0.05rem;
   text-transform: uppercase;
 }
 
-.sign-off select,
-.sign-off button {
+.form select,
+.form input,
+.form button {
   padding: 0.4rem 0.9rem;
   border-radius: var(--radius);
   font: inherit;
 }
 
-.sign-off select {
+.form select,
+.form input {
   border: 1px solid var(--ink-soft);
   background: var(--panel);
   color: var(--ink);
 }
 
-.sign-off button {
+.form button {
   border: 0;
   background: var(--accent-button);
   color: #ffffff;
@@ -719,12 +751,12 @@ tfoot th {
   cursor: pointer;
 }
 
-.sign-off button:disabled {
+.form button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.sign-off .alert {
+.form .alert {
   flex-basis: 100%;
   margin: 0;
 }

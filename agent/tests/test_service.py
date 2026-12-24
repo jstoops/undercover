@@ -70,7 +70,7 @@ def test_a_sign_off_stands_when_the_service_is_away(backend, held, monkeypatch, 
     stub = httpx.Client(transport=httpx.MockTransport(refuse))
     monkeypatch.setattr(agent_service, "client", stub)
     assert sign_off(backend).status_code == 200
-    assert "The agent will pay CLM-1003 on its next run" in caplog.text
+    assert "The next dispatch will pay CLM-1003" in caplog.text
     waiting = claim(backend)
     assert (waiting["status"], waiting["payment"]) == ("in_progress", None)
     assert work_claim(CLAIM, held) == "CLM-1003: approve $3,750.00, paid"

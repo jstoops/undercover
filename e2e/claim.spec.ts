@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
   addStep,
+  askedOfAgent,
   decide,
   pay,
   readSection,
-  resumedClaims,
   startClaim,
 } from "./api";
 
@@ -107,7 +107,9 @@ test("a handler signs off a held payment", async ({ page, request }) => {
   await page.getByRole("button", { name: "Sign off" }).click();
   await expect(page.locator(".claim-header")).toContainText("In progress");
   await expect(decision).toContainText("The agent is paying this claim");
-  await expect.poll(() => resumedClaims(request)).toEqual(["CLM-1012"]);
+  await expect
+    .poll(() => askedOfAgent(request, "/claims/CLM-1012/resume"))
+    .toHaveLength(1);
   expect((await pay(request, "CLM-1012", 1500)).ok()).toBe(true);
   await expect(page.locator(".claim-header")).toContainText("Decided");
   await expect(decision).toContainText("Paid $1,500.00");
