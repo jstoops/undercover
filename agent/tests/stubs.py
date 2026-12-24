@@ -15,6 +15,14 @@ from agent import harness
 REASON = "The delay was over the waiting period. The receipts total $420.00."
 
 
+def metered(result, tokens_in=100, tokens_out=20, cost=0.001):
+    """Give a reply the usage OpenRouter reports, unless its script set one."""
+    usage = {"prompt_tokens": tokens_in, "completion_tokens": tokens_out, "cost": cost}
+    for generation in result.generations:
+        generation.message.response_metadata.setdefault("token_usage", usage)
+    return result
+
+
 class StubModel(GenericFakeChatModel):
     """A chat model that gives scripted replies in place of a real model.
 
@@ -35,7 +43,7 @@ class StubModel(GenericFakeChatModel):
         self.seen.append(messages)
         if self.errors:
             raise self.errors.pop(0)
-        return super()._generate(messages, *args, **kwargs)
+        return metered(super()._generate(messages, *args, **kwargs))
 
 
 def script(*replies, errors=(), claims=None):
@@ -103,4 +111,4 @@ class ClaimStub(BaseChatModel):
             if isinstance(action, Exception):
                 raise action
             reply = calls("decide_claim", decision(claim_id, *action), "decide")
-        return ChatResult(generations=[ChatGeneration(message=reply)])
+        return metered(ChatResult(generations=[ChatGeneration(message=reply)]))

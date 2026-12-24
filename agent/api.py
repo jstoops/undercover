@@ -110,10 +110,32 @@ def start_claim(claim_id: str, thread_id: str) -> Json:
     return call("POST", f"/claims/{claim_id}/start", {"thread_id": thread_id})
 
 
-def add_step(claim_id: str, thread_id: str, kind: str, name: str, content: str) -> None:
+def step(thread_id: str, kind: str, name: str, content: str) -> Json:
+    """One step the agent took, as the backend records it."""
+    return {"thread_id": thread_id, "kind": kind, "name": name, "content": content}
+
+
+def add_step(claim_id: str, step: Json) -> None:
     """Record one step the agent took on a claim."""
-    step = {"thread_id": thread_id, "kind": kind, "name": name, "content": content}
     call("POST", f"/claims/{claim_id}/steps", step)
+
+
+def start_work(claim_id: str) -> int:
+    """Start a stretch of work on a claim and return its id."""
+    return call("POST", f"/claims/{claim_id}/work", {"run_id": None})["work_id"]
+
+
+def add_model_call(
+    work_id: int, tokens_in: int, tokens_out: int, cost: float, steps: list[Json]
+) -> None:
+    """Record a model call's tokens and cost, with the steps of its reply."""
+    used = {"tokens_in": tokens_in, "tokens_out": tokens_out, "cost": cost}
+    call("POST", f"/work/{work_id}/model-calls", {**used, "steps": steps})
+
+
+def finish_work(work_id: int) -> None:
+    """End a stretch of work on a claim."""
+    call("POST", f"/work/{work_id}/finish")
 
 
 def fail_claim(claim_id: str, thread_id: str, reason: str) -> Json:

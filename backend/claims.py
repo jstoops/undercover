@@ -118,11 +118,14 @@ def set_status(db: Connection, claim_id: str, status: Status) -> None:
     db.execute(update_claim(claim_id).values(status=status))
 
 
-def insert_step(db: Connection, claim_id: str, step: StepInput) -> Step:
-    """Record one step on a claim, in the caller's transaction."""
-    values = {"claim_id": claim_id, "created_at": now(), **step.model_dump()}
-    added = db.execute(insert(steps).values(values).returning(steps))
-    return Step.model_validate(dict(added.mappings().one()))
+def insert_steps(db: Connection, claim_id: str, taken: list[StepInput]) -> list[Step]:
+    """Record steps on a claim in their order, in the caller's transaction."""
+    common = {"claim_id": claim_id, "created_at": now()}
+    added = db.execute(
+        insert(steps).returning(steps, sort_by_parameter_order=True),
+        [common | step.model_dump() for step in taken],
+    )
+    return [Step.model_validate(dict(row)) for row in added.mappings()]
 
 
 @router.get("/claims", operation_id="list_claims")
@@ -153,7 +156,7 @@ def add_step(claim_id: str, step: StepInput, db: Db) -> Step:
     """Record one step the agent took on a claim."""
     with db.begin():
         load_claim(db, claim_id)
-        return insert_step(db, claim_id, step)
+        return insert_steps(db, claim_id, [step])[0]
 
 
 @router.get("/claims/{claim_id}/steps", operation_id="list_steps")
@@ -178,7 +181,7 @@ def fail_claim(claim_id: str, failure: FailureInput, db: Db) -> Claim:
         error = StepInput(
             thread_id=failure.thread_id, kind="error", name="", content=failure.reason
         )
-        insert_step(db, claim_id, error)
+        insert_steps(db, claim_id, [error])
         return load_claim(db, claim_id)
 
 

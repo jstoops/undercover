@@ -44,7 +44,7 @@ from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolInvocationError
-from langgraph.runtime import Runtime
+from langgraph.runtime import Runtime, get_runtime
 from langgraph.types import Command, RetryPolicy, interrupt
 from psycopg import Connection
 from psycopg.rows import DictRow, dict_row
@@ -55,7 +55,7 @@ from agent import api, tools
 
 SCHEMA = "undercover"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "z-ai/glm-5.3-flash"
+DEFAULT_MODEL = "openai/gpt-6-luna"
 DEFAULT_IGNORED_PROVIDERS = "wafer"
 MODEL_TIMEOUT = 120
 MODEL_RETRIES = 3
@@ -81,7 +81,7 @@ def ignored_providers() -> list[str]:
 
 
 def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or GLM 5.3 Flash by default."""
+    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
     name = os.getenv("MODEL_NAME")
     ignore = ignored_providers()
     return ChatOpenAI(
@@ -125,12 +125,39 @@ class ClaimState(TypedDict):
     payout: float
 
 
+@dataclass(frozen=True)
+class Work:
+    """The stretch of work a graph runs in, which isn't saved with its state."""
+
+    work_id: int
+
+
+def step(config: RunnableConfig, kind: str, name: str, content: str) -> api.Json:
+    """Make one step on the thread being run."""
+    return api.step(config.get("configurable", {})["thread_id"], kind, name, content)
+
+
 def record(
     state: ClaimState, config: RunnableConfig, kind: str, name: str, content: str
 ) -> None:
     """Record one step on the claim being worked."""
-    thread_id = config.get("configurable", {})["thread_id"]
-    api.add_step(state["claim_id"], thread_id, kind, name, content)
+    api.add_step(state["claim_id"], step(config, kind, name, content))
+
+
+def record_reply(reply: AIMessage, config: RunnableConfig, work_id: int) -> None:
+    """Record a model call: its tokens, its cost and the steps of its reply."""
+    steps = [step(config, "reply", "", reply.text)] if reply.text else []
+    for call in reply.tool_calls:
+        args = json.dumps(call["args"])
+        steps.append(step(config, "tool_call", call["name"], args))
+    usage = reply.response_metadata["token_usage"]
+    api.add_model_call(
+        work_id,
+        usage["prompt_tokens"],
+        usage["completion_tokens"],
+        usage["cost"],
+        steps,
+    )
 
 
 def record_result(
@@ -207,11 +234,7 @@ def claim_graph(model: BaseChatModel, checkpointer: BaseCheckpointSaver[Any]) ->
         if calls >= MODEL_CALL_LIMIT:
             raise RuntimeError(f"The agent reached its limit of {calls} model calls")
         reply = model_with_tools.invoke(state["messages"])
-        if reply.text:
-            record(state, config, "reply", "", reply.text)
-        for call in reply.tool_calls:
-            args = json.dumps(call["args"])
-            record(state, config, "tool_call", call["name"], args)
+        record_reply(reply, config, get_runtime(Work).context.work_id)
         return {"messages": [reply]}
 
     run_tools = ToolNode(
@@ -219,7 +242,7 @@ def claim_graph(model: BaseChatModel, checkpointer: BaseCheckpointSaver[Any]) ->
         handle_tool_errors=show_refusal,
         wrap_tool_call=record_result,
     )
-    builder = StateGraph(ClaimState)
+    builder = StateGraph(ClaimState, context_schema=Work)
     builder.set_node_defaults(
         retry_policy=RetryPolicy(
             max_attempts=BACKEND_RETRIES + 1,
@@ -373,6 +396,7 @@ class ClaimAgent:
             "metadata": {"langfuse_session_id": f"{claim_id}-{thread_id}"},
         }
         error = None
+        work_id = api.start_work(claim_id)
         try:
             # A clean context: under the queue agent this would run as a child of its
             # tool call, and Langfuse gives a session only to a top-level run.
@@ -380,10 +404,13 @@ class ClaimAgent:
                 self.graph.invoke,
                 self.next_input(claim, config),
                 config,
+                context=Work(work_id),
                 durability="sync",
             )
         except Exception as raised:  # One bad claim must never stop the run.
             error = f"{type(raised).__name__}: {raised}"[:300]
+        finally:
+            api.finish_work(work_id)
         claim = api.get_claim(claim_id)
         if claim["decision"]:
             return outcome(claim) + (f", after an error: {error}" if error else "")

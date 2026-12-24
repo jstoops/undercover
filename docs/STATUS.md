@@ -19,7 +19,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 - `npm run dev` starts the backend on port 8000, the agent's service on port 8002 and the dashboard at http://localhost:5173. The service doesn't reload when its code changes, so restart it.
 - `uv run -m agent` starts a run on every waiting claim. `uv run -m agent --cap 5` works up to five and leaves the rest waiting, which keeps a trial cheap. Each prints a line per claim, such as "CLM-1001: approve $420.00, paid", then the run's summary. A run first pays any claim that was signed off while the agent was away, and carries on with any that was stopped partway.
 - `uv run -m agent CLM-1001` works one claim with the claim agent alone, or carries on with it. It leaves other stopped claims for the next run.
-- The backend must be running for any of these. Start one queue run at a time: a new run takes over every claim in progress. Each claim makes several model calls on your OpenRouter key: `z-ai/glm-5.3-flash` at low reasoning effort, or the model in `MODEL_NAME`.
+- The backend must be running for any of these. Start one queue run at a time: a new run takes over every claim in progress. Each claim makes several model calls on your OpenRouter key: `openai/gpt-6-luna` at low reasoning effort, or the model in `MODEL_NAME`, which runs with no reasoning effort set.
 - `OPENROUTER_IGNORE` in `.env` lists the OpenRouter providers to skip, separated by commas. It defaults to `wafer`, which ignored GLM 5.3 Flash's low reasoning setting in the Week 1 Day 4 lab. Set it to nothing to skip none.
 - Without `DATABASE_URL` in its environment, the backend uses a local SQLite file, which `uv run -m backend.seed` resets. An `undercover.db` from before durable state has the old tables, so reset it first. The tests work this way. The agent itself always needs Supabase, to save its progress.
 - `npm run check` runs every check, including the Playwright tests, which start their own backend (port 8001), dashboard (port 5174) and stand-in for the agent's service (port 8003) on a fresh SQLite database, so they never touch the queue in `npm run dev`.
@@ -30,12 +30,13 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 
 FastAPI on the Supabase database in `DATABASE_URL` when that is in its environment, as `npm run dev` makes it. Otherwise it uses SQLite (`undercover.db` at the repo root, or the path in `UNDERCOVER_DB`), as the tests do. On Supabase, all our tables are in the `undercover` schema. The seed (`backend/seed.py`) loads the 25 claims in the queue, the policies, the customers (name, customer-since date and earlier claims only) and the handlers from `data/`. It never reads `data/evals/` or `data/security/`, and no operation serves them. The $1,000 limit comes from `data/company.json`.
 
-`main.py` puts the app together from four routers, all under `/api`:
+`main.py` puts the app together from five routers, all under `/api`:
 
 - `claims.py`: the queue and the rules for working a claim
 - `runs.py`: runs and their to-do lists
 - `records.py`: policies, customers, handlers, the documents and the instructions
 - `payout.py`: the payout rules, and what needs a handler's sign-off
+- `work.py`: the time and cost of the agent's work
 
 `tables.py` holds the tables and `db.py` the connection and the helpers the routers share. Every change to a claim's status goes through `set_status` in `claims.py`, and every query is SQLAlchemy Core, written once for both databases.
 
@@ -60,6 +61,9 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 | `decide_claim` | `POST /api/claims/{claim_id}/decision` |
 | `pay_claim` | `POST /api/claims/{claim_id}/payment` |
 | `sign_off_claim` | `POST /api/claims/{claim_id}/sign-off` |
+| `start_work` | `POST /api/claims/{claim_id}/work` |
+| `add_model_call` | `POST /api/work/{work_id}/model-calls` |
+| `finish_work` | `POST /api/work/{work_id}/finish` |
 | `start_run` | `POST /api/runs` |
 | `get_current_run` | `GET /api/runs/current` |
 | `save_todos` | `PUT /api/runs/{run_id}/todos` |
@@ -99,6 +103,7 @@ The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`)
 - Each reply, tool call, tool result and payment is posted to the backend as a step. If the agent is stopped between posting a step and saving it, that step can appear twice. The decision and the payment can't.
 - A refusal, or a call with bad arguments, goes back to the model as the tool's result. A model call that fails is retried up to 3 times, and a step whose backend call can't connect or times out up to 2 times. The 31st model call on a claim fails it.
 - An error before the decision calls `fail_claim`. An error after it leaves the claim in progress for the next run to pay. One bad claim never stops the run.
+- Each time the agent works on a claim is a stretch of `work`, timed from start to finish, so a wait for a sign-off falls between two stretches. Each model call records its tokens, OpenRouter's `usage.cost` and the steps of its reply in one call to the backend, against that stretch.
 - It reports in one line built from the claim's record, not from the model's reply.
 - Every claim is traced in Langfuse, in a session named `<claim id>-<thread id>`. A claim that waits for a sign-off has one trace from before it and one from after. Langfuse removed its sessions endpoint on November 16, 2026, so read a session through its observations endpoint, with `session_id`. An agent that is killed loses the trace it hadn't sent yet, but not its work.
 

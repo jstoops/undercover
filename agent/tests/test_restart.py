@@ -73,10 +73,10 @@ def test_a_step_the_backend_saved_is_not_done_twice(backend, saver, monkeypatch,
     """Stopped once the backend has the decision or payment, and the graph hasn't."""
     real_add_step = api.add_step
 
-    def add_step(claim_id, thread_id, kind, step_name, content):
-        if (kind, step_name) == ("tool_result", name):
+    def add_step(claim_id, step):
+        if (step["kind"], step["name"]) == ("tool_result", name):
             raise KeyboardInterrupt
-        real_add_step(claim_id, thread_id, kind, step_name, content)
+        real_add_step(claim_id, step)
 
     monkeypatch.setattr(api, "add_step", add_step)
     with pytest.raises(KeyboardInterrupt):

@@ -15,7 +15,7 @@ def payload(monkeypatch, **env):
 
 def test_the_default_model(monkeypatch):
     request = payload(monkeypatch)
-    assert request["model"] == "z-ai/glm-5.3-flash"
+    assert request["model"] == "openai/gpt-6-luna"
     assert request["reasoning_effort"] == "low"
     assert request["extra_body"] == {"provider": {"ignore": ["wafer"]}}
 

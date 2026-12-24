@@ -4,6 +4,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     Column,
+    Float,
     ForeignKey,
     Integer,
     MetaData,
@@ -117,6 +118,27 @@ runs = Table(
     Column("started_at", String, nullable=False),
     Column("finished_at", String),
     Column("summary", String),
+)
+
+work = Table(
+    "work",
+    metadata,
+    Column("work_id", Integer, primary_key=True),
+    Column("claim_id", ForeignKey("claims.claim_id"), nullable=False, index=True),
+    Column("run_id", ForeignKey("runs.run_id"), index=True),
+    Column("started_at", String, nullable=False),
+    Column("finished_at", String),
+    Column("seconds", Float),
+)
+
+model_calls = Table(
+    "model_calls",
+    metadata,
+    Column("call_id", Integer, primary_key=True),
+    Column("work_id", ForeignKey("work.work_id"), nullable=False, index=True),
+    Column("tokens_in", Integer, nullable=False),
+    Column("tokens_out", Integer, nullable=False),
+    Column("cost", Float, nullable=False),
 )
 
 todos = Table(

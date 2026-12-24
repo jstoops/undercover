@@ -70,6 +70,26 @@ class Step(StepInput):
     created_at: str
 
 
+class WorkInput(BaseModel):
+    run_id: int | None
+
+
+class ModelCallInput(BaseModel):
+    tokens_in: int = Field(ge=0)
+    tokens_out: int = Field(ge=0)
+    cost: float = Field(ge=0)
+    steps: list[StepInput]
+
+
+class Work(BaseModel):
+    work_id: int
+    claim_id: str
+    run_id: int | None
+    started_at: str
+    finished_at: str | None
+    seconds: float | None
+
+
 class Line(BaseModel):
     description: str
     amount: float = Field(ge=0)

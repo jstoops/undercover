@@ -64,5 +64,5 @@ def found(db: Connection, query: Select[Any], what: str) -> RowMapping:
 
 
 def now() -> str:
-    """Return the time now, in UTC."""
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    """Return the time now, in UTC, to the millisecond."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
