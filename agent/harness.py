@@ -26,9 +26,12 @@ from langchain.agents.middleware import (
     ToolRetryMiddleware,
     hook_config,
 )
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_openai import ChatOpenAI
+from langfuse.langchain import CallbackHandler
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import Command
@@ -74,6 +77,11 @@ def model() -> ChatOpenAI:
         timeout=MODEL_TIMEOUT,
         extra_body={"provider": {"ignore": ignore}} if ignore else None,
     )
+
+
+def tracing() -> list[BaseCallbackHandler]:
+    """Return Langfuse's tracing, or none when its keys aren't set."""
+    return [CallbackHandler()] if os.getenv("LANGFUSE_PUBLIC_KEY") else []
 
 
 def model_retries() -> ModelRetryMiddleware:
@@ -235,7 +243,7 @@ def failure(claim: api.Json, reason: str) -> str:
     return f"{claim['claim_id']}: failed ({reason}), back in the queue for another try"
 
 
-def try_claim(claim_id: str, agent: Agent) -> str:
+def try_claim(claim_id: str, agent: Agent, callbacks: list[BaseCallbackHandler]) -> str:
     """Have a claim agent work one claim, put right any failure, and report."""
     try:
         api.start_claim(claim_id)
@@ -243,9 +251,13 @@ def try_claim(claim_id: str, agent: Agent) -> str:
         return f"{refused.detail}, so there is nothing to do"
     context = ClaimContext(claim_id, thread_id=str(uuid.uuid4()))
     request = {"role": "user", "content": f"Please decide {claim_id}."}
+    config: RunnableConfig = {
+        "callbacks": callbacks,
+        "metadata": {"langfuse_session_id": f"{claim_id}-{context.thread_id}"},
+    }
     error = None
     try:
-        agent.invoke({"messages": [request]}, context=context)
+        agent.invoke({"messages": [request]}, config, context=context)
     except Exception as raised:  # One bad claim must never stop the run.
         error = f"{type(raised).__name__}: {raised}"[:300]
     claim = api.get_claim(claim_id)
@@ -255,15 +267,20 @@ def try_claim(claim_id: str, agent: Agent) -> str:
     return failure(api.fail_claim(claim_id, context.thread_id, reason), reason)
 
 
-def work_claim(claim_id: str, model: BaseChatModel) -> str:
+def work_claim(
+    claim_id: str, model: BaseChatModel, callbacks: list[BaseCallbackHandler]
+) -> str:
     """Work one claim with a claim agent of its own, and report in one line."""
-    return try_claim(claim_id, claim_agent(model))
+    return try_claim(claim_id, claim_agent(model), callbacks)
 
 
-def run_queue(cap: int, model: BaseChatModel) -> str:
+def run_queue(
+    cap: int, model: BaseChatModel, callbacks: list[BaseCallbackHandler]
+) -> str:
     """Work the waiting claims, up to the cap, and return the summary for handlers."""
     claims, queue = claim_agent(model), queue_agent(model)
-    run = tools.RunContext(api.start_run(cap), cap, partial(try_claim, agent=claims))
+    work = partial(try_claim, agent=claims, callbacks=callbacks)
+    run = tools.RunContext(api.start_run(cap), cap, work)
     request = f"Please work the queue. Your cap for this run is {cap} claims."
     try:
         state = queue.invoke(

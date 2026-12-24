@@ -170,15 +170,15 @@ The agent's service has one operation, `resume_claim`: `POST /claims/{claim_id}/
 
 **Success criteria**
 
-- [ ] pytest covers each rule: an item's limit and quantity, Electronics Plus, the cash limit, hotel nights and rooms, meals without receipts, the deductible, the benefit's maximum, the trip cost cap, and a total below zero
-- [ ] The lab's example (`POL-2201` is in the lab's own data, so on an Economy policy from our queue) gives the lab function's result to the cent, and so does a sweep of every plan and benefit, compared once by script
-- [ ] API: a payout of $1,000.00 has `needs_sign_off` false and $1,000.01 has it true. An unknown policy gives 404, and a line with no `quantity` gives 422
-- [ ] The OpenAPI test also checks nested inputs for optional fields, and passes
-- [ ] A test checks that the agent's benefits and kinds of line match the backend's
-- [ ] pytest, stub model: the agent calls `calculate_payout`, the result comes back to it, and both are recorded as steps
-- [ ] pytest: a claim's run carries the callbacks it was given and the session `<claim id>-<thread id>`. With no Langfuse keys there are no callbacks
-- [ ] After a reseed, `uv run -m agent CLM-1011` on the default model calls the payout tool, and Langfuse's API returns its session with a trace
-- [ ] `npm run check` passes
+- [x] pytest covers each rule: an item's limit and quantity, Electronics Plus, the cash limit, hotel nights and rooms, meals without receipts, the deductible, the benefit's maximum, the trip cost cap, and a total below zero
+- [x] The lab's example (`POL-2201` is in the lab's own data, so on an Economy policy from our queue) gives the lab function's result to the cent, and so does a sweep of every plan and benefit, compared once by script
+- [x] API: a payout of $1,000.00 has `needs_sign_off` false and $1,000.01 has it true. An unknown policy gives 404, and a line with no `quantity` gives 422
+- [x] The OpenAPI test also checks nested inputs for optional fields, and passes
+- [x] A test checks that the agent's benefits and kinds of line match the backend's
+- [x] pytest, stub model: the agent calls `calculate_payout`, the result comes back to it, and both are recorded as steps
+- [x] pytest: a claim's run carries the callbacks it was given and the session `<claim id>-<thread id>`. With no Langfuse keys there are no callbacks
+- [x] After a reseed, `uv run -m agent CLM-1011` on the default model calls the payout tool, and Langfuse's API returns its session with a trace (through the observations endpoint, because Langfuse removed its sessions endpoint on November 16, 2026)
+- [x] `npm run check` passes
 
 ## Phase 2: Our records on Supabase
 

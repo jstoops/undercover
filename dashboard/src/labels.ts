@@ -40,6 +40,7 @@ export const TOOL_LABELS: Partial<Record<string, string>> = {
   get_customer: "Read the customer's claim history",
   list_sections: "Looked up the contents",
   read_section: "Read a section",
+  calculate_payout: "Worked out the payout",
   decide_claim: "Recorded the decision",
   pay_claim: "Asked to pay",
 };

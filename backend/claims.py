@@ -5,7 +5,7 @@ import sqlite3
 
 from fastapi import APIRouter, HTTPException
 
-from backend.db import DATA, Db, found, now, one
+from backend.db import Db, found, now, one
 from backend.models import (
     Claim,
     ClaimSummary,
@@ -17,10 +17,8 @@ from backend.models import (
     Step,
     StepInput,
 )
+from backend.payout import APPROVAL_LIMIT, needs_sign_off
 
-APPROVAL_LIMIT: float = json.loads((DATA / "company.json").read_text(encoding="utf-8"))[
-    "payout_approval_limit"
-]
 TRIES = 2
 STATUS_TEXT: dict[Status, str] = {
     "waiting": "waiting",
@@ -169,7 +167,7 @@ def decide_claim(claim_id: str, decision: DecisionInput, db: Db) -> Claim:
     """Record the decision on a claim in progress: approve, decline or refer."""
     require_status(load_claim(db, claim_id), "in_progress")
     payout = round(decision.payout, 2)
-    over_limit = decision.decision == "approve" and payout > APPROVAL_LIMIT
+    over_limit = decision.decision == "approve" and needs_sign_off(payout)
     with db:
         db.execute(
             "INSERT INTO decisions"
@@ -199,7 +197,7 @@ def pay_claim(claim_id: str, payment: PaymentInput, db: Db) -> Claim:
         )
     if claim.payment is not None:
         raise HTTPException(409, f"Claim {claim_id} has already been paid")
-    if decision.payout > APPROVAL_LIMIT and claim.sign_off is None:
+    if needs_sign_off(decision.payout) and claim.sign_off is None:
         raise HTTPException(
             403,
             f"The payout on claim {claim_id} is over {money(APPROVAL_LIMIT)}, "

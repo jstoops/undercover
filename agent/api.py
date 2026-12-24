@@ -9,6 +9,18 @@ TIMEOUT = 30
 
 Document = Literal["policy-wording", "claims-manual"]
 DecisionKind = Literal["approve", "decline", "refer"]
+Benefit = Literal[
+    "trip_cancellation",
+    "trip_interruption",
+    "trip_delay",
+    "baggage_delay",
+    "baggage",
+    "passport",
+    "emergency_medical",
+]
+LineKind = Literal[
+    "item", "electronics", "cash", "expense", "hotel", "meals_without_receipts"
+]
 Json = dict[str, Any]
 
 client = httpx.Client(base_url=BASE_URL, timeout=TIMEOUT)
@@ -48,6 +60,14 @@ def get_claim(claim_id: str) -> Json:
 def get_policy(policy_id: str) -> Json:
     """A policy: its plan, add-ons, purchase date, trip and travelers."""
     return call("GET", f"/policies/{policy_id}")
+
+
+def calculate_payout(
+    policy_id: str, benefit: Benefit, lines: list[Json], paid_by_others: float
+) -> Json:
+    """The payout on an approved claim, with the calculation behind it."""
+    claimed = {"benefit": benefit, "lines": lines, "paid_by_others": paid_by_others}
+    return call("POST", f"/policies/{policy_id}/payout", claimed)
 
 
 def get_customer(customer_id: str) -> Json:

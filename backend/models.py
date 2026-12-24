@@ -11,6 +11,18 @@ DecisionKind = Literal["approve", "decline", "refer"]
 StepKind = Literal["tool_call", "tool_result", "reply", "error"]
 RunStatus = Literal["running", "finished", "stopped"]
 TodoStatus = Literal["pending", "in_progress", "completed"]
+Benefit = Literal[
+    "trip_cancellation",
+    "trip_interruption",
+    "trip_delay",
+    "baggage_delay",
+    "baggage",
+    "passport",
+    "emergency_medical",
+]
+LineKind = Literal[
+    "item", "electronics", "cash", "expense", "hotel", "meals_without_receipts"
+]
 
 
 class DecisionInput(BaseModel):
@@ -52,6 +64,32 @@ class Step(StepInput):
     step_id: int
     claim_id: str
     created_at: str
+
+
+class Line(BaseModel):
+    description: str
+    amount: float = Field(ge=0)
+    quantity: int = Field(ge=1)
+    kind: LineKind
+    nights: int = Field(ge=0)
+    hours: float = Field(ge=0)
+
+
+class PayoutInput(BaseModel):
+    benefit: Benefit
+    lines: list[Line]
+    paid_by_others: float = Field(ge=0)
+
+
+class PayoutStep(BaseModel):
+    step: str
+    amount: float
+
+
+class Payout(BaseModel):
+    calculation: list[PayoutStep]
+    payout: float
+    needs_sign_off: bool
 
 
 class Instructions(BaseModel):

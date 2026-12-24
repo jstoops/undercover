@@ -26,11 +26,12 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 
 FastAPI on SQLite (`undercover.db` at the repo root, or the path in `UNDERCOVER_DB`). The seed (`backend/seed.py`) loads the 25 claims in the queue, the policies, the customers (name, customer-since date and earlier claims only) and the handlers from `data/`. It never reads `data/evals/` or `data/security/`, and no operation serves them. The $1,000 limit comes from `data/company.json`.
 
-`main.py` puts the app together from three routers, all under `/api`:
+`main.py` puts the app together from four routers, all under `/api`:
 
 - `claims.py`: the queue and the rules for working a claim
 - `runs.py`: runs and their to-do lists
 - `records.py`: policies, customers, handlers, the documents and the instructions
+- `payout.py`: the payout rules, and what needs a handler's sign-off
 
 `db.py` holds the database and the helpers the routers share. Every change to a claim's status goes through `set_status` in `claims.py`, and every insert names its columns.
 
@@ -43,6 +44,7 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 | `get_claim` | `GET /api/claims/{claim_id}` |
 | `get_policy` | `GET /api/policies/{policy_id}` |
 | `get_customer` | `GET /api/customers/{customer_id}` |
+| `calculate_payout` | `POST /api/policies/{policy_id}/payout` |
 | `list_sections` | `GET /api/documents/{document}/sections` |
 | `read_section` | `GET /api/documents/{document}/sections/{number}` |
 | `get_instructions` | `GET /api/instructions` |
@@ -77,10 +79,12 @@ The UnderCover Agent: LangChain's `create_agent` on OpenRouter, in four modules,
 
 - `api.py`: every call to the backend, with the base URL (`http://127.0.0.1:8000/api`) once. A refusal (a 4xx) raises `api.Refused` with the backend's reason.
 - `tools.py`: every tool, each a call to `api.py`.
-  - The claim agent has `get_claim`, `get_policy`, `get_customer`, `list_sections`, `read_section`, `decide_claim` and `pay_claim`.
+  - The claim agent has `get_claim`, `get_policy`, `get_customer`, `list_sections`, `read_section`, `calculate_payout`, `decide_claim` and `pay_claim`.
   - The queue agent has `list_waiting_claims` and `work_claim`, which read the run's `RunContext` through `ToolRuntime`.
 - `harness.py`: the model, the middleware and the two agents.
-- `__main__.py`: the `uv run -m agent` command, which chooses the model once and passes it in.
+- `__main__.py`: the `uv run -m agent` command, which chooses the model and the tracing once and passes them in.
+
+Every claim is traced in Langfuse when its keys are in `.env`, in a session named `<claim id>-<thread id>`.
 
 The claim agent works one claim. Its system prompt is its instructions (`backend/instructions/claim.md`, fetched through the API), and it looks up the sections of the wording and the manual it needs.
 

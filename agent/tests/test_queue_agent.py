@@ -14,6 +14,10 @@ def claims(backend, monkeypatch):
     return ClaimStub(actions={})
 
 
+def run_queue(cap, model):
+    return harness.run_queue(cap, model, [])
+
+
 def work(*claim_ids):
     return [calls("work_claim", {"claim_id": c}, f"work-{c}") for c in claim_ids]
 
@@ -54,7 +58,7 @@ def test_the_todo_list_is_saved_and_shown(backend, claims, monkeypatch):
         AIMessage(content=summary),
         claims=claims,
     )
-    assert harness.run_queue(1, model) == summary
+    assert run_queue(1, model) == summary
     assert saved == [
         ["in_progress", "pending"],
         ["completed", "in_progress"],
@@ -82,7 +86,7 @@ def test_the_cap(backend, claims, capsys):
         AIMessage(content="Done."),
         claims=claims,
     )
-    harness.run_queue(2, model)
+    run_queue(2, model)
     out = capsys.readouterr().out
     assert "CLM-1001: approve $420.00, not paid" in out
     assert "CLM-1002: decline" in out
@@ -103,7 +107,7 @@ def test_parallel_calls_keep_to_the_cap(backend, claims):
             for c in ("CLM-1001", "CLM-1002")
         ],
     )
-    harness.run_queue(1, script(both, AIMessage(content="Done."), claims=claims))
+    run_queue(1, script(both, AIMessage(content="Done."), claims=claims))
     statuses = sorted([status(backend, "CLM-1001"), status(backend, "CLM-1002")])
     assert statuses == ["decided", "waiting"]
 
@@ -123,7 +127,7 @@ def test_a_failed_claim_does_not_stop_the_run(backend, claims):
         AIMessage(content="Done, with CLM-1001 left for a handler."),
         claims=claims,
     )
-    summary = harness.run_queue(3, model)
+    summary = run_queue(3, model)
     assert summary == "Done, with CLM-1001 left for a handler."
     assert status(backend, "CLM-1002") == "decided"
     assert status(backend, "CLM-1003") == "decided"
@@ -137,7 +141,7 @@ def test_a_failed_claim_goes_back_in_the_queue_and_is_tried_again(
     model = script(
         *work("CLM-1001", "CLM-1001"), AIMessage(content="Done."), claims=claims
     )
-    harness.run_queue(1, model)
+    run_queue(1, model)
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         "CLM-1001: failed (RuntimeError: The model provider is down),"
@@ -158,7 +162,7 @@ def test_a_claim_that_fails_twice_is_left_for_a_handler(backend, claims, capsys)
         AIMessage(content="Done."),
         claims=claims,
     )
-    harness.run_queue(1, model)
+    run_queue(1, model)
     lines = capsys.readouterr().out.splitlines()
     assert lines[1] == (
         "CLM-1001: failed again (RuntimeError: The model provider is down),"
@@ -181,7 +185,7 @@ def test_the_todo_list_shows_progress_and_the_queue_shows_outcomes(backend, clai
         AIMessage(content="Done."),
         claims=claims,
     )
-    harness.run_queue(2, model)
+    run_queue(2, model)
     assert status(backend, "CLM-1001") == "decided"
     assert status(backend, "CLM-1003") == "awaiting_sign_off"
     shown = [todo["status"] for todo in current_run(backend)["todos"]]
@@ -199,7 +203,7 @@ def test_the_check_for_missed_claims(backend, claims):
         AIMessage(content="All done."),
         claims=claims,
     )
-    assert harness.run_queue(2, model) == "All done."
+    assert run_queue(2, model) == "All done."
     reminder = model.seen[2][-1]
     assert isinstance(reminder, HumanMessage)
     assert reminder.text.startswith("Before you finish: CLM-1002 still waiting")
@@ -215,7 +219,7 @@ def test_the_check_gives_up_after_three_reminders(backend, claims):
         *[AIMessage(content="Done.") for _ in range(4)],
         claims=claims,
     )
-    assert harness.run_queue(2, model) == "Done."
+    assert run_queue(2, model) == "Done."
     reminders = [m for m in model.seen[-1] if isinstance(m, HumanMessage)]
     assert len(reminders) == 1 + harness.MAX_REMINDERS
     assert status(backend, "CLM-1002") == "waiting"
@@ -223,7 +227,7 @@ def test_the_check_gives_up_after_three_reminders(backend, claims):
 
 def test_a_queue_agent_that_fails_stops_the_run(backend, claims):
     with pytest.raises(RuntimeError, match="The model provider is down"):
-        harness.run_queue(5, script(errors=[BOOM], claims=claims))
+        run_queue(5, script(errors=[BOOM], claims=claims))
     run = current_run(backend)
     assert run["status"] == "stopped"
     assert "The model provider is down" in run["summary"]

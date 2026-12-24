@@ -18,13 +18,13 @@ def run(argv: list[str] | None = None) -> None:
     parser.add_argument("--cap", type=int, help="work at most this many claims")
     args = parser.parse_args(argv)
     if args.claim_id:
-        print(harness.work_claim(args.claim_id, harness.model()))
+        print(harness.work_claim(args.claim_id, harness.model(), harness.tracing()))
         return
     cap = args.cap or len(api.waiting_claims())
     if cap == 0:
         print("No claims are waiting.")
         return
-    print(harness.run_queue(cap, harness.model()))
+    print(harness.run_queue(cap, harness.model(), harness.tracing()))
 
 
 if __name__ == "__main__":
