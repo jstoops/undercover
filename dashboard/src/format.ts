@@ -27,6 +27,11 @@ export function modelCost(amount: number): string {
   return smallDollars.format(amount);
 }
 
+/** A share of a whole, such as 0.84 shown as 84%. */
+export function percent(share: number): string {
+  return `${String(Math.round(share * 100))}%`;
+}
+
 /** A length of time, such as 42 s or 3 min 5 s. */
 export function duration(seconds: number): string {
   const whole = Math.round(seconds);

@@ -136,13 +136,15 @@ React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`),
 
 - The queue (`/`): a form to start a dispatch; the latest dispatch, with its status, N, model cost, time, where each of its claims stands and, once it ends, its summary; a count for each status (Waiting, In progress, Waiting for sign-off, Decided and Left for a handler, in Bright red), which you can click to filter, and the claims with their status, decision and payout. It refreshes every 2 seconds.
 - A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment and a sign-off form, and "The agent is paying this claim" in between; what the agent read, such as "Claims manual, 7. Interpretation notes"; the agent's steps as they arrive, in plain words, such as "Read the claims manual, section 7", and any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
+- The Scoreboard (`/scoreboard`): a form to start an evaluation on either set, whole or its five `tiny` claims, and the evaluations, newest first, with every measure.
+- An evaluation (`/scoreboard/:runId`): each claim with the agent's and the handler's decision, payout and reason side by side, its cost and time. Misses have a badge and what they cost, and can be shown on their own. A copy's page links back here and has no sign-off form.
 - The instructions (`/instructions`): the claim agent's, read only, with their Markdown shown as headings, lists and code.
 
 `api.ts` holds the API's types, its paths, each tagged with its response type, and the calls to it. `labels.ts` holds every word shown for a code the API returns, such as "Left for a handler".
 
 ### `e2e/`
 
-Playwright tests of the queue, the instructions, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a handler's sign-off reaching the agent's service (`e2e/agent-service.ts` stands in for it) and a dispatch from its start to its summary. `e2e/run.spec.ts` is the only test that starts a dispatch. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
+Playwright tests of the queue, the instructions, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a handler's sign-off reaching the agent's service (`e2e/agent-service.ts` stands in for it) a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
 
 ### Other
 

@@ -74,6 +74,7 @@ export interface Claim {
   status: Status;
   failures: number;
   thread_id: string | null;
+  evaluation_id: number | null;
   decision: Decision | null;
   sign_off: SignOff | null;
   payment: Payment | null;
@@ -143,9 +144,8 @@ export interface RunClaim extends ClaimSummary {
   cost: number;
 }
 
-export interface Run {
+export interface RunFacts {
   run_id: number;
-  kind: "dispatch";
   agents: number;
   model: string;
   effort: string | null;
@@ -154,7 +154,6 @@ export interface Run {
   finished_at: string | null;
   seconds: number;
   cost: number;
-  claims: RunClaim[];
 }
 
 export interface DispatchSummary {
@@ -167,8 +166,43 @@ export interface DispatchSummary {
   waiting: string[];
 }
 
-export interface Dispatch extends Run {
+export interface Dispatch extends RunFacts {
+  claims: RunClaim[];
   summary: DispatchSummary | null;
+}
+
+export const CLAIM_SETS = ["evaluation", "held_out"] as const;
+export type ClaimSet = (typeof CLAIM_SETS)[number];
+
+export interface Scores {
+  decision_accuracy: number;
+  accuracy: number;
+  cost_of_mistakes: number;
+  straight_through: number;
+  cost_per_claim: number;
+  seconds_per_claim: number;
+}
+
+export interface Evaluation extends RunFacts {
+  claim_set: ClaimSet;
+  tiny: boolean;
+  claim_count: number;
+  decided_count: number;
+  scores: Scores | null;
+}
+
+export interface EvaluatedClaim extends RunClaim {
+  copied_from: string;
+  reason: string | null;
+  handler_decision: DecisionKind;
+  handler_payout: number;
+  handler_reason: string;
+  right: boolean;
+  mistake_cost: number;
+}
+
+export interface EvaluationDetails extends Evaluation {
+  claims: EvaluatedClaim[];
 }
 
 /** A path in the API, tagged with the type of its response. */
@@ -181,6 +215,10 @@ export const paths = {
   signOff: (id: string) => `/api/claims/${id}/sign-off` as ApiPath<Claim>,
   policy: (id: string) => `/api/policies/${id}` as ApiPath<Policy>,
   customer: (id: string) => `/api/customers/${id}` as ApiPath<Customer>,
+  evaluations: "/api/evaluations" as ApiPath<Evaluation[]>,
+  evaluation: (id: string) =>
+    `/api/evaluations/${id}` as ApiPath<EvaluationDetails>,
+  requestEvaluation: "/api/agent/evaluations" as ApiPath<{ agents: number }>,
   requestDispatch: "/api/agent/dispatches" as ApiPath<{ agents: number }>,
   handlers: "/api/handlers" as ApiPath<Handler[]>,
   instructions: "/api/instructions" as ApiPath<Instructions>,

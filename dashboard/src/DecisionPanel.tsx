@@ -72,7 +72,13 @@ function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
           <span className="mono">{dateTime(payment.paid_at)}</span>.
         </p>
       )}
-      {claim.status === "awaiting_sign_off" && (
+      {claim.status === "awaiting_sign_off" && claim.evaluation_id && (
+        <p>
+          A payout over $1,000 needs a handler's sign-off, so the agent's work
+          on this copy ends here.
+        </p>
+      )}
+      {claim.status === "awaiting_sign_off" && !claim.evaluation_id && (
         <>
           <p className="alert">
             The payment is held until a handler signs off, because the payout is

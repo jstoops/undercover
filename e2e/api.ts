@@ -103,6 +103,32 @@ export async function startDispatch(
   return ((await started.json()) as { run_id: number }).run_id;
 }
 
+interface EvaluatedClaim {
+  claim_id: string;
+  handler_decision: string;
+  handler_payout: number;
+}
+
+/** Start an evaluation of a set's tiny claims, and return it with its copies. */
+export async function startEvaluation(
+  request: APIRequestContext,
+  claimSet: string,
+) {
+  const started = await request.post("/api/evaluations", {
+    data: {
+      agents: 5,
+      model: "openai/gpt-6-luna",
+      effort: "low",
+      claim_set: claimSet,
+      tiny: true,
+    },
+  });
+  const { run_id } = (await started.json()) as { run_id: number };
+  const evaluation = await request.get(`/api/evaluations/${String(run_id)}`);
+  const { claims } = (await evaluation.json()) as { claims: EvaluatedClaim[] };
+  return { runId: run_id, claims };
+}
+
 export async function finishRun(request: APIRequestContext, runId: number) {
   await ok(request.post(`/api/runs/${String(runId)}/finish`));
 }

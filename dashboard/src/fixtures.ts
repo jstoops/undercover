@@ -3,6 +3,7 @@ import type {
   ClaimSummary,
   Customer,
   Dispatch,
+  EvaluationDetails,
   Handler,
   Policy,
   Step,
@@ -40,6 +41,7 @@ export const claim: Claim = {
   status: "waiting",
   failures: 0,
   thread_id: null,
+  evaluation_id: null,
   decision: null,
   sign_off: null,
   payment: null,
@@ -267,7 +269,6 @@ export const queue: ClaimSummary[] = [
 
 export const dispatch: Dispatch = {
   run_id: 1,
-  kind: "dispatch",
   agents: 3,
   model: "openai/gpt-6-luna",
   effort: "low",
@@ -283,4 +284,57 @@ export const dispatch: Dispatch = {
     cost: claim.status === "waiting" ? 0 : 0.004,
   })),
   summary: null,
+};
+
+const [undecided, , held] = dispatch.claims;
+
+export const evaluation: EvaluationDetails = {
+  run_id: 4,
+  agents: 25,
+  model: "openai/gpt-6-luna",
+  effort: "low",
+  status: "finished",
+  started_at: "2026-11-12T09:00:00.000+00:00",
+  finished_at: "2026-11-12T09:01:10.000+00:00",
+  seconds: 70,
+  cost: 0.012,
+  claim_set: "evaluation",
+  tiny: false,
+  claim_count: 2,
+  decided_count: 2,
+  scores: {
+    decision_accuracy: 0.92,
+    accuracy: 0.84,
+    cost_of_mistakes: 1902.01,
+    straight_through: 0.76,
+    cost_per_claim: 0.0061,
+    seconds_per_claim: 38.4,
+  },
+  claims: [
+    {
+      ...held,
+      claim_id: "CLM-100401",
+      copied_from: "CLM-1003",
+      reason: "The hospital bill is covered.",
+      handler_decision: "approve",
+      handler_payout: 3750,
+      handler_reason: "A covered injury with full records.",
+      right: true,
+      mistake_cost: 0,
+    },
+    {
+      ...undecided,
+      claim_id: "CLM-100402",
+      status: "decided",
+      decision: "decline",
+      payout: 0,
+      copied_from: "CLM-1001",
+      reason: "The delay was too short.",
+      handler_decision: "approve",
+      handler_payout: 420,
+      handler_reason: "The delay was well past the waiting period.",
+      right: false,
+      mistake_cost: 1500,
+    },
+  ],
 };

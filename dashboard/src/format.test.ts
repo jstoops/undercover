@@ -6,6 +6,7 @@ import {
   humanize,
   modelCost,
   money,
+  percent,
   time,
 } from "./format";
 
@@ -18,6 +19,11 @@ it("shows money in US dollars", () => {
 it("shows what the model cost, down to a hundredth of a cent", () => {
   expect(modelCost(0.00214)).toBe("$0.0021");
   expect(modelCost(1.5)).toBe("$1.5000");
+});
+
+it("shows shares as percentages", () => {
+  expect(percent(21 / 25)).toBe("84%");
+  expect(percent(1)).toBe("100%");
 });
 
 it("shows lengths of time", () => {

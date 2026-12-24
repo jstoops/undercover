@@ -16,6 +16,9 @@ export function Layout() {
               </NavLink>
             </li>
             <li>
+              <NavLink to="/scoreboard">Scoreboard</NavLink>
+            </li>
+            <li>
               <NavLink to="/instructions">Instructions</NavLink>
             </li>
           </ul>

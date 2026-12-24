@@ -305,11 +305,11 @@ From the lab, for each claim, where a claim the agent didn't decide counts as a 
 
 **Success criteria**
 
-- [ ] vitest: the list, a running evaluation without measures, a stopped one, effort shown as "None", the misses, the filter, and a held copy's page with no form
-- [ ] Playwright: starting an evaluation of the held-out set's `tiny` claims with N=5 reaches the stand-in with those values
-- [ ] Playwright: an evaluation the test plays out through the API appears with its measures, opens to its claims and marks the miss. The queue still shows 25 claims
-- [ ] Checked in the Playwright MCP browser, light and dark mode and at 390 pixels wide: both pages read clearly, with no console errors
-- [ ] `npm run check` passes
+- [x] vitest: the list, a running evaluation without measures, a stopped one, effort shown as "None", the misses, the filter, and a held copy's page with no form
+- [x] Playwright: starting an evaluation of the held-out set's `tiny` claims with N=5 reaches the stand-in with those values
+- [x] Playwright: an evaluation the test plays out through the API appears with its measures, opens to its claims and marks the miss. The queue still shows 25 claims
+- [x] Checked in the Playwright MCP browser, light and dark mode and at 390 pixels wide: both pages read clearly, with no console errors
+- [x] `npm run check` passes
 
 ## Phase 6: The live runs and the handover
 

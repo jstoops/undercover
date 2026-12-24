@@ -474,6 +474,60 @@ td .mono {
   gap: 0 1rem;
 }
 
+.facts.measures {
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  margin-bottom: 0;
+}
+
+.panel h2 a {
+  color: inherit;
+}
+
+/* An evaluation's claims, with the misses marked. */
+
+.result-right {
+  --badge-dot: var(--decided);
+  --badge-bg: var(--decided-bg);
+  --badge-ink: var(--decided-ink);
+}
+
+.result-miss {
+  --badge-dot: var(--handler);
+  --badge-bg: var(--handler-bg);
+  --badge-ink: var(--handler-ink);
+}
+
+.evaluated {
+  min-width: 62rem;
+}
+
+.evaluated .miss td {
+  background: var(--hover);
+}
+
+.reason {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-accent);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.toggle {
+  margin-bottom: 1rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.toggle[aria-pressed="true"] {
+  background: var(--handler-bg);
+  color: var(--handler-ink);
+}
+
 .run-claims {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));

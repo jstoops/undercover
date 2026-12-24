@@ -23,9 +23,18 @@ export function ClaimPage() {
 
   return (
     <section>
-      <Link to="/" className="back">
-        Back to the queue
-      </Link>
+      {claim?.evaluation_id ? (
+        <Link
+          to={`/scoreboard/${String(claim.evaluation_id)}`}
+          className="back"
+        >
+          Back to evaluation {claim.evaluation_id}
+        </Link>
+      ) : (
+        <Link to="/" className="back">
+          Back to the queue
+        </Link>
+      )}
       <div className="claim-header">
         <h1 className="mono">{claimId}</h1>
         {claim && <StatusBadge status={claim.status} />}
@@ -41,6 +50,12 @@ export function ClaimPage() {
             <span className="eyebrow">{humanize(claim.claim_type)}</span>
             {claim.summary}
           </p>
+          {claim.evaluation_id && (
+            <p>
+              This is a copy made for evaluation {claim.evaluation_id}. It isn't
+              in the queue, and nobody signs it off.
+            </p>
+          )}
           <div className="claim-grid">
             <div className="claim-side">
               <DecisionPanel claim={claim} onSignedOff={reload} />

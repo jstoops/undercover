@@ -1,5 +1,11 @@
 /** The words the dashboard shows for the codes the API returns. */
-import type { DecisionKind, RunStatus, Status } from "./api";
+import type {
+  ClaimSet,
+  DecisionKind,
+  Evaluation,
+  RunStatus,
+  Status,
+} from "./api";
 
 export const STATUS_LABELS: Record<Status, string> = {
   waiting: "Waiting",
@@ -14,6 +20,17 @@ export const DECISION_LABELS: Record<DecisionKind, string> = {
   decline: "Declined",
   refer: "Referred",
 };
+
+export const CLAIM_SET_LABELS: Record<ClaimSet, string> = {
+  evaluation: "Evaluation set",
+  held_out: "Held-out set",
+};
+
+/** What an evaluation worked, such as "Held-out set, tiny claims". */
+export function claimsWorked(evaluation: Evaluation): string {
+  const set = CLAIM_SET_LABELS[evaluation.claim_set];
+  return evaluation.tiny ? `${set}, tiny claims` : set;
+}
 
 export const RUN_LABELS: Record<RunStatus, string> = {
   running: "Running",
