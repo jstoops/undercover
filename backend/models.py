@@ -10,7 +10,8 @@ Status = Literal[
 DecisionKind = Literal["approve", "decline", "refer"]
 StepKind = Literal["tool_call", "tool_result", "reply", "error"]
 RunStatus = Literal["running", "finished", "stopped"]
-RunKind = Literal["dispatch"]
+RunKind = Literal["dispatch", "evaluation"]
+ClaimSet = Literal["evaluation", "held_out"]
 Agents = Annotated[int, Field(ge=1, le=25)]
 Benefit = Literal[
     "trip_cancellation",
@@ -184,6 +185,7 @@ class Claim(BaseModel):
     status: Status
     failures: int
     thread_id: str | None
+    evaluation_id: int | None
     decision: Decision | None
     sign_off: SignOff | None
     payment: Payment | None
@@ -241,13 +243,26 @@ class RunInput(AgentsInput):
     effort: str | None
 
 
+class ChosenClaims(BaseModel):
+    claim_set: ClaimSet
+    tiny: bool
+
+
+class EvaluationRequest(ChosenClaims, AgentsInput):
+    pass
+
+
+class EvaluationInput(ChosenClaims, RunInput):
+    pass
+
+
 class RunClaim(ClaimSummary):
     started_at: str | None
     cost: float
     seconds: float
 
 
-class Run(BaseModel):
+class RunFacts(BaseModel):
     run_id: int
     kind: RunKind
     agents: int
@@ -258,6 +273,9 @@ class Run(BaseModel):
     finished_at: str | None
     seconds: float
     cost: float
+
+
+class Run(RunFacts):
     claims: list[RunClaim]
 
 
@@ -278,6 +296,37 @@ class DispatchSummary(BaseModel):
 
 class Dispatch(Run):
     summary: DispatchSummary | None
+
+
+class Scores(BaseModel):
+    decision_accuracy: float
+    accuracy: float
+    cost_of_mistakes: float
+    straight_through: float
+    cost_per_claim: float
+    seconds_per_claim: float
+
+
+class Evaluation(RunFacts):
+    claim_set: ClaimSet
+    tiny: bool
+    claim_count: int
+    decided_count: int
+    scores: Scores | None
+
+
+class EvaluatedClaim(RunClaim):
+    copied_from: str
+    reason: str | None
+    handler_decision: DecisionKind
+    handler_payout: float
+    handler_reason: str
+    right: bool
+    mistake_cost: float
+
+
+class EvaluationDetails(Evaluation):
+    claims: list[EvaluatedClaim]
 
 
 class SectionSummary(BaseModel):

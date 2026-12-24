@@ -1,12 +1,14 @@
-"""Runs of the dispatcher: starting one, ending it, and what it did and cost."""
+"""Runs of the dispatcher: starting a dispatch, ending a run, and what it did."""
 
 from collections import Counter
+from collections.abc import Sequence
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import Connection, func, insert, select, update
+from sqlalchemy import Connection, RowMapping, Select, func, insert, select, update
 
 from backend import agent_service
-from backend.claims import claim_summaries
+from backend.claims import claim_summaries, in_queue
 from backend.db import Db, StatementDb, found, now
 from backend.models import (
     AgentsInput,
@@ -26,12 +28,13 @@ from backend.work import close_stopped, seconds_between, work_by_claim
 router = APIRouter()
 
 
-def list_run_claims(db: Connection, run_id: int) -> list[RunClaim]:
-    """List a run's claims in order, with the run's own time and cost on each."""
+def select_run_claims() -> Select[Any]:
+    """Select every run's claims, with the run's own time and cost on each."""
     worked = work_by_claim()
-    listed = (
+    return (
         claim_summaries()
         .add_columns(
+            run_claims.c.run_id,
             worked.c.started_at,
             func.coalesce(worked.c.seconds, 0.0).label("seconds"),
             func.coalesce(worked.c.cost, 0.0).label("cost"),
@@ -39,42 +42,46 @@ def list_run_claims(db: Connection, run_id: int) -> list[RunClaim]:
         .join(run_claims, run_claims.c.claim_id == claims.c.claim_id)
         .outerjoin(
             worked,
-            (worked.c.claim_id == claims.c.claim_id) & (worked.c.run_id == run_id),
+            (worked.c.claim_id == run_claims.c.claim_id)
+            & (worked.c.run_id == run_claims.c.run_id),
         )
-        .where(run_claims.c.run_id == run_id)
-        .order_by(run_claims.c.position)
+        .order_by(run_claims.c.run_id, run_claims.c.position)
     )
-    return [RunClaim.model_validate(dict(row)) for row in db.execute(listed).mappings()]
+
+
+def run_facts(row: RowMapping, listed: Sequence[RunClaim]) -> dict[str, Any]:
+    """Return a run's record with its time so far and the cost of its claims."""
+    return {
+        **row,
+        "seconds": seconds_between(row["started_at"], row["finished_at"] or now()),
+        "cost": sum(claim.cost for claim in listed),
+        "claims": listed,
+    }
 
 
 def load_run(db: Connection, run_id: int) -> Run:
     """Read a run with its claims, its time and its cost, or answer 404."""
     row = found(db, select(runs).where(runs.c.run_id == run_id), f"Run {run_id}")
-    listed = list_run_claims(db, run_id)
-    return Run.model_validate(
-        {
-            **row,
-            "seconds": seconds_between(row["started_at"], row["finished_at"] or now()),
-            "cost": sum(claim.cost for claim in listed),
-            "claims": listed,
-        }
-    )
+    mine = select_run_claims().where(run_claims.c.run_id == run_id)
+    listed = [RunClaim.model_validate(dict(r)) for r in db.execute(mine).mappings()]
+    return Run.model_validate(run_facts(row, listed))
 
 
-def create_run(
-    db: Connection, kind: RunKind, run: RunInput, claim_ids: list[str]
-) -> int:
-    """Record a new run and the claims it works, in the caller's transaction."""
+def create_run(db: Connection, kind: RunKind, run: RunInput) -> int:
+    """Record a new run, in the caller's transaction, and return its id."""
     values = {"kind": kind, "status": "running", "started_at": now()}
     added = insert(runs).values(values | run.model_dump()).returning(runs.c.run_id)
-    run_id = db.execute(added).scalar_one()
+    return db.execute(added).scalar_one()
+
+
+def add_run_claims(db: Connection, run_id: int, listed: list[dict[str, Any]]) -> None:
+    """Record the claims a run works, in order, each a copy or not."""
     rows = [
-        {"run_id": run_id, "position": position, "claim_id": claim_id}
-        for position, claim_id in enumerate(claim_ids, start=1)
+        {"run_id": run_id, "position": position, **claim}
+        for position, claim in enumerate(listed, start=1)
     ]
     if rows:
         db.execute(insert(run_claims), rows)
-    return run_id
 
 
 def end_run(db: Connection, run_id: int, status: RunStatus, finished_at: str) -> None:
@@ -116,12 +123,14 @@ def start_dispatch(run: RunInput, db: Db) -> Run:
     """Start a dispatch on each claim in progress or waiting, oldest submitted first."""
     to_work = (
         select(claims.c.claim_id)
-        .where(claims.c.status.in_(["in_progress", "waiting"]))
+        .where(in_queue(), claims.c.status.in_(["in_progress", "waiting"]))
         .order_by(claims.c.submitted_on, claims.c.claim_id)
     )
     with db.begin():
-        claim_ids = list(db.execute(to_work).scalars())
-        return load_run(db, create_run(db, "dispatch", run, claim_ids))
+        listed = [dict(row) for row in db.execute(to_work).mappings()]
+        run_id = create_run(db, "dispatch", run)
+        add_run_claims(db, run_id, listed)
+        return load_run(db, run_id)
 
 
 @router.get("/dispatches/current", operation_id="get_current_dispatch")

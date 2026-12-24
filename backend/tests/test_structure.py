@@ -19,6 +19,15 @@ def test_a_claims_status_changes_in_one_place():
     assert homes(r"update\(claims\)") == ["claims.py"]
 
 
+def test_the_answer_key_has_one_reader():
+    assert set(homes(r"handler_decisions")) == {
+        "evaluations.py",
+        "seed.py",
+        "tables.py",
+    }
+    assert set(homes(r"evals/")) == {"seed.py"}
+
+
 def test_one_way_to_reach_the_database_and_the_agent():
     assert set(homes(r"create_engine\(")) == {"db.py"}
     assert set(homes(r"httpx\.Client\(")) == {"agent_service.py"}

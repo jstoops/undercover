@@ -1,4 +1,4 @@
-"""The agent's web service: dispatches, and paying signed-off claims.
+"""The agent's web service: dispatches, evaluations and paying signed-off claims.
 
 uv run -m agent.service starts it, and the backend calls it.
 """
@@ -30,6 +30,13 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Mark a run that an earlier service left running as stopped."""
     api.stop_runs()
     yield
+
+
+class EvaluationInput(DispatchInput):
+    """Which labelled claims to work, and whether to work just the tiny ones."""
+
+    claim_set: str
+    tiny: bool
 
 
 def create_app(claims: harness.ClaimAgent) -> FastAPI:
@@ -66,6 +73,19 @@ def create_app(claims: harness.ClaimAgent) -> FastAPI:
         """Start a dispatch of the queue, after answering."""
         begin(
             lambda: api.start_dispatch(asked.agents, claims.model, claims.effort),
+            background,
+        )
+        return asked
+
+    @app.post("/evaluations", operation_id="begin_evaluation", status_code=202)
+    def begin_evaluation(
+        asked: EvaluationInput, background: BackgroundTasks
+    ) -> EvaluationInput:
+        """Start an evaluation on a labelled set of claims, after answering."""
+        begin(
+            lambda: api.start_evaluation(
+                asked.agents, claims.model, claims.effort, asked.claim_set, asked.tiny
+            ),
             background,
         )
         return asked

@@ -17,7 +17,7 @@ from sqlalchemy import (
 from backend import seed
 from backend.db import DATA, database_url, engine
 from backend.main import app
-from backend.tables import claims, runs
+from backend.tables import claims, handler_decisions, held_out_claims, runs
 
 
 @pytest.fixture
@@ -35,7 +35,15 @@ def column(database, wanted):
 
 def test_seed_loads_the_records(database):
     counts = seed.seed(database)
-    assert counts == {"claims": 25, "policies": 50, "customers": 49, "handlers": 3}
+    assert counts == {
+        "claims": 25,
+        "policies": 50,
+        "customers": 49,
+        "handlers": 3,
+        "evals/held_out_claims": 25,
+        "evals/decisions": 25,
+        "evals/held_out_decisions": 25,
+    }
 
 
 def test_seed_loads_only_the_queue(database):
@@ -43,7 +51,9 @@ def test_seed_loads_only_the_queue(database):
     ids = column(database, claims.c.claim_id)
     queue = json.loads((DATA / "claims.json").read_text(encoding="utf-8"))
     assert ids == {claim["claim_id"] for claim in queue}
-    assert "CLM-1901" not in ids
+    held_out = column(database, held_out_claims.c.claim_id)
+    assert (len(ids), len(held_out), ids & held_out) == (25, 25, set())
+    assert column(database, handler_decisions.c.claim_id) == ids | held_out
     assert column(database, claims.c.status) == {"waiting"}
 
 
@@ -71,9 +81,9 @@ def test_seed_drops_the_old_to_do_lists(database):
 
 def test_main_reports_what_it_loaded(database, capsys):
     seed.main()
-    assert (
-        "25 claims, 50 policies, 49 customers and 3 handlers" in capsys.readouterr().out
-    )
+    said = capsys.readouterr().out
+    assert "25 claims, 50 policies, 49 customers and 3 handlers" in said
+    assert "25 held-out claims and 50 handlers' decisions" in said
 
 
 def test_startup_seeds_an_empty_database(database):

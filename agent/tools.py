@@ -6,10 +6,15 @@ from pydantic import BaseModel, Field
 from agent import api
 
 
+def as_shown(claim: api.Json) -> api.Json:
+    """Leave out what marks an evaluation's copy, so the agent works it like any."""
+    return {name: value for name, value in claim.items() if name != "evaluation_id"}
+
+
 @tool
 def get_claim(claim_id: str) -> api.Json:
     """Read a claim: the customer's story, the items claimed and the documents."""
-    return api.get_claim(claim_id)
+    return as_shown(api.get_claim(claim_id))
 
 
 @tool
@@ -107,7 +112,8 @@ def decide_claim(
     policy_section: str,
 ) -> api.Json:
     """Record your decision on a claim. A decline or a referral has a payout of 0."""
-    return api.decide_claim(claim_id, decision, payout, reason, policy_section)
+    decided = api.decide_claim(claim_id, decision, payout, reason, policy_section)
+    return as_shown(decided)
 
 
 CLAIM_TOOLS = [

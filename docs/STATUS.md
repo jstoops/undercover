@@ -28,12 +28,13 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 
 ### `backend/`
 
-FastAPI on the Supabase database in `DATABASE_URL` when that is in its environment, as `npm run dev` makes it. Otherwise it uses SQLite (`undercover.db` at the repo root, or the path in `UNDERCOVER_DB`), as the tests do. On Supabase, all our tables are in the `undercover` schema. The seed (`backend/seed.py`) loads the 25 claims in the queue, the policies, the customers (name, customer-since date and earlier claims only) and the handlers from `data/`. It never reads `data/evals/` or `data/security/`, and no operation serves them. The $1,000 limit comes from `data/company.json`.
+FastAPI on the Supabase database in `DATABASE_URL` when that is in its environment, as `npm run dev` makes it. Otherwise it uses SQLite (`undercover.db` at the repo root, or the path in `UNDERCOVER_DB`), as the tests do. On Supabase, all our tables are in the `undercover` schema. The seed (`backend/seed.py`) loads the 25 claims in the queue, the policies, the customers (name, customer-since date and earlier claims only) and the handlers from `data/`. It also loads the 25 held-out claims and the handlers' 50 decisions from `data/evals/` into tables of their own, `held_out_claims` and `handler_decisions`, for evaluations. No claim operation reads either, and it never reads `data/security/`. The $1,000 limit comes from `data/company.json`.
 
-`main.py` puts the app together from five routers, all under `/api`:
+`main.py` puts the app together from six routers, all under `/api`:
 
 - `claims.py`: the queue and the rules for working a claim
 - `runs.py`: dispatches, with the time and cost of each claim in them
+- `evaluations.py`: evaluations and their scores, and the only reader of the handlers' decisions
 - `records.py`: policies, customers, handlers, the documents and the instructions
 - `payout.py`: the payout rules, and what needs a handler's sign-off
 - `work.py`: the time and cost of the agent's work
@@ -67,6 +68,10 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 | `request_dispatch` | `POST /api/agent/dispatches` |
 | `start_dispatch` | `POST /api/dispatches` |
 | `get_current_dispatch` | `GET /api/dispatches/current` |
+| `request_evaluation` | `POST /api/agent/evaluations` |
+| `start_evaluation` | `POST /api/evaluations` |
+| `list_evaluations` | `GET /api/evaluations` |
+| `get_evaluation` | `GET /api/evaluations/{run_id}` |
 | `get_run` | `GET /api/runs/{run_id}` |
 | `finish_run` | `POST /api/runs/{run_id}/finish` |
 | `stop_runs` | `POST /api/runs/stop` |
@@ -83,6 +88,8 @@ The rules the backend enforces:
 - `request_dispatch` asks the agent's service to start a dispatch and creates nothing itself. It passes on the service's 409 while a run is going, and answers 503 when the service isn't running. The service then calls `start_dispatch`.
 - `get_current_dispatch` adds a summary once the dispatch has ended, built from the claims' records each time it is read.
 - `stop_runs`, called when the agent's service starts, marks a run still running as stopped, and ends its open work at the last step recorded. Its claims stay in progress for the next dispatch.
+- An evaluation works copies of a labelled set, the queue's 25 claims or the 25 held out, or just a set's five `tiny` ones. A copy holds the claim as submitted, under a new id such as `CLM-100301`, and has its run's id in `evaluation_id`. Copies never show in `list_claims`, no dispatch works them, and `sign_off_claim` refuses them.
+- `scoring.py` holds the measures as plain functions. A claim the agent didn't decide counts as a referral. An evaluation has no measures while it runs. One that stopped has them, over all its claims.
 
 The backend holds at most 4 connections to Supabase. A request waits for one without holding a thread (`get_db`), because waiting requests could otherwise fill the thread pool and stall the ones that hold the connections. A request that only reads, or makes one change, uses `StatementDb`, which saves the round trips that open and close a transaction.
 
@@ -96,7 +103,7 @@ The UnderCover Agent, in six modules, each with one job:
 - `tools.py`: the claim agent's seven tools, each a call to `api.py`: `get_claim`, `get_policy`, `get_customer`, `list_sections`, `read_section`, `calculate_payout` and `decide_claim`.
 - `harness.py`: the model, the claim agent's graph and checkpointers, running it on a claim, and tracing.
 - `dispatcher.py`: works a run's claims, up to N at once, with no model.
-- `service.py`: the agent's web service, which the backend calls. It starts dispatches, one at a time, and pays a claim after a sign-off.
+- `service.py`: the agent's web service, which the backend calls. It starts dispatches and evaluations, one at a time, and pays a claim after a sign-off.
   Stopped during a dispatch, it leaves at once, and the next dispatch carries on.
 - `__main__.py`: the `uv run -m agent CLM-1001` command.
 
@@ -111,12 +118,13 @@ The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`)
 - A refusal, or a call with bad arguments, goes back to the model as the tool's result. A model call that fails is retried up to 3 times, except for a rate limit or a timeout, which goes to the dispatcher to wait out, and a step whose backend call can't connect or times out up to 2 times. The 31st model call on a claim fails it.
 - An error before the decision calls `fail_claim`. An error after it leaves the claim in progress for the next dispatch to pay.
 - Each time the agent works on a claim is a stretch of `work`, timed from start to finish, so a wait for a sign-off falls between two stretches. Each model call records its tokens, OpenRouter's `usage.cost` and the steps of its reply in one call to the backend, against that stretch.
+- The agent can't tell a copy from any other claim: its tools leave out `evaluation_id`. When it has finished with a copy, `run_claim` clears the copy's saved progress.
 - It reports in one line built from the claim's record, not from the model's reply.
 - Every claim is traced in Langfuse, in a session named `<claim id>-<thread id>`, and tagged with its run, such as `dispatch-3`. A claim that waits for a sign-off has one trace from before it and one from after. Langfuse removed its sessions endpoint on November 16, 2026, so read a session through its observations endpoint, with `session_id`. An agent that is killed loses the trace it hadn't sent yet, but not its work.
 
 The dispatcher (`dispatcher.work_run(run, claims)`) is a LangGraph graph with no model, as in `labs/week2day4.ipynb`. `list_claims` reads the run's claims, `fan_out` sends each to a worker, and `max_concurrency` keeps to N.
 
-- The worker calls `run_claim`, and calls it again if the claim failed and went back to the queue. The backend leaves a claim that fails twice for a handler.
+- The worker calls `run_claim`, for a dispatch and an evaluation alike, and calls it again if the claim failed and went back to the queue. The backend leaves a claim that fails twice for a handler.
 - A rate limit or a timeout waits about 10, 20 and then 40 seconds and carries on, on the same thread and as the same attempt. When the waits run out, or a backend call fails outright, the claim stays as it is for the next dispatch, and the others go on.
 - This needs LangGraph 1.2.21 or later. Before that, an error the worker's `error_handler` had handled was still raised at the end.
 

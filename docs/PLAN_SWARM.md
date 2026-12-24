@@ -284,16 +284,16 @@ From the lab, for each claim, where a claim the agent didn't decide counts as a 
 
 **Success criteria**
 
-- [ ] pytest: the seed reports 25 held-out claims and 50 decisions. The queue still has 25 claims, and none is held out
-- [ ] pytest: an evaluation leaves `list_claims` exactly as it was, and a dispatch started after a stopped evaluation works none of its copies
-- [ ] pytest: each set gives 25 claims whole and 5 with `tiny`
-- [ ] pytest: `get_claim` on a copy has its new id and nothing from the handlers' decisions, neither the values nor the original's id. The agent's tool doesn't show `evaluation_id`
-- [ ] pytest: a held copy counts as finished, its progress is cleared, and signing it off gives a 409. A held claim in a dispatch keeps its progress
-- [ ] pytest: the measures match ones worked out by hand on a set with each kind of mistake, a payout $1.00 out, one $1.01 out, and an undecided claim
-- [ ] pytest: an evaluation records its set, N, model and effort, and each claim's decision, payout, reason, cost and time. With `MODEL_NAME` set, the effort is none
-- [ ] pytest: an evaluation can't start during a dispatch, nor a dispatch during an evaluation
-- [ ] Structure checks: `handler_decisions` is used only in `tables.py`, `seed.py` and `evaluations.py`, and `agent/` never reads an evaluation's results or names `data/evals`
-- [ ] `npm run check` passes
+- [x] pytest: the seed reports 25 held-out claims and 50 decisions. The queue still has 25 claims, and none is held out
+- [x] pytest: an evaluation leaves `list_claims` exactly as it was, and a dispatch started after a stopped evaluation works none of its copies
+- [x] pytest: each set gives 25 claims whole and 5 with `tiny`
+- [x] pytest: `get_claim` on a copy has its new id and nothing from the handlers' decisions, neither the values nor the original's id. The agent's tool doesn't show `evaluation_id`
+- [x] pytest: a held copy counts as finished, its progress is cleared, and signing it off gives a 409. A held claim in a dispatch keeps its progress
+- [x] pytest: the measures match ones worked out by hand on a set with each kind of mistake, a payout $1.00 out, one $1.01 out, and an undecided claim
+- [x] pytest: an evaluation records its set, N, model and effort, and each claim's decision, payout, reason, cost and time. With `MODEL_NAME` set, the effort is none
+- [x] pytest: an evaluation can't start during a dispatch, nor a dispatch during an evaluation
+- [x] Structure checks: `handler_decisions` is used only in `tables.py`, `seed.py` and `evaluations.py`, and `agent/` never reads an evaluation's results or names `data/evals`
+- [x] `npm run check` passes
 
 ## Phase 5: The Scoreboard page
 

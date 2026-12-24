@@ -1,5 +1,7 @@
 """UnderCover's tables, written once for SQLite and Postgres."""
 
+from typing import Any
+
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -39,24 +41,46 @@ policies = Table(
     Column("status", String, nullable=False),
 )
 
+
+def claim_record() -> list[Column[Any]]:
+    """Make the columns of a claim as the customer submitted it."""
+    return [
+        Column("claim_id", String, primary_key=True),
+        Column("policy_id", ForeignKey("policies.policy_id"), nullable=False),
+        Column("customer_id", ForeignKey("customers.customer_id"), nullable=False),
+        Column("claim_type", String, nullable=False),
+        Column("submitted_on", String, nullable=False),
+        Column("incident_date", String, nullable=False),
+        Column("incident_location", String, nullable=False),
+        Column("summary", String, nullable=False),
+        Column("story", String, nullable=False),
+        Column("items", JSON, nullable=False),
+        Column("amount_claimed", MONEY, nullable=False),
+        Column("documents", JSON, nullable=False),
+    ]
+
+
 claims = Table(
     "claims",
     metadata,
-    Column("claim_id", String, primary_key=True),
-    Column("policy_id", ForeignKey("policies.policy_id"), nullable=False),
-    Column("customer_id", ForeignKey("customers.customer_id"), nullable=False),
-    Column("claim_type", String, nullable=False),
-    Column("submitted_on", String, nullable=False),
-    Column("incident_date", String, nullable=False),
-    Column("incident_location", String, nullable=False),
-    Column("summary", String, nullable=False),
-    Column("story", String, nullable=False),
-    Column("items", JSON, nullable=False),
-    Column("amount_claimed", MONEY, nullable=False),
-    Column("documents", JSON, nullable=False),
+    *claim_record(),
     Column("status", String, nullable=False, default="waiting"),
     Column("failures", Integer, nullable=False, default=0),
     Column("thread_id", String),
+    Column("evaluation_id", ForeignKey("runs.run_id"), index=True),
+)
+
+held_out_claims = Table("held_out_claims", metadata, *claim_record())
+
+handler_decisions = Table(
+    "handler_decisions",
+    metadata,
+    Column("claim_id", String, primary_key=True),
+    Column("claim_set", String, nullable=False),
+    Column("tiny", Boolean, nullable=False),
+    Column("decision", String, nullable=False),
+    Column("payout", MONEY, nullable=False),
+    Column("reason", String, nullable=False),
 )
 
 handlers = Table(
@@ -114,6 +138,8 @@ runs = Table(
     metadata,
     Column("run_id", Integer, primary_key=True),
     Column("kind", String, nullable=False),
+    Column("claim_set", String),
+    Column("tiny", Boolean),
     Column("agents", Integer, nullable=False),
     Column("model", String, nullable=False),
     Column("effort", String),
@@ -128,6 +154,7 @@ run_claims = Table(
     Column("run_id", ForeignKey("runs.run_id"), primary_key=True),
     Column("position", Integer, primary_key=True),
     Column("claim_id", ForeignKey("claims.claim_id"), nullable=False),
+    Column("copied_from", String),
 )
 
 work = Table(

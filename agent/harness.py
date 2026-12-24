@@ -380,10 +380,12 @@ class ClaimAgent:
         if claim["decision"]:
             after = f", after an error: {error}" if error else ""
             print(outcome(claim) + after, flush=True)
-            return False
-        reason = error or "the agent finished without recording a decision"
-        claim = api.fail_claim(claim_id, thread_id, reason)
-        print(failure(claim, reason), flush=True)
+        else:
+            reason = error or "the agent finished without recording a decision"
+            claim = api.fail_claim(claim_id, thread_id, reason)
+            print(failure(claim, reason), flush=True)
+        if claim["evaluation_id"]:  # Nobody signs off a copy or carries it on.
+            self.new_saver().delete_thread(thread_id)
         return claim["status"] == "waiting"
 
     def run_graph(self, claim: api.Json, run: api.Json | None, work: Work) -> None:

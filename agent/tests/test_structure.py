@@ -37,6 +37,12 @@ def test_the_dispatcher_touches_the_claim_agent_in_one_place():
     assert re.findall(r"claims\.(\w+)", text) == ["run_claim"]
 
 
+def test_the_agent_never_reads_the_answer_key_or_a_score():
+    for module in MODULES:
+        text = module.read_text(encoding="utf-8")
+        assert not re.search(r'evals|handler_|"GET", f?"/eval', text), module.name
+
+
 def test_the_agent_never_applies_the_limit():
     for module in MODULES:
         text = module.read_text(encoding="utf-8")

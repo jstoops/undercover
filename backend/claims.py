@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from sqlalchemy import (
+    ColumnElement,
     Connection,
     RowMapping,
     Select,
@@ -92,6 +93,19 @@ def claim_summaries() -> Select[Any]:
     return SUMMARY
 
 
+def in_queue() -> ColumnElement[bool]:
+    """Match our customers' claims, and not an evaluation's copies."""
+    return claims.c.evaluation_id.is_(None)
+
+
+def add_copies(db: Connection, run_id: int, copies: list[dict[str, Any]]) -> None:
+    """Add an evaluation's claims, each as its customer submitted it, still waiting.
+
+    The caller has given each its new id, in the caller's transaction.
+    """
+    db.execute(insert(claims).values(evaluation_id=run_id), copies)
+
+
 def load_claim(db: Connection, claim_id: str) -> Claim:
     """Read a claim in full, with its decision, sign-off and payment, or answer 404."""
     row = found(db, CLAIM.where(claims.c.claim_id == claim_id), f"Claim {claim_id}")
@@ -144,7 +158,8 @@ def insert_steps(db: Connection, claim_id: str, taken: list[StepInput]) -> list[
 @router.get("/claims", operation_id="list_claims")
 def list_claims(db: StatementDb) -> list[ClaimSummary]:
     """List the claims queue with each claim's status and decision."""
-    rows = db.execute(claim_summaries().order_by(claims.c.claim_id)).mappings()
+    queue = claim_summaries().where(in_queue()).order_by(claims.c.claim_id)
+    rows = db.execute(queue).mappings()
     return [ClaimSummary.model_validate(dict(row)) for row in rows]
 
 
@@ -284,7 +299,12 @@ def sign_off_claim(
 ) -> Claim:
     """Sign off an approval over $1,000 as a handler, so the agent can pay it."""
     with db.begin():
-        require_status(lock_claim(db, claim_id), "awaiting_sign_off")
+        claim = lock_claim(db, claim_id)
+        if claim.evaluation_id is not None:
+            raise HTTPException(
+                409, f"Claim {claim_id} is an evaluation's copy, so it can't be signed"
+            )
+        require_status(claim, "awaiting_sign_off")
         require_signatory(db, sign_off.handler_id)
         signed = {"handler_id": sign_off.handler_id, "signed_off_at": now()}
         db.execute(insert(sign_offs).values(claim_id=claim_id, **signed))

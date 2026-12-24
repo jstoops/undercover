@@ -156,6 +156,16 @@ def start_dispatch(agents: int, model: str, effort: str | None) -> Json:
     return call("POST", "/dispatches", chosen)
 
 
+def start_evaluation(
+    agents: int, model: str, effort: str | None, claim_set: str, tiny: bool
+) -> Json:
+    """Start an evaluation, and return it with the copies it works."""
+    chosen = {"agents": agents, "model": model, "effort": effort}
+    return call(
+        "POST", "/evaluations", {**chosen, "claim_set": claim_set, "tiny": tiny}
+    )
+
+
 def get_run(run_id: int) -> Json:
     """A run with its claims, in the order to work them."""
     return call("GET", f"/runs/{run_id}")

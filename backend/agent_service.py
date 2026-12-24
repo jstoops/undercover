@@ -7,6 +7,8 @@ from typing import Any
 import httpx
 from fastapi import HTTPException
 
+from backend.models import ClaimSet
+
 DEFAULT_ADDRESS = "http://127.0.0.1:8002"
 TIMEOUT = 5
 
@@ -42,3 +44,9 @@ def start_run(path: str, body: dict[str, Any]) -> None:
 def start_dispatch(agents: int) -> None:
     """Ask the service to start a dispatch."""
     start_run("/dispatches", {"agents": agents})
+
+
+def start_evaluation(agents: int, claim_set: ClaimSet, tiny: bool) -> None:
+    """Ask the service to start an evaluation on one of the labelled sets."""
+    chosen = {"claim_set": claim_set, "tiny": tiny}
+    start_run("/evaluations", {"agents": agents, **chosen})
