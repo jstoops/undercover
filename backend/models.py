@@ -48,6 +48,10 @@ class SignOffInput(BaseModel):
     handler_id: str
 
 
+class StartInput(BaseModel):
+    thread_id: str = Field(min_length=1)
+
+
 class FailureInput(BaseModel):
     thread_id: str
     reason: str = Field(min_length=1)
@@ -126,6 +130,8 @@ class SignOff(BaseModel):
 class Payment(BaseModel):
     amount: float
     paid_at: str
+    signed_off_by: str | None
+    signed_off_at: str | None
 
 
 class ClaimSummary(BaseModel):
@@ -157,6 +163,7 @@ class Claim(BaseModel):
     documents: list[ClaimDocument]
     status: Status
     failures: int
+    thread_id: str | None
     decision: Decision | None
     sign_off: SignOff | None
     payment: Payment | None

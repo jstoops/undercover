@@ -42,5 +42,5 @@ export const TOOL_LABELS: Partial<Record<string, string>> = {
   read_section: "Read a section",
   calculate_payout: "Worked out the payout",
   decide_claim: "Recorded the decision",
-  pay_claim: "Asked to pay",
+  pay_claim: "Paid the claim",
 };

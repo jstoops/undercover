@@ -2,7 +2,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from agent import api, harness, tools
-from agent.tests.stubs import ClaimStub, calls, script
+from agent.tests.stubs import ClaimStub, calls, claim_agent, script
 
 BOOM = RuntimeError("The model provider is down")
 
@@ -15,7 +15,7 @@ def claims(backend, monkeypatch):
 
 
 def run_queue(cap, model):
-    return harness.run_queue(cap, model, [])
+    return harness.run_queue(cap, model, claim_agent(model))
 
 
 def work(*claim_ids):
@@ -88,7 +88,7 @@ def test_the_cap(backend, claims, capsys):
     )
     run_queue(2, model)
     out = capsys.readouterr().out
-    assert "CLM-1001: approve $420.00, not paid" in out
+    assert "CLM-1001: approve $420.00, paid" in out
     assert "CLM-1002: decline" in out
     assert "The cap of 2 claims is reached, so CLM-1003 stays waiting" in out
     assert status(backend, "CLM-1003") == "waiting"
@@ -146,7 +146,7 @@ def test_a_failed_claim_goes_back_in_the_queue_and_is_tried_again(
     assert lines == [
         "CLM-1001: failed (RuntimeError: The model provider is down),"
         " back in the queue for another try",
-        "CLM-1001: approve $420.00, not paid",
+        "CLM-1001: approve $420.00, paid",
     ]
     claim = backend.get("/api/claims/CLM-1001").json()
     assert claim["status"] == "decided"
@@ -234,7 +234,7 @@ def test_a_queue_agent_that_fails_stops_the_run(backend, claims):
 
 
 def test_list_waiting_claims(backend):
-    backend.post("/api/claims/CLM-1001/start")
+    backend.post("/api/claims/CLM-1001/start", json={"thread_id": "t1"})
     listed = tools.list_waiting_claims.invoke({})
     assert len(listed) == 24
     assert listed[0] == {

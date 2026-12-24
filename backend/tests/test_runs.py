@@ -19,7 +19,7 @@ def finish(client, run_id, outcome="finished", summary="Worked 5 claims."):
 
 
 def decide(client, claim_id, decision, payout):
-    client.post(f"/api/claims/{claim_id}/start")
+    client.post(f"/api/claims/{claim_id}/start", json={"thread_id": "t1"})
     client.post(
         f"/api/claims/{claim_id}/decision",
         json={
@@ -88,7 +88,7 @@ def test_a_completed_item_stays_completed_however_its_claim_ended(client):
     decide(client, "CLM-1003", "approve", 3750)
     decide(client, "CLM-1004", "refer", 0)
     for _ in range(2):
-        client.post("/api/claims/CLM-1005/start")
+        client.post("/api/claims/CLM-1005/start", json={"thread_id": "t1"})
         client.post(
             "/api/claims/CLM-1005/failure", json={"thread_id": "t", "reason": "Boom"}
         )
@@ -113,23 +113,13 @@ def test_finish_a_run(client):
 
 def test_a_new_run_stops_one_that_never_finished(client):
     first = start_run(client).json()["run_id"]
-    client.post("/api/claims/CLM-1002/start")
+    client.post("/api/claims/CLM-1002/start", json={"thread_id": "t1"})
     second = start_run(client).json()
     assert second["run_id"] == first + 1
     current = client.get("/api/runs/current").json()
     assert current["run_id"] == second["run_id"]
     assert current["status"] == "running"
     claim = client.get("/api/claims/CLM-1002").json()
-    assert claim["status"] == "waiting"
-    assert claim["failures"] == 1
-    steps = client.get("/api/claims/CLM-1002/steps").json()
-    assert [(s["kind"], s["content"]) for s in steps] == [
-        ("error", "The run stopped before this claim was decided")
-    ]
+    assert (claim["status"], claim["failures"]) == ("in_progress", 0)
+    assert client.get("/api/claims/CLM-1002/steps").json() == []
     assert finish(client, first).json()["detail"] == "Run 1 is stopped"
-
-
-def test_a_claim_in_progress_outside_a_run_is_left_alone(client):
-    client.post("/api/claims/CLM-1002/start")
-    start_run(client)
-    assert client.get("/api/claims/CLM-1002").json()["status"] == "in_progress"

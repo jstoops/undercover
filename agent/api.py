@@ -52,6 +52,21 @@ def waiting_claims() -> list[Json]:
     return [claim for claim in list_claims() if claim["status"] == "waiting"]
 
 
+def claims_in_progress() -> list[Json]:
+    """The claims with work left for the agent: undecided, or approved and unpaid."""
+    return [claim for claim in list_claims() if claim["status"] == "in_progress"]
+
+
+def unpaid_claims() -> list[Json]:
+    """The claims in progress that are approved, and signed off if need be."""
+    return [claim for claim in claims_in_progress() if claim["decision"]]
+
+
+def stopped_claims() -> list[Json]:
+    """The claims in progress that still need a decision."""
+    return [claim for claim in claims_in_progress() if not claim["decision"]]
+
+
 def get_claim(claim_id: str) -> Json:
     """A claim in full, with its decision, sign-off and payment."""
     return call("GET", f"/claims/{claim_id}")
@@ -90,9 +105,9 @@ def get_instructions() -> dict[str, str]:
     return call("GET", "/instructions")
 
 
-def start_claim(claim_id: str) -> Json:
-    """Mark a waiting claim as in progress."""
-    return call("POST", f"/claims/{claim_id}/start")
+def start_claim(claim_id: str, thread_id: str) -> Json:
+    """Mark a waiting claim as in progress, on the thread that holds this try."""
+    return call("POST", f"/claims/{claim_id}/start", {"thread_id": thread_id})
 
 
 def add_step(claim_id: str, thread_id: str, kind: str, name: str, content: str) -> None:

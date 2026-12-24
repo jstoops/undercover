@@ -213,11 +213,11 @@ The agent's service has one operation, `resume_claim`: `POST /claims/{claim_id}/
 
 **Success criteria**
 
-- [ ] API: repeating a decision returns 200 and the claim, with one decision. A different decision gives 409
-- [ ] API: repeating a payment returns 200 and the claim, with one payment and its first `paid_at`. A different amount gives 409
-- [ ] API: over the limit, paying before the sign-off gives 403. After it, the claim is in progress with no payment. Paying then gives `decided`, with the handler and the time on the payment
-- [ ] API: `fail_claim` on an approved, unpaid claim gives 409 and changes nothing
-- [ ] pytest, stub models and `InMemorySaver`:
+- [x] API: repeating a decision returns 200 and the claim, with one decision. A different decision gives 409
+- [x] API: repeating a payment returns 200 and the claim, with one payment and its first `paid_at`. A different amount gives 409
+- [x] API: over the limit, paying before the sign-off gives 403. After it, the claim is in progress with no payment. Paying then gives `decided`, with the handler and the time on the payment
+- [x] API: `fail_claim` on an approved, unpaid claim gives 409 and changes nothing
+- [x] pytest, stub models and `InMemorySaver`:
   - an approval up to the limit is decided and paid with no pause, and its steps are recorded in order
   - an approval over the limit stops at `approval` with no payment, and the report says it is waiting for sign-off
   - after a sign-off, the claim is paid once on the same thread, with no more model calls
@@ -227,12 +227,12 @@ The agent's service has one operation, `resume_claim`: `POST /claims/{claim_id}/
   - the 31st model call fails the claim
   - a model error is retried, and so is a backend call that times out
   - a claim that fails with an error starts again on a new thread, with none of the old messages
-- [ ] pytest: every existing queue agent test passes, with approvals now paid
-- [ ] A structure check: the graph and the checkpointer are built only in `harness.py`, and no module in `agent/` names the limit
-- [ ] vitest: the new button and the "is paying" text
-- [ ] Playwright: a sign-off shows In progress. After the test pays through the API, the page shows Paid and who signed off
-- [ ] After `npm run seed`, `uv run -m agent CLM-1003` on the default model stops for sign-off if it approves over the limit, and Supabase has its thread in `undercover.checkpoints`
-- [ ] `npm run check` passes
+- [x] pytest: every existing queue agent test passes, with approvals now paid
+- [x] A structure check: the graph and the checkpointer are built only in `harness.py`, and no module in `agent/` names the limit
+- [x] vitest: the new button and the "is paying" text
+- [x] Playwright: a sign-off shows In progress. After the test pays through the API, the page shows Paid and who signed off
+- [x] After `npm run seed`, `uv run -m agent CLM-1003` on the default model stops for sign-off if it approves over the limit, and Supabase has its thread in `undercover.checkpoints`
+- [x] `npm run check` passes
 
 ## Phase 4: Work that survives a restart
 
@@ -246,18 +246,18 @@ The agent's service has one operation, `resume_claim`: `POST /claims/{claim_id}/
 
 **Success criteria**
 
-- [ ] pytest, with a stub that raises `KeyboardInterrupt` partway:
+- [x] pytest, with a stub that raises `KeyboardInterrupt` partway:
   - after the first steps, the next run carries on with the same thread, `failures` unchanged and one decision, and the tools that had finished are not called again
   - stopped after the backend saved the decision but before the graph saved its step, it ends with one decision
   - stopped after the backend saved the payment but before the graph saved its step, it ends with one payment
   - stopped after `start_claim` but before the first step, it starts on the same thread
-- [ ] pytest: a claim signed off while the agent was away is paid by the next run, before any waiting claim is started
-- [ ] pytest: a run with a cap of 2 and one stopped claim works that claim and one waiting claim. With a cap of 1 and two stopped claims, it works both and starts no others
-- [ ] pytest: a claim that is carried on and then fails goes back in the queue with `failures` up by one, and its next try has a new thread
-- [ ] pytest: an error while paying leaves the claim in progress with its decision, and the next run pays it
-- [ ] pytest: starting a run after a stopped one closes the old run and leaves its claim in progress with no `error` step
-- [ ] pytest: `uv run -m agent CLM-1001` carries on with that claim and leaves another stopped claim alone
-- [ ] `npm run check` passes
+- [x] pytest: a claim signed off while the agent was away is paid by the next run, before any waiting claim is started
+- [x] pytest: a run with a cap of 2 and one stopped claim works that claim and one waiting claim. With a cap of 1 and two stopped claims, it works both and starts no others
+- [x] pytest: a claim that is carried on and then fails goes back in the queue with `failures` up by one, and its next try has a new thread
+- [x] pytest: an error while paying leaves the claim in progress with its decision, and the next run pays it
+- [x] pytest: starting a run after a stopped one closes the old run and leaves its claim in progress with no `error` step
+- [x] pytest: `uv run -m agent CLM-1001` carries on with that claim and leaves another stopped claim alone
+- [x] `npm run check` passes
 
 ## Phase 5: The agent's service, and a sign-off that picks the claim back up
 

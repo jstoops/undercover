@@ -55,6 +55,7 @@ claims = Table(
     Column("documents", JSON, nullable=False),
     Column("status", String, nullable=False, default="waiting"),
     Column("failures", Integer, nullable=False, default=0),
+    Column("thread_id", String),
 )
 
 handlers = Table(
@@ -91,6 +92,8 @@ payments = Table(
     Column("claim_id", ForeignKey("claims.claim_id"), primary_key=True),
     Column("amount", MONEY, nullable=False),
     Column("paid_at", String, nullable=False),
+    Column("signed_off_by", ForeignKey("handlers.handler_id")),
+    Column("signed_off_at", String),
 )
 
 steps = Table(

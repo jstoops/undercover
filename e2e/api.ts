@@ -12,7 +12,11 @@ async function ok(response: Promise<APIResponse>) {
 }
 
 export async function startClaim(request: APIRequestContext, claimId: string) {
-  await ok(request.post(`/api/claims/${claimId}/start`));
+  await ok(
+    request.post(`/api/claims/${claimId}/start`, {
+      data: { thread_id: "e2e" },
+    }),
+  );
 }
 
 export async function decide(

@@ -80,9 +80,7 @@ function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
           <SignOffForm claimId={claim.claim_id} onSignedOff={onSignedOff} />
         </>
       )}
-      {claim.status === "decided" &&
-        claim.decision?.decision === "approve" &&
-        !payment && <p>Not paid yet.</p>}
+      {claim.status === "in_progress" && <p>The agent is paying this claim.</p>}
     </>
   );
 }
@@ -133,7 +131,7 @@ function SignOffForm({
         ))}
       </select>
       <button type="submit" disabled={busy || handlerId === ""}>
-        Sign off and pay
+        Sign off
       </button>
       {error && (
         <p role="alert" className="alert">

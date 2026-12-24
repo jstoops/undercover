@@ -38,6 +38,7 @@ export const claim: Claim = {
   ],
   status: "waiting",
   failures: 0,
+  thread_id: null,
   decision: null,
   sign_off: null,
   payment: null,
@@ -54,7 +55,12 @@ export const approvedClaim: Claim = {
     policy_section: "Section 3, Trip Delay",
     decided_at: "2026-11-09T22:36:17+00:00",
   },
-  payment: { amount: 420, paid_at: "2026-11-09T22:36:20+00:00" },
+  payment: {
+    amount: 420,
+    paid_at: "2026-11-09T22:36:20+00:00",
+    signed_off_by: null,
+    signed_off_at: null,
+  },
 };
 
 export const heldClaim: Claim = {
@@ -72,13 +78,23 @@ export const heldClaim: Claim = {
 
 export const signedOffClaim: Claim = {
   ...heldClaim,
-  status: "decided",
+  status: "in_progress",
   sign_off: {
     handler_id: "HND-01",
     handler_name: "Dana Whitfield",
     signed_off_at: "2026-11-09T23:00:00+00:00",
   },
-  payment: { amount: 1500, paid_at: "2026-11-09T23:00:00+00:00" },
+};
+
+export const paidClaim: Claim = {
+  ...signedOffClaim,
+  status: "decided",
+  payment: {
+    amount: 1500,
+    paid_at: "2026-11-09T23:00:03+00:00",
+    signed_off_by: "HND-01",
+    signed_off_at: "2026-11-09T23:00:00+00:00",
+  },
 };
 
 export const policy: Policy = {

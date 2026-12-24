@@ -4,11 +4,11 @@ import pytest
 from sqlalchemy import update
 
 from backend.db import engine
-from backend.tables import handlers
+from backend.tables import handlers, payments
 
 
 def start(client, claim_id):
-    return client.post(f"/api/claims/{claim_id}/start")
+    return client.post(f"/api/claims/{claim_id}/start", json={"thread_id": "t1"})
 
 
 def decide(client, claim_id, decision, payout):
@@ -67,6 +67,7 @@ def test_start_claim(client):
     response = start(client, "CLM-1001")
     assert response.status_code == 200
     assert response.json()["status"] == "in_progress"
+    assert response.json()["thread_id"] == "t1"
     again = start(client, "CLM-1001")
     assert again.status_code == 409
     assert again.json()["detail"] == "Claim CLM-1001 is in progress"
@@ -120,12 +121,45 @@ def test_only_a_claim_in_progress_can_fail(client):
     assert fail(client, "CLM-1003", "").status_code == 422
 
 
+def test_an_approved_claim_cannot_fail(client):
+    before = approved(client, "CLM-1001", 420).json()
+    refused = fail(client, "CLM-1001")
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Claim CLM-1001 already has a decision"
+    assert client.get("/api/claims/CLM-1001").json() == before
+
+
 def test_a_decided_claim_is_final(client):
     approved(client, "CLM-1001", 420)
+    pay(client, "CLM-1001", 420)
     response = start(client, "CLM-1001")
     assert response.status_code == 409
     assert response.json()["detail"] == "Claim CLM-1001 is decided"
-    assert decide(client, "CLM-1001", "decline", 0).status_code == 409
+
+
+def test_a_repeated_decision_counts_as_done(client):
+    first = approved(client, "CLM-1001", 420)
+    repeat = decide(client, "CLM-1001", "approve", 420)
+    assert repeat.status_code == 200
+    assert repeat.json() == first.json()
+    pay(client, "CLM-1001", 420)
+    assert decide(client, "CLM-1001", "approve", 420).json()["status"] == "decided"
+    for kind, payout in [("approve", 400), ("decline", 0)]:
+        refused = decide(client, "CLM-1001", kind, payout)
+        assert refused.status_code == 409
+        assert "already has a decision, approve $420.00" in refused.json()["detail"]
+    assert client.get("/api/claims/CLM-1001").json()["decision"]["payout"] == 420
+
+
+def test_a_repeated_payment_counts_as_done(client):
+    approved(client, "CLM-1001", 420)
+    first = pay(client, "CLM-1001", 420)
+    with engine().begin() as db:
+        db.execute(update(payments).values(paid_at="earlier"))
+    repeat = pay(client, "CLM-1001", 420)
+    assert repeat.status_code == 200
+    assert repeat.json()["payment"] == first.json()["payment"] | {"paid_at": "earlier"}
+    assert pay(client, "CLM-1001", 400).status_code == 409
 
 
 def test_steps(client):
@@ -155,15 +189,14 @@ def test_steps_need_a_known_claim_and_kind(client):
 
 def test_approve_and_pay_up_to_the_limit(client):
     response = approved(client, "CLM-1001", 420)
-    assert response.json()["status"] == "decided"
+    assert response.json()["status"] == "in_progress"
     assert response.json()["decision"]["payout"] == 420
     paid = pay(client, "CLM-1001", 420.00)
     assert paid.status_code == 200
     assert paid.json()["payment"]["amount"] == 420
     assert paid.json()["payment"]["paid_at"]
-    again = pay(client, "CLM-1001", 420)
-    assert again.status_code == 409
-    assert again.json()["detail"] == "Claim CLM-1001 has already been paid"
+    assert paid.json()["payment"]["signed_off_by"] is None
+    assert paid.json()["status"] == "decided"
     queue = {c["claim_id"]: c for c in client.get("/api/claims").json()}
     assert queue["CLM-1001"]["status"] == "decided"
     assert queue["CLM-1001"]["decision"] == "approve"
@@ -171,7 +204,7 @@ def test_approve_and_pay_up_to_the_limit(client):
 
 
 def test_exactly_the_limit_pays_without_sign_off(client):
-    assert approved(client, "CLM-1002", 1000).json()["status"] == "decided"
+    assert approved(client, "CLM-1002", 1000).json()["status"] == "in_progress"
     assert pay(client, "CLM-1002", 1000).status_code == 200
 
 
@@ -186,16 +219,19 @@ def test_payment_over_the_limit_waits_for_sign_off(client):
     assert claim["status"] == "awaiting_sign_off"
 
 
-def test_sign_off_pays(client):
+def test_a_sign_off_lets_the_agent_pay(client):
     approved(client, "CLM-1003", 1500)
-    response = sign_off(client, "CLM-1003", "HND-01")
-    assert response.status_code == 200
-    claim = response.json()
+    signed = sign_off(client, "CLM-1003", "HND-01").json()
+    assert signed["status"] == "in_progress"
+    assert signed["sign_off"]["handler_id"] == "HND-01"
+    assert signed["sign_off"]["handler_name"] == "Dana Whitfield"
+    assert signed["payment"] is None
+    assert sign_off(client, "CLM-1003", "HND-02").status_code == 409
+    claim = pay(client, "CLM-1003", 1500).json()
     assert claim["status"] == "decided"
-    assert claim["sign_off"]["handler_id"] == "HND-01"
-    assert claim["sign_off"]["handler_name"] == "Dana Whitfield"
     assert claim["payment"]["amount"] == 1500
-    assert pay(client, "CLM-1003", 1500).status_code == 409
+    assert claim["payment"]["signed_off_by"] == "HND-01"
+    assert claim["payment"]["signed_off_at"] == signed["sign_off"]["signed_off_at"]
 
 
 def test_payment_must_be_the_payout(client):

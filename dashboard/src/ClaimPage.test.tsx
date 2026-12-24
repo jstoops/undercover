@@ -13,6 +13,7 @@ import {
   handlers,
   heldClaim,
   lookupSteps,
+  paidClaim,
   policy,
   signedOffClaim,
   steps,
@@ -138,14 +139,20 @@ it("shows the decision and the payment", async () => {
   expect(decision.queryByRole("button")).toBeNull();
 });
 
-it("says when an approval hasn't been paid", async () => {
+it("says when an approval is being paid", async () => {
   stubApi({
     ...records,
-    "GET /api/claims/CLM-1001": { ...approvedClaim, payment: null },
+    "GET /api/claims/CLM-1001": {
+      ...approvedClaim,
+      status: "in_progress",
+      payment: null,
+    },
     "GET /api/claims/CLM-1001/steps": [],
   });
   renderAt("/claims/CLM-1001");
-  expect(await screen.findByText("Not paid yet.")).toBeDefined();
+  expect(
+    await screen.findByText("The agent is paying this claim."),
+  ).toBeDefined();
 });
 
 it("shows a decline without a payout or a payment", async () => {
@@ -164,7 +171,7 @@ it("shows a decline without a payout or a payment", async () => {
   renderAt("/claims/CLM-1001");
   expect(await screen.findByText("Decline")).toBeDefined();
   expect(region("The agent's decision").queryByText(/^Paid/)).toBeNull();
-  expect(screen.queryByText("Not paid yet.")).toBeNull();
+  expect(screen.queryByText("The agent is paying this claim.")).toBeNull();
 });
 
 it("shows the agent's steps in plain words", async () => {
@@ -182,7 +189,7 @@ it("shows the agent's steps in plain words", async () => {
   expect(list.getByText("Read the policy")).toBeDefined();
   expect(list.getByText("Read the customer's claim history")).toBeDefined();
   expect(list.getByText("Recorded the decision")).toBeDefined();
-  expect(list.getByText("Asked to pay")).toBeDefined();
+  expect(list.getByText("Paid the claim")).toBeDefined();
   expect(
     list.getByText("Refused: The payment is held until a handler signs off"),
   ).toBeDefined();
@@ -261,7 +268,7 @@ it("lets a handler sign off a held payment", async () => {
   expect(
     await screen.findByText(/The payment is held until a handler signs off/),
   ).toBeDefined();
-  const button = screen.getByRole("button", { name: "Sign off and pay" });
+  const button = screen.getByRole("button", { name: "Sign off" });
   expect(button.hasAttribute("disabled")).toBe(true);
   await screen.findByRole("option", { name: "Dana Whitfield" });
   fireEvent.change(screen.getByLabelText("Handler"), {
@@ -270,12 +277,24 @@ it("lets a handler sign off a held payment", async () => {
   expect(button.hasAttribute("disabled")).toBe(false);
   fireEvent.click(button);
   expect(await screen.findByText(/Signed off by Dana Whitfield/)).toBeDefined();
+  expect(screen.getByText("The agent is paying this claim.")).toBeDefined();
+  expect(region("The agent's decision").queryByText(/^Paid/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign off" })).toBeNull();
+  const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+  expect(post?.[1]?.body).toBe(JSON.stringify({ handler_id: "HND-01" }));
+});
+
+it("shows a payment that was signed off", async () => {
+  stubApi({
+    ...records,
+    "GET /api/claims/CLM-1003": paidClaim,
+    "GET /api/claims/CLM-1003/steps": [],
+  });
+  renderAt("/claims/CLM-1003");
+  expect(await screen.findByText(/Signed off by Dana Whitfield/)).toBeDefined();
   expect(
     region("The agent's decision").getByText(/^Paid/).textContent,
   ).toContain("$1,500.00");
-  expect(screen.queryByRole("button", { name: "Sign off and pay" })).toBeNull();
-  const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
-  expect(post?.[1]?.body).toBe(JSON.stringify({ handler_id: "HND-01" }));
 });
 
 it("says when a sign-off is refused", async () => {
@@ -289,7 +308,7 @@ it("says when a sign-off is refused", async () => {
   fireEvent.change(screen.getByLabelText("Handler"), {
     target: { value: "HND-01" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Sign off and pay" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign off" }));
   await waitFor(() => {
     expect(screen.getByRole("alert").textContent).toBe(
       "No route for POST /api/claims/CLM-1003/sign-off",

@@ -1,4 +1,4 @@
-"""The UnderCover Agent's tools: the claim agent's eight and the queue agent's two."""
+"""The UnderCover Agent's tools: the claim agent's seven and the queue agent's two."""
 
 import threading
 from collections.abc import Callable
@@ -125,12 +125,6 @@ def decide_claim(
     return api.decide_claim(claim_id, decision, payout, reason, policy_section)
 
 
-@tool
-def pay_claim(claim_id: str, amount: float) -> api.Json:
-    """Pay a claim's approved payout. Over $1,000 it waits for a handler's sign-off."""
-    return api.pay_claim(claim_id, amount)
-
-
 CLAIM_TOOLS = [
     get_claim,
     get_policy,
@@ -139,7 +133,6 @@ CLAIM_TOOLS = [
     read_section,
     calculate_payout,
     decide_claim,
-    pay_claim,
 ]
 
 
@@ -169,7 +162,7 @@ class RunContext:
         """Return the waiting claims the run can still work: retries, then new ones."""
         again = [claim_id for claim_id in waiting if claim_id in self.started]
         new = [claim_id for claim_id in waiting if claim_id not in self.started]
-        return again + new[: self.cap - len(self.started)]
+        return again + new[: max(0, self.cap - len(self.started))]
 
 
 @tool

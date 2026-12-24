@@ -3,10 +3,9 @@
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import Connection, delete, func, insert, select, update
 
-from backend.claims import load_claim, record_failure
 from backend.db import Db, found, now
 from backend.models import FinishInput, Run, RunInput, TodosInput
-from backend.tables import claims, runs, todos
+from backend.tables import runs, todos
 
 router = APIRouter()
 
@@ -36,16 +35,7 @@ def start_run(run: RunInput, db: Db) -> Run:
         "summary": "The run stopped before it finished.",
     }
     with db.begin():
-        earlier = update(runs).where(runs.c.status == "running").values(stopped)
-        if db.execute(earlier).rowcount:
-            stuck = select(claims.c.claim_id).where(claims.c.status == "in_progress")
-            for claim_id in db.execute(stuck).scalars().all():
-                record_failure(
-                    db,
-                    load_claim(db, claim_id),
-                    "",
-                    "The run stopped before this claim was decided",
-                )
+        db.execute(update(runs).where(runs.c.status == "running").values(stopped))
         values = {"cap": run.cap, "status": "running", "started_at": now()}
         added = db.execute(insert(runs).values(values).returning(runs.c.run_id))
         return load_run(db, added.scalar_one())

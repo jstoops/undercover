@@ -13,6 +13,7 @@ from backend.models import (
     FailureInput,
     PaymentInput,
     SignOffInput,
+    StartInput,
     Status,
     Step,
     StepInput,
@@ -91,6 +92,13 @@ def load_claim(db: Connection, claim_id: str) -> Claim:
     )
 
 
+def lock_claim(db: Connection, claim_id: str) -> Claim:
+    """Read a claim to change it, holding others off until the transaction ends."""
+    held = select(claims.c.claim_id).where(claims.c.claim_id == claim_id)
+    db.execute(held.with_for_update())
+    return load_claim(db, claim_id)
+
+
 def require_status(claim: Claim, *allowed: Status) -> None:
     """Answer 409 unless the claim is in one of the allowed states."""
     if claim.status not in allowed:
@@ -116,17 +124,6 @@ def insert_step(db: Connection, claim_id: str, step: StepInput) -> Step:
     return Step.model_validate(dict(added.mappings().one()))
 
 
-def record_failure(db: Connection, claim: Claim, thread_id: str, reason: str) -> None:
-    """Send a failed claim back to the queue, or leave it for a handler."""
-    failures = claim.failures + 1
-    db.execute(update_claim(claim.claim_id).values(failures=failures))
-    set_status(
-        db, claim.claim_id, "left_for_handler" if failures >= TRIES else "waiting"
-    )
-    step = StepInput(thread_id=thread_id, kind="error", name="", content=reason)
-    insert_step(db, claim.claim_id, step)
-
-
 @router.get("/claims", operation_id="list_claims")
 def list_claims(db: Db) -> list[ClaimSummary]:
     """List the claims queue with each claim's status and decision."""
@@ -141,10 +138,11 @@ def get_claim(claim_id: str, db: Db) -> Claim:
 
 
 @router.post("/claims/{claim_id}/start", operation_id="start_claim")
-def start_claim(claim_id: str, db: Db) -> Claim:
-    """Mark a waiting claim as in progress while the agent works on it."""
+def start_claim(claim_id: str, start: StartInput, db: Db) -> Claim:
+    """Mark a waiting claim as in progress, on the agent's thread for this try."""
     with db.begin():
-        require_status(load_claim(db, claim_id), "waiting")
+        require_status(lock_claim(db, claim_id), "waiting")
+        db.execute(update_claim(claim_id).values(thread_id=start.thread_id))
         set_status(db, claim_id, "in_progress")
         return load_claim(db, claim_id)
 
@@ -169,23 +167,48 @@ def list_steps(claim_id: str, db: Db) -> list[Step]:
 def fail_claim(claim_id: str, failure: FailureInput, db: Db) -> Claim:
     """Record that the agent failed on a claim, which goes back in the queue."""
     with db.begin():
-        claim = load_claim(db, claim_id)
+        claim = lock_claim(db, claim_id)
         require_status(claim, "in_progress")
-        record_failure(db, claim, failure.thread_id, failure.reason)
+        if claim.decision is not None:
+            raise HTTPException(409, f"Claim {claim_id} already has a decision")
+        failures = claim.failures + 1
+        db.execute(update_claim(claim_id).values(failures=failures))
+        set_status(db, claim_id, "left_for_handler" if failures >= TRIES else "waiting")
+        error = StepInput(
+            thread_id=failure.thread_id, kind="error", name="", content=failure.reason
+        )
+        insert_step(db, claim_id, error)
         return load_claim(db, claim_id)
 
 
 @router.post("/claims/{claim_id}/decision", operation_id="decide_claim")
 def decide_claim(claim_id: str, decision: DecisionInput, db: Db) -> Claim:
-    """Record the decision on a claim in progress: approve, decline or refer."""
+    """Record the decision on a claim in progress; repeating it changes nothing."""
     payout = round(decision.payout, 2)
-    over_limit = decision.decision == "approve" and needs_sign_off(payout)
-    values = {**decision.model_dump(), "payout": payout, "decided_at": now()}
+    values = {**decision.model_dump(), "payout": payout}
     with db.begin():
-        require_status(load_claim(db, claim_id), "in_progress")
-        db.execute(insert(decisions).values(claim_id=claim_id, **values))
-        set_status(db, claim_id, "awaiting_sign_off" if over_limit else "decided")
+        claim = lock_claim(db, claim_id)
+        if claim.decision and claim.decision.model_dump(include=set(values)) == values:
+            return claim
+        require_undecided(claim)
+        decided = insert(decisions).values(claim_id=claim_id, decided_at=now())
+        db.execute(decided.values(values))
+        if decision.decision != "approve":
+            set_status(db, claim_id, "decided")
+        elif needs_sign_off(payout):
+            set_status(db, claim_id, "awaiting_sign_off")
         return load_claim(db, claim_id)
+
+
+def require_undecided(claim: Claim) -> None:
+    """Refuse a decision unless the claim is in progress with none recorded yet."""
+    if claim.decision is not None:
+        raise HTTPException(
+            409,
+            f"Claim {claim.claim_id} already has a decision, {claim.decision.decision}"
+            f" {money(claim.decision.payout)}, and a decision is final",
+        )
+    require_status(claim, "in_progress")
 
 
 def require_payable(claim: Claim, amount: float) -> None:
@@ -195,8 +218,6 @@ def require_payable(claim: Claim, amount: float) -> None:
         raise HTTPException(
             409, f"Claim {claim.claim_id} is not approved, so it can't be paid"
         )
-    if claim.payment is not None:
-        raise HTTPException(409, f"Claim {claim.claim_id} has already been paid")
     if needs_sign_off(decision.payout) and claim.sign_off is None:
         raise HTTPException(
             403,
@@ -211,11 +232,22 @@ def require_payable(claim: Claim, amount: float) -> None:
 
 @router.post("/claims/{claim_id}/payment", operation_id="pay_claim")
 def pay_claim(claim_id: str, payment: PaymentInput, db: Db) -> Claim:
-    """Pay a claim's approved payout; over $1,000 it waits for a handler's sign-off."""
+    """Pay an approved payout, once signed off if over $1,000; a repeat does nothing."""
     with db.begin():
-        require_payable(load_claim(db, claim_id), payment.amount)
-        paid = {"amount": round(payment.amount, 2), "paid_at": now()}
-        db.execute(insert(payments).values(claim_id=claim_id, **paid))
+        claim = lock_claim(db, claim_id)
+        require_payable(claim, payment.amount)
+        if claim.payment is not None:
+            return claim
+        paid = insert(payments).values(
+            claim_id=claim_id, amount=round(payment.amount, 2), paid_at=now()
+        )
+        if claim.sign_off is not None:
+            paid = paid.values(
+                signed_off_by=claim.sign_off.handler_id,
+                signed_off_at=claim.sign_off.signed_off_at,
+            )
+        db.execute(paid)
+        set_status(db, claim_id, "decided")
         return load_claim(db, claim_id)
 
 
@@ -232,15 +264,11 @@ def require_signatory(db: Connection, handler_id: str) -> None:
 
 @router.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
 def sign_off_claim(claim_id: str, sign_off: SignOffInput, db: Db) -> Claim:
-    """Sign off an approval over $1,000 as a handler, which pays it."""
+    """Sign off an approval over $1,000 as a handler, so the agent can pay it."""
     with db.begin():
-        claim = load_claim(db, claim_id)
-        require_status(claim, "awaiting_sign_off")
+        require_status(lock_claim(db, claim_id), "awaiting_sign_off")
         require_signatory(db, sign_off.handler_id)
         signed = {"handler_id": sign_off.handler_id, "signed_off_at": now()}
         db.execute(insert(sign_offs).values(claim_id=claim_id, **signed))
-        payout = select(decisions.c.payout).where(decisions.c.claim_id == claim_id)
-        paid = {"amount": payout.scalar_subquery(), "paid_at": now()}
-        db.execute(insert(payments).values(claim_id=claim_id, **paid))
-        set_status(db, claim_id, "decided")
+        set_status(db, claim_id, "in_progress")
         return load_claim(db, claim_id)

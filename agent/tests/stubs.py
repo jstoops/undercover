@@ -7,6 +7,9 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
+
+from agent import harness
 
 REASON = "The delay was over the waiting period. The receipts total $420.00."
 
@@ -37,6 +40,12 @@ class StubModel(GenericFakeChatModel):
 def script(*replies, errors=(), claims=None):
     """A stub that raises each of the errors in turn, then gives the replies."""
     return StubModel(messages=iter(replies), errors=list(errors), claims=claims)
+
+
+def claim_agent(model, saver=None, callbacks=()):
+    """The claim agent on a stub model; two with one saver are two processes."""
+    graph = harness.claim_graph(model, saver or InMemorySaver())
+    return harness.ClaimAgent(graph, list(callbacks))
 
 
 def calls(name, args, call_id):
