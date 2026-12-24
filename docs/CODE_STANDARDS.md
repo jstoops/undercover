@@ -24,15 +24,19 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
 - **The agent:**
   - `api.py`: every call to the backend.
   - `tools.py`: every tool, for both agents.
-  - `harness.py`: the model, the middleware, and building and running the agents.
+  - `harness.py`: the model, the claim agent's graph, the queue agent's middleware, and building and running both agents.
+  - `service.py`: the agent's web service, which the backend calls.
   - `__main__.py`: the command.
-- **LangChain 1.x:**
+- **The claim agent's graph (LangGraph 1.x):**
+  - A node does one job, and may run again after a restart. Whatever it changes must be safe to repeat, and nothing goes before an `interrupt()` that isn't.
+  - Edges choose the way from the state alone. The state's facts about a claim come from the backend, never from the model's words.
+- **LangChain 1.x, for the queue agent:**
   - Tools read a run's state through `create_agent(..., context_schema=...)` and a `runtime: ToolRuntime[...]` argument, never through closures.
-  - Errors and retries go to middleware (`ToolErrorMiddleware`, `ToolRetryMiddleware`, `ModelRetryMiddleware`).
+  - Errors and retries go to middleware, such as `ModelRetryMiddleware`.
   - Watching what an agent does is a middleware hook, not code that picks through its stream.
 - **The backend:**
-  - `main.py` only puts the app together, with one router for each part: `claims.py`, `runs.py` and `records.py`.
-  - The rules for working a claim live in `claims.py`, and every change to a claim's status goes through `set_status`.
+  - `main.py` only puts the app together, with one router for each part: `claims.py`, `runs.py`, `records.py` and `payout.py`.
+  - The rules for working a claim live in `claims.py`, and every change to a claim's status goes through `set_status`. Each change locks the claim, checks it and writes in one transaction.
   - Queries are SQLAlchemy Core on the tables in `tables.py`, never SQL text, so each works on SQLite and Postgres.
 - **The dashboard:** `api.ts` holds the API's types, paths and calls, and `labels.ts` holds every word shown for a code the API returns.
 
@@ -47,7 +51,7 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
 
 Some of these rules are checked on every commit. Add a check when a review finds a new kind of problem that a check could catch.
 
-- `agent/tests/test_structure.py`: an HTTP client and the API's paths only in `api.py`, tools only in `tools.py`, agents and the model only in `harness.py`.
+- `agent/tests/test_structure.py`: an HTTP client and the API's paths only in `api.py`, tools only in `tools.py`, the agents, the graph, the checkpointer and the model only in `harness.py`, the web service only in `service.py`, and the sign-off limit nowhere in the agent.
 - `backend/tests/test_structure.py`: a claim's status changes in one place, the engine is made only in `db.py`, and there is no SQL text.
 - `test_instructions_give_a_goal_not_a_script` in `backend/tests/test_workflow.py`: each set of instructions has a goal and no numbered steps.
 - The ESLint rule in `eslint.config.js`: no API path outside `dashboard/src/api.ts` and `e2e/api.ts`.

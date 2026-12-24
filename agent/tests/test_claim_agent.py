@@ -1,12 +1,11 @@
 import json
 
 import httpx
-from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent import api, harness, tools
-from agent.tests.stubs import REASON, calls, claim_agent, decision, script
+from agent.tests.stubs import REASON, Trace, calls, claim_agent, decision, script
 from backend import models
 
 PROVIDER_ERROR = RuntimeError("The model provider is busy")
@@ -304,16 +303,6 @@ def test_the_payout_tool_offers_what_the_backend_takes():
     assert api.Benefit == models.Benefit
     assert api.LineKind == models.LineKind
     assert set(tools.Line.model_fields) == set(models.Line.model_fields)
-
-
-class Trace(BaseCallbackHandler):
-    """Stands in for Langfuse: notes the session of each run it is given."""
-
-    def __init__(self):
-        self.sessions = set()
-
-    def on_chat_model_start(self, serialized, messages, *, metadata=None, **kwargs):
-        self.sessions.add((metadata or {}).get("langfuse_session_id"))
 
 
 def test_a_claims_work_is_traced_in_one_session(backend):

@@ -3,6 +3,7 @@
 import re
 from typing import Any
 
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, ToolMessage
@@ -40,6 +41,19 @@ class StubModel(GenericFakeChatModel):
 def script(*replies, errors=(), claims=None):
     """A stub that raises each of the errors in turn, then gives the replies."""
     return StubModel(messages=iter(replies), errors=list(errors), claims=claims)
+
+
+class Trace(BaseCallbackHandler):
+    """Stands in for Langfuse, which takes a session from top-level runs alone."""
+
+    def __init__(self):
+        self.sessions = set()
+
+    def on_chain_start(
+        self, serialized, inputs, *, parent_run_id=None, metadata=None, **kwargs
+    ):
+        if parent_run_id is None:
+            self.sessions.add((metadata or {}).get("langfuse_session_id"))
 
 
 def claim_agent(model, saver=None, callbacks=()):

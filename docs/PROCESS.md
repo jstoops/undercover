@@ -1,6 +1,6 @@
 # Process
 
-`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run dev` starts the backend and the dashboard.
+`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run seed` resets the queue on Supabase, and is needed once before the first `npm run dev`. `npm run dev` starts the backend, the agent's service and the dashboard, and needs `.env`.
 
 `npm run check` runs every check:
 
@@ -8,11 +8,13 @@
 - TypeScript: ESLint, Prettier, tsc, and vitest with 80% coverage
 - Playwright end-to-end tests
 
+It needs no `.env` and no network: the tests use SQLite, stub models and a stand-in for the agent's service.
+
 The pre-commit hook runs the format, lint, type and unit test checks on every commit.
 
 ## Planning
 
-When asked to plan, as in "Please plan the pilot", write the plan to `docs/PLAN.md` and write no code.
+When asked to plan, as in "Please plan the pilot", write the plan to `docs/PLAN.md`, or to a document of its own for a later build, such as `docs/PLAN_DURABLE.md`, and write no code.
 
 - Split the work into phases, usually 5 or 6, each building on the last.
 - Show the code's layout: every module the build adds or changes, the one job each does, and which module calls which. Check it against "Structure" and "The parts" in `docs/CODE_STANDARDS.md`, so the reviewer can catch a wrong split before any code exists.
@@ -28,7 +30,7 @@ When asked to implement the plan, as in "Please implement the plan for the pilot
 1. Build it, with tests.
 2. Check every success criterion and fix whatever fails.
 3. Review the phase's diff as a reviewer would a pull request, against `docs/CODE_STANDARDS.md` (see "Reviewing" below), and fix what you find.
-4. Tick off its criteria in `docs/PLAN.md` and update `docs/STATUS.md`.
+4. Tick off its criteria in the plan and update `docs/STATUS.md`.
 5. Commit. The pre-commit hook runs the checks; if it fails, fix the problem and commit again.
 
 When the last phase is done, review the whole build's diff the same way, run `npm run check` and report the results.
@@ -52,6 +54,7 @@ If a phase stretches a module past its job, refactor it in that phase rather tha
 - Add tests with each change. Tests never call a model; use a stub model, passed in the way the product passes its model.
 - Outside a plan, commit each change once you have checked it.
 - Run `npm run check` before you hand work over.
+- For a live run with the real model, run `npm run seed` first and cap the run at five claims.
 - Never use `git commit --no-verify`.
 - Never lower a threshold, turn off a rule or exclude a file to get a green run. If a rule looks wrong, stop and ask.
 - Keep `docs/STATUS.md` up to date.

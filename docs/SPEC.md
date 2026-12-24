@@ -25,6 +25,8 @@ The agent organizes its own work:
 - It plans the run as a to-do list and keeps it up to date as it goes.
 - It hands each claim to a fresh helper that works that one claim from a clean start and reports back in a line: the decision and payout, or what went wrong.
 - It puts problems right itself. One bad claim never stops the run or leaves a claim stuck in progress. A claim that fails before it is decided goes back in the queue to be tried again, and a claim that fails twice is left for a handler. Before it finishes, it checks that it hasn't missed a waiting claim within its cap.
+- It pays every claim it approves. When a payout needs a handler's sign-off, it stops there and keeps everything it has worked out. As soon as a handler signs off on the dashboard, it picks the claim up from where it stopped and pays it. If it isn't running at that moment, it pays the claim the next time it runs. A claim is in progress until it is paid, and the payment records who signed off and when.
+- If it is stopped partway through a claim, it carries on with that claim from where it got to the next time it runs. That doesn't count as a failed try. A run first finishes what the last one left, and a claim it carries on with to a decision counts towards its cap. When it is given one named claim, it carries on with that claim alone.
 
 ## What the team needs to see
 

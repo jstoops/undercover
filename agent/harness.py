@@ -11,6 +11,7 @@ import os
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import Context
 from dataclasses import dataclass
 from typing import Annotated, Any, TypedDict, cast
 
@@ -155,8 +156,9 @@ def check(state: ClaimState) -> dict[str, Any]:
 
 
 def approval(state: ClaimState) -> None:
-    """Wait for a handler to sign off a payout over the limit."""
-    interrupt({"claim_id": state["claim_id"], "payout": state["payout"]})
+    """Wait for a handler to sign off a payout, unless the backend says one has."""
+    if api.get_claim(state["claim_id"])["status"] == "awaiting_sign_off":
+        interrupt({"claim_id": state["claim_id"], "payout": state["payout"]})
 
 
 def pay(state: ClaimState, config: RunnableConfig) -> None:
@@ -372,7 +374,14 @@ class ClaimAgent:
         }
         error = None
         try:
-            self.graph.invoke(self.next_input(claim, config), config, durability="sync")
+            # A clean context: under the queue agent this would run as a child of its
+            # tool call, and Langfuse gives a session only to a top-level run.
+            Context().run(
+                self.graph.invoke,
+                self.next_input(claim, config),
+                config,
+                durability="sync",
+            )
         except Exception as raised:  # One bad claim must never stop the run.
             error = f"{type(raised).__name__}: {raised}"[:300]
         claim = api.get_claim(claim_id)

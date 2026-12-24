@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/PLAN.md` and the harness from `docs/PLAN_HARNESS.md` are built: all six phases of the pilot and all five of the harness are done. The UnderCover Agent now works the whole queue in one run: a queue agent plans the run as a to-do list and hands each claim to a fresh claim agent, which looks up the sections of the policy wording and the claims manual it needs. Failures are put right without stopping the run.
+The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md` and durable state from `docs/PLAN_DURABLE.md` are built. The UnderCover Agent works the whole queue in one run: a queue agent plans the run as a to-do list and hands each claim to the claim agent, which looks up what it needs, decides the claim and pays it. A payout over $1,000 waits for a handler, and the agent picks the claim up when they sign off. Work that is stopped partway carries on in the next run. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
 
 After the harness build, a code review (`docs/HUMAN_REVIEW_HARNESS.md`) found problems in the code and the instructions:
 
@@ -14,11 +14,15 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 ## How to run it
 
 - `uv sync` and `npm install` install everything.
-- `npm run dev` starts the backend on port 8000 and the dashboard at http://localhost:5173. On first start the backend creates and seeds the database.
-- `uv run -m agent` starts a run of the queue agent on every waiting claim. `uv run -m agent --cap 5` works up to five and leaves the rest waiting, which keeps a trial cheap. Each prints a line per claim, such as "CLM-1001: approve $420.00, paid", then the run's summary. `uv run -m agent CLM-1001` works one claim with the claim agent alone. The backend must be running. Each claim makes several model calls on your OpenRouter key: `z-ai/glm-5.3-flash` at low reasoning effort, or the model in `MODEL_NAME`.
+- `.env` needs `OPENROUTER_API_KEY` and `DATABASE_URL`, Supabase's session pooler connection string. Langfuse's three keys turn tracing on.
+- `npm run seed` creates or resets the queue on Supabase: every claim goes back to waiting, with no decisions, payments, steps or runs. Run it once before the first `npm run dev`, and again before working the queue afresh, since a decided claim is final. It is safe while the app is running, but not during a run. It leaves the agent's old saved threads in the database, where nothing looks them up again.
+- `npm run dev` starts the backend on port 8000, the agent's service on port 8002 and the dashboard at http://localhost:5173. The service doesn't reload when its code changes, so restart it.
+- `uv run -m agent` starts a run on every waiting claim. `uv run -m agent --cap 5` works up to five and leaves the rest waiting, which keeps a trial cheap. Each prints a line per claim, such as "CLM-1001: approve $420.00, paid", then the run's summary. A run first pays any claim that was signed off while the agent was away, and carries on with any that was stopped partway.
+- `uv run -m agent CLM-1001` works one claim with the claim agent alone, or carries on with it. It leaves other stopped claims for the next run.
+- The backend must be running for any of these. Start one queue run at a time: a new run takes over every claim in progress. Each claim makes several model calls on your OpenRouter key: `z-ai/glm-5.3-flash` at low reasoning effort, or the model in `MODEL_NAME`.
 - `OPENROUTER_IGNORE` in `.env` lists the OpenRouter providers to skip, separated by commas. It defaults to `wafer`, which ignored GLM 5.3 Flash's low reasoning setting in the Week 1 Day 4 lab. Set it to nothing to skip none.
-- `npm run seed` resets the queue on Supabase, and `uv run -m backend.seed` resets the local SQLite file: every claim goes back to waiting, with no decisions, payments or steps. A decided claim is final, so run this before working the queue again.
-- `npm run check` runs every check, including the Playwright tests, which start their own backend (port 8001) and dashboard (port 5174) on a fresh database, so they never touch the queue in `npm run dev`.
+- Without `DATABASE_URL` in its environment, the backend uses a local SQLite file, which `uv run -m backend.seed` resets. An `undercover.db` from before durable state has the old tables, so reset it first. The tests work this way. The agent itself always needs Supabase, to save its progress.
+- `npm run check` runs every check, including the Playwright tests, which start their own backend (port 8001), dashboard (port 5174) and stand-in for the agent's service (port 8003) on a fresh SQLite database, so they never touch the queue in `npm run dev`.
 
 ## What's built
 
@@ -63,38 +67,42 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 
 The rules the backend enforces:
 
-- A claim goes from `waiting` to `in_progress` (`start_claim`), then to `decided`, or to `awaiting_sign_off` for an approval over $1,000. A decided claim is final. Only a waiting claim can be started, so two agents never work the same claim.
-- `fail_claim` records what went wrong on a claim in progress as an `error` step. The claim goes back to `waiting` the first time and to `left_for_handler` the second, and its `failures` count goes up. A claim with a decision can't fail, so no claim is decided or paid twice.
+- A claim goes from `waiting` to `in_progress` (`start_claim`, which saves the thread this try is on). A decline or a referral makes it `decided`. An approval stays `in_progress` until it is paid, and one over $1,000 goes to `awaiting_sign_off` until a handler signs it off. Only a waiting claim can be started, so two agents never start the same claim.
+- `fail_claim` records what went wrong on a claim in progress as an `error` step. The claim goes back to `waiting` the first time and to `left_for_handler` the second, and its `failures` count goes up. A claim with a decision can't fail.
+- Repeating the decision or the payment already recorded returns the claim and changes nothing. A different one is refused. Each change locks the claim, checks it and writes in one transaction.
 - An approval needs a payout above zero. A decline or a referral has a payout of zero.
-- `pay_claim` pays only an approved, unpaid claim, and only for the exact payout. Over $1,000 it refuses with a 403 until a handler signs off, whatever the agent does.
-- `sign_off_claim` records a handler's sign-off and pays the claim.
-- A run has a cap, a status (`running`, `finished` or `stopped`), its times, its to-do list and a summary. `start_run` marks any earlier run that is still running as stopped, and fails every claim left in progress with "The run stopped before this claim was decided". `save_todos` and `finish_run` work only on a running run.
+- `pay_claim` pays only an approved claim, and only for the exact payout. Over $1,000 it refuses with a 403 until a handler signs off, whatever the agent does. The payment copies who signed off and when.
+- `sign_off_claim` records a handler's sign-off and puts the claim back in progress. Once that is saved and answered, `agent_service.py` asks the agent's service to pick the claim up. If the service can't be reached, the sign-off stands and the next run pays the claim.
+- A run has a cap, a status (`running`, `finished` or `stopped`), its times, its to-do list and a summary. `start_run` marks any earlier run that is still running as stopped, and leaves its claims in progress for the new run to carry on with. `save_todos` and `finish_run` work only on a running run.
 - `save_todos` stores the queue agent's to-do list as it now stands, with each item's status: `pending`, `in_progress` or `completed`. `get_current_run` returns it as stored. The list shows only the agent's progress; where each claim stands (decided, waiting for sign-off or left for a handler) is the claim's own status in the queue.
 
 The documents (`backend/documents.py`): `list_sections` and `read_section` serve the policy wording (`policy-wording`) and the claims manual (`claims-manual`) by their numbered `## N. Title` sections. A section's topics are the bold lead-ins of its paragraphs and list items, such as "Wild animals" in section 7 of the manual. The whole wording is no longer served.
 
 ### `agent/`
 
-The UnderCover Agent: LangChain's `create_agent` on OpenRouter, in four modules, each with one job:
+The UnderCover Agent, in five modules, each with one job:
 
 - `api.py`: every call to the backend, with the base URL (`http://127.0.0.1:8000/api`) once. A refusal (a 4xx) raises `api.Refused` with the backend's reason.
 - `tools.py`: every tool, each a call to `api.py`.
-  - The claim agent has `get_claim`, `get_policy`, `get_customer`, `list_sections`, `read_section`, `calculate_payout`, `decide_claim` and `pay_claim`.
+  - The claim agent has `get_claim`, `get_policy`, `get_customer`, `list_sections`, `read_section`, `calculate_payout` and `decide_claim`.
   - The queue agent has `list_waiting_claims` and `work_claim`, which read the run's `RunContext` through `ToolRuntime`.
-- `harness.py`: the model, the middleware and the two agents.
-- `__main__.py`: the `uv run -m agent` command, which chooses the model and the tracing once and passes them in.
+- `harness.py`: the model, the claim agent's graph and checkpointer, the queue agent and its middleware, and tracing.
+- `service.py`: the agent's web service, which the backend calls after a sign-off. It only picks up a claim that needs nothing more than paying.
+- `__main__.py`: the `uv run -m agent` command, which chooses the model once and passes it in.
 
-Every claim is traced in Langfuse when its keys are in `.env`, in a session named `<claim id>-<thread id>`.
+The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`):
 
-The claim agent works one claim. Its system prompt is its instructions (`backend/instructions/claim.md`, fetched through the API), and it looks up the sections of the wording and the manual it needs.
+- `agent` calls the model, `tools` runs the tools it asks for, and `check` reads where the claim stands from the backend after a decision. `approval` waits for a handler with `interrupt()`, and `pay` pays. `approval` waits only while the backend says the claim needs a sign-off. The graph never compares a payout with the limit.
+- Its instructions (`backend/instructions/claim.md`, fetched through the API) are the first message of the thread, so a claim that carries on later keeps the ones it started with.
+- Its state is saved to Supabase after every step, in the checkpointer's tables in the `undercover` schema. Each try has a thread of its own, whose id is on the claim. A claim that fails starts afresh on a new one.
+- `ClaimAgent.start` starts a waiting claim. `ClaimAgent.carry_on` picks up one in progress: from the start if nothing was saved, with the sign-off if it was waiting for one, or from the step it was on.
+- Each reply, tool call, tool result and payment is posted to the backend as a step. If the agent is stopped between posting a step and saving it, that step can appear twice. The decision and the payment can't.
+- A refusal, or a call with bad arguments, goes back to the model as the tool's result. A model call that fails is retried up to 3 times, and a step whose backend call can't connect or times out up to 2 times. The 31st model call on a claim fails it.
+- An error before the decision calls `fail_claim`. An error after it leaves the claim in progress for the next run to pay. One bad claim never stops the run.
+- It reports in one line built from the claim's record, not from the model's reply.
+- Every claim is traced in Langfuse, in a session named `<claim id>-<thread id>`. A claim that waits for a sign-off has one trace from before it and one from after. Langfuse removed its sessions endpoint on November 16, 2026, so read a session through its observations endpoint, with `session_id`. An agent that is killed loses the trace it hadn't sent yet, but not its work.
 
-- `harness.work_claim(claim_id, model)` starts the claim and has a claim agent work it from a clean start. Then it returns one line built from the claim's record, not from the model's reply.
-- `RecordSteps` middleware posts each reply, tool call and tool result to the backend as a step, under a new thread id for each try.
-- A refusal from the backend, such as a payment held for sign-off, goes back to the model as the tool's result (`ToolErrorMiddleware`).
-- Its middleware retries a model call that fails, such as a provider error or a 120-second timeout, up to 3 times. It retries a backend call that can't connect or times out up to 2 times, and stops a claim agent after 30 model calls.
-- If the claim agent still raises an error, or finishes without recording a decision, the harness calls `fail_claim` and says so in its line. One bad claim never stops the run.
-
-The queue agent runs the queue. `harness.run_queue(cap, model)` starts a run and builds a claim agent for it. It gives the queue agent its instructions (`backend/instructions/queue.md`), its cap and a `RunContext` (`context_schema`), which holds the run's id, its cap, the claims it has started and how to hand a claim to the claim agent.
+The queue agent runs the queue. `harness.run_queue(cap, model, claims)` starts a run and carries on with any claim that was stopped partway, which counts against the cap. Then it gives the queue agent its instructions (`backend/instructions/queue.md`), its cap and a `RunContext` (`context_schema`), which holds the run's id, its cap, the claims it has started and how to hand a claim to the claim agent. Its first message lists what was carried on, for the summary.
 
 - Its tools are `list_waiting_claims` and `work_claim`, which hands one claim to the claim agent and reports back in one line.
 - LangChain's `TodoListMiddleware` gives it `write_todos` with our own tool description. `ShowProgress` middleware saves each new list to the backend for the dashboard and prints each claim's line.
@@ -109,20 +117,20 @@ Both sets of instructions are written from the policy wording and the claims man
 React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`), following the system's light or dark mode.
 
 - The queue (`/`): the current run, with its status, cap, to-do list (To do, In progress or Done) and summary; a count for each status (Waiting, In progress, Waiting for sign-off, Decided and Left for a handler, in Bright red), which you can click to filter, and the claims with their status, decision and payout. It refreshes every 2 seconds.
-- A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment and a sign-off form; what the agent read, such as "Claims manual, 7. Interpretation notes"; the agent's steps as they arrive, in plain words, such as "Read the claims manual, section 7", and any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
+- A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment and a sign-off form, and "The agent is paying this claim" in between; what the agent read, such as "Claims manual, 7. Interpretation notes"; the agent's steps as they arrive, in plain words, such as "Read the claims manual, section 7", and any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
 - The instructions (`/instructions`): the queue agent's ("Running the queue") and the claim agent's ("Working a claim"), read only, exactly as the agents read them.
 
 `api.ts` holds the API's types, its paths, each tagged with its response type, and the calls to it. `labels.ts` holds every word shown for a code the API returns, such as "Left for a handler".
 
 ### `e2e/`
 
-Playwright tests of the queue, the instructions, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a handler's sign-off and a run's to-do list filling in. `e2e/run.spec.ts` is the only test that starts a run. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
+Playwright tests of the queue, the instructions, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a handler's sign-off reaching the agent's service (`e2e/agent-service.ts` stands in for it) and a run's to-do list filling in. `e2e/run.spec.ts` is the only test that starts a run. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
 
 ### Other
 
 - `.prettierrc.json` pins Prettier to its defaults, so a Prettier config in a parent folder can't change the repo's formatting.
 - Tests never call a model: the agent's tests pass a stub model in, the way the command passes the real one.
-- The structure checks listed in `docs/CODE_STANDARDS.md` run with the other checks. They cover each job's one home in the agent, a claim's status changing in one place, named columns, goal-based instructions and the API's paths.
+- The structure checks listed in `docs/CODE_STANDARDS.md` run with the other checks. They cover each job's one home in the agent, a claim's status changing in one place, no SQL text, goal-based instructions and the API's paths.
 
 ## Review fixes
 
@@ -132,7 +140,7 @@ The code review in `docs/HUMAN_REVIEW_HARNESS.md`, and what changed:
 2. **The modules.** `agent/main.py`, `claim_agent.py` and `queue_agent.py` are gone. In their place are `api.py`, `tools.py`, `harness.py` and `__main__.py`.
 3. **The harness.** It is all in `harness.py`, and every tool is in `tools.py`.
    - The queue agent's tools read the run through `context_schema=RunContext` and `ToolRuntime`, not a closure.
-   - Refusals reach the model through `ToolErrorMiddleware`.
+   - Refusals reach the model through `ToolErrorMiddleware` (since durable state, through the graph's `ToolNode`).
    - Middleware hooks save steps and to-do lists, so `run_queue` no longer picks through the agent's stream and is a few lines long.
    - The model is a required argument, chosen once by the command. `llm or main.model()` is gone, and the tests pass their stub models the same way.
 4. **The instructions.** Both now give a goal, what the agent has to work with and the rules it must keep, with no numbered steps.
@@ -172,4 +180,16 @@ Similar problems in the rest of the code, now fixed:
   - CLM-1001 approve $420.00, paid; CLM-1008 approve $2,240.00, CLM-1011 approve $1,100.00 and CLM-1003 approve $3,750.00, all three waiting for sign-off; CLM-1015 declined.
   - The to-do list gave each claim its id and summary, then a summary item, and every item ended Done. The summary was plain text, and each held payment showed on its claim as a refusal.
   - CLM-1011 is $1,150.00 by section 6 of the manual. This time the agent capped the total at the $1,500 maximum before taking off the carrier's $350 and the $50 deductible. Two more tries of CLM-1011 alone both gave $1,150.00, in the manual's order, as the earlier runs did. So it was a slip, of the kind CLM-1003 showed in the pilot, and only measuring against the handlers' decisions will show how often it happens.
-- The agent's accuracy against the handlers' decisions isn't measured yet.
+
+### With durable state, on Supabase
+
+- `uv run -m agent --cap 5` after a reseed took 98 seconds, with no failures: CLM-1001 approve $420.00, paid; CLM-1008 approve $2,240.00 and CLM-1011 approve $1,150.00, both waiting for sign-off; CLM-1010 and CLM-1015 declined. 20 claims stayed waiting. Counted three times during the run, `pg_stat_activity` showed at most 7 connections for the user `postgres`.
+- CLM-1008, signed off in the browser, showed as paid 4.9 seconds after the click. The service now reads only the claim it is asked about, not the whole queue, and in a second run the same sign-off took 2.8 seconds. The page refreshes every 2 seconds, so up to 2 of those are waiting for it.
+- CLM-1011 was signed off with the service stopped. The backend logged a warning, the claim stayed in progress, and the next run paid it before anything else.
+- That run was killed 6 steps into CLM-1018. The next run carried on on the same thread and referred it, with one decision and no failure counted.
+- The live runs and the review of the code found two problems, both now fixed with a test:
+  - Claims worked in a queue run were traced as part of the queue agent's tool call, and Langfuse gave those traces no session. Each claim now runs as a trace of its own.
+  - An agent killed just before it saved its wait for a sign-off would have needed a second run to pay the claim. `approval` now asks the backend whether the claim still needs a sign-off before it waits.
+- The first CLM-1008 decision had the right payout, but its reason was muddled ("giving $2,400... less nothing further, so $2,240 as calculated"). The payout tool settles the arithmetic, not how the agent explains it.
+
+The agent's accuracy against the handlers' decisions isn't measured yet.

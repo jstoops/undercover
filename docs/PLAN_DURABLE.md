@@ -291,15 +291,15 @@ The agent's service has one operation, `resume_claim`: `POST /claims/{claim_id}/
 
 **Success criteria**
 
-- [ ] After `npm run seed`, `uv run -m agent --cap 5` works five claims, and 20 stay waiting
-- [ ] A claim over the limit waits for sign-off. Signed off in the Playwright MCP browser, it shows as paid within five seconds, with the handler and the time. If none of the five is over the limit, I'll use `uv run -m agent CLM-1003`
-- [ ] A run killed after a claim's first steps carries on the next time with the same thread, `failures` unchanged and one decision, checked through the Supabase MCP server
-- [ ] A claim signed off with the service stopped is paid by the next run
-- [ ] During the live run, `pg_stat_activity` shows no more than 12 connections for the user `postgres`
-- [ ] Langfuse's API shows traces from before and after the sign-off in the held claim's session
-- [ ] The queue and claim pages read clearly in light and dark mode, with no console errors
-- [ ] The five documents above describe the product as it now is
-- [ ] `npm run check` passes in full with `.env` moved out of the way, and `.env` is put back
-- [ ] `npm run seed` leaves 25 claims waiting and no runs
+- [x] After `npm run seed`, `uv run -m agent --cap 5` works five claims, and 20 stay waiting
+- [x] A claim over the limit waits for sign-off. Signed off in the Playwright MCP browser, it shows as paid within five seconds, with the handler and the time. If none of the five is over the limit, I'll use `uv run -m agent CLM-1003`
+- [x] A run killed after a claim's first steps carries on the next time with the same thread, `failures` unchanged and one decision, checked through the Supabase MCP server
+- [x] A claim signed off with the service stopped is paid by the next run
+- [x] During the live run, `pg_stat_activity` shows no more than 12 connections for the user `postgres`
+- [x] Langfuse's API shows traces from before and after the sign-off in the held claim's session
+- [x] The queue and claim pages read clearly in light and dark mode, with no console errors
+- [x] The five documents above describe the product as it now is
+- [x] `npm run check` passes in full with `.env` moved out of the way, and `.env` is put back
+- [x] `npm run seed` leaves 25 claims waiting and no runs
 
 **Cost.** The live checks make about 13 claims' worth of model calls on the default model. If the time from sign-off to paid is over five seconds, I'll measure where it goes and report it, not loosen the check.

@@ -2,7 +2,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from agent import api, harness, tools
-from agent.tests.stubs import ClaimStub, calls, claim_agent, script
+from agent.tests.stubs import ClaimStub, Trace, calls, claim_agent, script
 
 BOOM = RuntimeError("The model provider is down")
 
@@ -75,6 +75,22 @@ def test_the_todo_list_is_saved_and_shown(backend, claims, monkeypatch):
     assert isinstance(system, SystemMessage)
     assert system.text.startswith("# The UnderCover Agent: running the queue")
     assert "Your cap for this run is 1 claims" in model.seen[0][1].text
+
+
+def test_each_claim_in_a_run_is_traced_in_its_own_session(backend, claims):
+    claims.actions.update(
+        {"CLM-1001": [("approve", 420)], "CLM-1002": [("decline", 0)]}
+    )
+    model = script(
+        *work("CLM-1001", "CLM-1002"), AIMessage(content="Done."), claims=claims
+    )
+    trace = Trace()
+    harness.run_queue(2, model, claim_agent(model, callbacks=[trace]))
+    threads = {
+        c: backend.get(f"/api/claims/{c}").json()["thread_id"]
+        for c in ("CLM-1001", "CLM-1002")
+    }
+    assert trace.sessions == {f"{c}-{thread}" for c, thread in threads.items()}
 
 
 def test_the_cap(backend, claims, capsys):

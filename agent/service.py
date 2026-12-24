@@ -11,8 +11,9 @@ HOST, PORT = "127.0.0.1", 8002
 
 def pay_if_owed(claim_id: str, claims: harness.ClaimAgent) -> None:
     """Carry on with a claim only if all it still needs is paying."""
-    if claim_id in [claim["claim_id"] for claim in api.unpaid_claims()]:
-        print(claims.carry_on(claim_id), flush=True)
+    claim = api.get_claim(claim_id)
+    if claim["status"] == "in_progress" and claim["decision"]:
+        print(claims.work(claim), flush=True)
 
 
 def create_app(claims: harness.ClaimAgent) -> FastAPI:
