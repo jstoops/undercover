@@ -1,5 +1,7 @@
 """Stub models for the agent's tests, which never call a real model."""
 
+import contextlib
+import io
 import re
 from typing import Any
 
@@ -24,19 +26,12 @@ def metered(result, tokens_in=100, tokens_out=20, cost=0.001):
 
 
 class StubModel(GenericFakeChatModel):
-    """A chat model that gives scripted replies in place of a real model.
-
-    When it is given the claim agent's tools, it hands over to claims, if set,
-    so one model can stand in for both agents in a run of the queue.
-    """
+    """A chat model that gives scripted replies in place of a real model."""
 
     errors: list[Any] = []
     seen: list[Any] = []
-    claims: BaseChatModel | None = None
 
     def bind_tools(self, tools, **kwargs):
-        if self.claims and "decide_claim" in {tool.name for tool in tools}:
-            return self.claims
         return self
 
     def _generate(self, messages, *args, **kwargs):
@@ -46,28 +41,44 @@ class StubModel(GenericFakeChatModel):
         return metered(super()._generate(messages, *args, **kwargs))
 
 
-def script(*replies, errors=(), claims=None):
+def script(*replies, errors=()):
     """A stub that raises each of the errors in turn, then gives the replies."""
-    return StubModel(messages=iter(replies), errors=list(errors), claims=claims)
+    return StubModel(messages=iter(replies), errors=list(errors))
 
 
 class Trace(BaseCallbackHandler):
     """Stands in for Langfuse, which takes a session from top-level runs alone."""
 
     def __init__(self):
-        self.sessions = set()
+        self.sessions = {}
 
     def on_chain_start(
         self, serialized, inputs, *, parent_run_id=None, metadata=None, **kwargs
     ):
         if parent_run_id is None:
-            self.sessions.add((metadata or {}).get("langfuse_session_id"))
+            found = metadata or {}
+            tags = found.get("langfuse_tags")
+            self.sessions[found.get("langfuse_session_id")] = tags
 
 
 def claim_agent(model, saver=None, callbacks=()):
     """The claim agent on a stub model; two with one saver are two processes."""
-    graph = harness.claim_graph(model, saver or InMemorySaver())
-    return harness.ClaimAgent(graph, list(callbacks))
+    kept = saver or InMemorySaver()
+    return harness.ClaimAgent(
+        graph=harness.claim_graph(model),
+        new_saver=lambda: kept,
+        model="stub",
+        effort="low",
+        callbacks=list(callbacks),
+    )
+
+
+def work_claim(claim_id, claims):
+    """Work one claim outside a run, and return the line it prints."""
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        claims.run_claim(claim_id, None)
+    return printed.getvalue().rstrip("\n")
 
 
 def calls(name, args, call_id):

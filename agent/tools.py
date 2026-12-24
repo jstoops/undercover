@@ -1,24 +1,9 @@
-"""The UnderCover Agent's tools: the claim agent's seven and the queue agent's two."""
+"""The claim agent's seven tools, each a call to the backend."""
 
-import threading
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from typing import ClassVar
-
-from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from agent import api
-
-CLAIM_FIELDS = (
-    "claim_id",
-    "claim_type",
-    "summary",
-    "amount_claimed",
-    "submitted_on",
-    "failures",
-)
 
 
 @tool
@@ -134,51 +119,3 @@ CLAIM_TOOLS = [
     calculate_payout,
     decide_claim,
 ]
-
-
-@dataclass
-class RunContext:
-    """One run of the queue, as the queue agent's tools and middleware see it.
-
-    work_claim hands one claim to a fresh claim agent and returns its report.
-    """
-
-    run_id: int
-    cap: int
-    work_claim: Callable[[str], str]
-    started: set[str] = field(default_factory=set)
-    reminders: int = 0
-    lock: ClassVar[threading.Lock] = threading.Lock()
-
-    def reserve(self, claim_id: str) -> bool:
-        """Count a claim against the cap, unless the cap is reached; a retry is free."""
-        with self.lock:
-            if claim_id not in self.started and len(self.started) >= self.cap:
-                return False
-            self.started.add(claim_id)
-            return True
-
-    def within_reach(self, waiting: list[str]) -> list[str]:
-        """Return the waiting claims the run can still work: retries, then new ones."""
-        again = [claim_id for claim_id in waiting if claim_id in self.started]
-        new = [claim_id for claim_id in waiting if claim_id not in self.started]
-        return again + new[: max(0, self.cap - len(self.started))]
-
-
-@tool
-def list_waiting_claims() -> list[api.Json]:
-    """List the waiting claims: id, type, summary, amount, date and failures."""
-    return [{key: claim[key] for key in CLAIM_FIELDS} for claim in api.waiting_claims()]
-
-
-@tool
-def work_claim(claim_id: str, runtime: ToolRuntime[RunContext]) -> str:
-    """Hand one waiting claim to a fresh claim agent and get its one-line report."""
-    run = runtime.context
-    waiting = claim_id in {claim["claim_id"] for claim in api.waiting_claims()}
-    if waiting and not run.reserve(claim_id):
-        return f"The cap of {run.cap} claims is reached, so {claim_id} stays waiting"
-    return run.work_claim(claim_id)
-
-
-QUEUE_TOOLS = [list_waiting_claims, work_claim]

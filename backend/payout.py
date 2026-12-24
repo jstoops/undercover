@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from backend.db import DATA, Db
+from backend.db import DATA, StatementDb
 from backend.models import Benefit, Line, Payout, PayoutInput, PayoutStep, Policy
 from backend.records import get_policy
 
@@ -131,6 +131,6 @@ def work_out_payout(policy: Policy, claimed: PayoutInput) -> Payout:
 
 
 @router.post("/policies/{policy_id}/payout", operation_id="calculate_payout")
-def calculate_payout(policy_id: str, claimed: PayoutInput, db: Db) -> Payout:
+def calculate_payout(policy_id: str, claimed: PayoutInput, db: StatementDb) -> Payout:
     """Work out the payout on an approved claim with UnderCover's payout rules."""
     return work_out_payout(get_policy(policy_id, db), claimed)

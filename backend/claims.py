@@ -3,10 +3,19 @@
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
-from sqlalchemy import Connection, RowMapping, Table, Update, insert, select, update
+from sqlalchemy import (
+    Connection,
+    RowMapping,
+    Select,
+    Table,
+    Update,
+    insert,
+    select,
+    update,
+)
 
 from backend import agent_service
-from backend.db import Db, found, now
+from backend.db import Db, StatementDb, found, now
 from backend.models import (
     Claim,
     ClaimSummary,
@@ -39,7 +48,7 @@ STATUS_TEXT: dict[Status, str] = {
     "left_for_handler": "left for a handler",
 }
 
-QUEUE = (
+SUMMARY = (
     select(
         claims,
         customers.c.name.label("customer_name"),
@@ -48,7 +57,6 @@ QUEUE = (
     )
     .join(customers, claims.c.customer_id == customers.c.customer_id)
     .outerjoin(decisions, claims.c.claim_id == decisions.c.claim_id)
-    .order_by(claims.c.claim_id)
 )
 CLAIM = (
     select(claims, customers.c.name, decisions, sign_offs, handlers.c.name, payments)
@@ -77,6 +85,11 @@ def part(row: RowMapping, table: Table, **more: Any) -> dict[str, Any] | None:
     if row[table.c.claim_id] is None:
         return None
     return {column.name: row[column] for column in table.c} | more
+
+
+def claim_summaries() -> Select[Any]:
+    """Select each claim as the queue shows it, for a caller to filter and order."""
+    return SUMMARY
 
 
 def load_claim(db: Connection, claim_id: str) -> Claim:
@@ -129,14 +142,14 @@ def insert_steps(db: Connection, claim_id: str, taken: list[StepInput]) -> list[
 
 
 @router.get("/claims", operation_id="list_claims")
-def list_claims(db: Db) -> list[ClaimSummary]:
+def list_claims(db: StatementDb) -> list[ClaimSummary]:
     """List the claims queue with each claim's status and decision."""
-    rows = db.execute(QUEUE).mappings()
+    rows = db.execute(claim_summaries().order_by(claims.c.claim_id)).mappings()
     return [ClaimSummary.model_validate(dict(row)) for row in rows]
 
 
 @router.get("/claims/{claim_id}", operation_id="get_claim")
-def get_claim(claim_id: str, db: Db) -> Claim:
+def get_claim(claim_id: str, db: StatementDb) -> Claim:
     """Read a claim in full, with its decision, sign-off and payment."""
     return load_claim(db, claim_id)
 
@@ -152,15 +165,14 @@ def start_claim(claim_id: str, start: StartInput, db: Db) -> Claim:
 
 
 @router.post("/claims/{claim_id}/steps", operation_id="add_step")
-def add_step(claim_id: str, step: StepInput, db: Db) -> Step:
+def add_step(claim_id: str, step: StepInput, db: StatementDb) -> Step:
     """Record one step the agent took on a claim."""
-    with db.begin():
-        load_claim(db, claim_id)
-        return insert_steps(db, claim_id, [step])[0]
+    load_claim(db, claim_id)
+    return insert_steps(db, claim_id, [step])[0]
 
 
 @router.get("/claims/{claim_id}/steps", operation_id="list_steps")
-def list_steps(claim_id: str, db: Db) -> list[Step]:
+def list_steps(claim_id: str, db: StatementDb) -> list[Step]:
     """List the steps the agent has taken on a claim, oldest first."""
     load_claim(db, claim_id)
     taken = select(steps).where(steps.c.claim_id == claim_id).order_by(steps.c.step_id)

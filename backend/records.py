@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
-from backend.db import Db, found
+from backend.db import StatementDb, found
 from backend.documents import Document, contents, sections
 from backend.models import (
     Customer,
@@ -17,27 +17,27 @@ from backend.models import (
 )
 from backend.tables import customers, handlers, policies
 
-INSTRUCTIONS = Path(__file__).parent / "instructions"
+INSTRUCTIONS = Path(__file__).parent / "instructions" / "claim.md"
 
 router = APIRouter()
 
 
 @router.get("/policies/{policy_id}", operation_id="get_policy")
-def get_policy(policy_id: str, db: Db) -> Policy:
+def get_policy(policy_id: str, db: StatementDb) -> Policy:
     """Read a policy: its plan, add-ons, purchase date, trip and travelers."""
     query = select(policies).where(policies.c.policy_id == policy_id)
     return Policy.model_validate(dict(found(db, query, f"Policy {policy_id}")))
 
 
 @router.get("/customers/{customer_id}", operation_id="get_customer")
-def get_customer(customer_id: str, db: Db) -> Customer:
+def get_customer(customer_id: str, db: StatementDb) -> Customer:
     """Read a customer's name, customer-since date and earlier claims."""
     query = select(customers).where(customers.c.customer_id == customer_id)
     return Customer.model_validate(dict(found(db, query, f"Customer {customer_id}")))
 
 
 @router.get("/handlers", operation_id="list_handlers")
-def list_handlers(db: Db) -> list[Handler]:
+def list_handlers(db: StatementDb) -> list[Handler]:
     """List the claims handlers."""
     rows = db.execute(select(handlers).order_by(handlers.c.handler_id)).mappings()
     return [Handler.model_validate(dict(row)) for row in rows]
@@ -60,8 +60,5 @@ def read_section(document: Document, number: int) -> Section:
 
 @router.get("/instructions", operation_id="get_instructions")
 def get_instructions() -> Instructions:
-    """Read the UnderCover Agent's instructions for running the queue and a claim."""
-    return Instructions(
-        queue=(INSTRUCTIONS / "queue.md").read_text(encoding="utf-8"),
-        claim=(INSTRUCTIONS / "claim.md").read_text(encoding="utf-8"),
-    )
+    """Read the UnderCover Agent's instructions for working a claim."""
+    return Instructions(claim=INSTRUCTIONS.read_text(encoding="utf-8"))

@@ -1,5 +1,6 @@
 import pytest
 from langchain_core.messages import HumanMessage
+from langgraph.checkpoint.postgres import PostgresSaver
 
 from agent import harness
 
@@ -25,6 +26,14 @@ def test_model_name(monkeypatch):
     assert request["model"] == "openrouter/free"
     assert "reasoning_effort" not in request
     assert request["extra_body"] == {"provider": {"ignore": ["wafer"]}}
+
+
+def test_the_claims_share_four_connections_at_most(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@host:5432/postgres")
+    pool = harness.connection_pool()
+    assert (pool.max_size, pool.closed) == (4, True)
+    savers = [PostgresSaver(pool) for _ in range(2)]
+    assert savers[0].lock is not savers[1].lock
 
 
 @pytest.mark.parametrize("model_name", ["", "openrouter/free"])

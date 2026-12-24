@@ -1,30 +1,72 @@
-"""The agent's web service, which picks a claim back up: uv run -m agent.service"""
+"""The agent's web service: dispatches, and paying signed-off claims.
+
+uv run -m agent.service starts it, and the backend calls it.
+"""
+
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from threading import Lock
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI
+from fastapi import BackgroundTasks, FastAPI, HTTPException
+from pydantic import BaseModel
 
-from agent import api, harness
+from agent import api, dispatcher, harness
 
 HOST, PORT = "127.0.0.1", 8002
 
 
-def pay_if_owed(claim_id: str, claims: harness.ClaimAgent) -> None:
-    """Carry on with a claim only if all it still needs is paying."""
-    claim = api.get_claim(claim_id)
-    if claim["status"] == "in_progress" and claim["decision"]:
-        print(claims.work(claim), flush=True)
+class DispatchInput(BaseModel):
+    """How many claim agents to work at once."""
+
+    agents: int
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Mark a run that an earlier service left running as stopped."""
+    api.stop_runs()
+    yield
 
 
 def create_app(claims: harness.ClaimAgent) -> FastAPI:
     """Build the service around the claim agent it runs."""
-    app = FastAPI(title="The UnderCover Agent")
+    app = FastAPI(title="The UnderCover Agent", lifespan=lifespan)
+    running = Lock()
+
+    def begin(start: Callable[[], api.Json], background: BackgroundTasks) -> None:
+        """Start a run and work it, after answering; refuse while one is going."""
+        if not running.acquire(blocking=False):
+            raise HTTPException(409, "A dispatch or an evaluation is already running")
+        background.add_task(work, start)
+
+    def work(start: Callable[[], api.Json]) -> None:
+        """Work a run to its end; one that breaks off is marked stopped."""
+        try:
+            dispatcher.work_run(start(), claims)
+        except Exception:
+            api.stop_runs()
+            raise
+        finally:
+            running.release()
 
     @app.post("/claims/{claim_id}/resume", operation_id="resume_claim", status_code=202)
     def resume_claim(claim_id: str, background: BackgroundTasks) -> dict[str, str]:
         """Pick a signed-off claim back up, after answering."""
-        background.add_task(pay_if_owed, claim_id, claims)
+        background.add_task(claims.pay_signed_off, claim_id)
         return {"claim_id": claim_id}
+
+    @app.post("/dispatches", operation_id="begin_dispatch", status_code=202)
+    def begin_dispatch(
+        asked: DispatchInput, background: BackgroundTasks
+    ) -> DispatchInput:
+        """Start a dispatch of the queue, after answering."""
+        begin(
+            lambda: api.start_dispatch(asked.agents, claims.model, claims.effort),
+            background,
+        )
+        return asked
 
     return app
 

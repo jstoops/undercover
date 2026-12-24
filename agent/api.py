@@ -23,7 +23,13 @@ LineKind = Literal[
 ]
 Json = dict[str, Any]
 
-client = httpx.Client(base_url=BASE_URL, timeout=TIMEOUT)
+# The service may start before the backend, so a refused connection is tried again.
+# The backend closes an idle connection after 5 seconds, so we let go of it first.
+client = httpx.Client(
+    base_url=BASE_URL,
+    timeout=TIMEOUT,
+    transport=httpx.HTTPTransport(retries=3, limits=httpx.Limits(keepalive_expiry=2)),
+)
 
 
 class Refused(Exception):
@@ -40,31 +46,6 @@ def call(method: str, path: str, body: Json | None = None) -> Any:
     if response.is_client_error:
         raise Refused(response.json()["detail"])
     return response.raise_for_status().json()
-
-
-def list_claims() -> list[Json]:
-    """The claims queue, with each claim's status and decision."""
-    return call("GET", "/claims")
-
-
-def waiting_claims() -> list[Json]:
-    """The claims waiting in the queue, in order."""
-    return [claim for claim in list_claims() if claim["status"] == "waiting"]
-
-
-def claims_in_progress() -> list[Json]:
-    """The claims with work left for the agent: undecided, or approved and unpaid."""
-    return [claim for claim in list_claims() if claim["status"] == "in_progress"]
-
-
-def unpaid_claims() -> list[Json]:
-    """The claims in progress that are approved, and signed off if need be."""
-    return [claim for claim in claims_in_progress() if claim["decision"]]
-
-
-def stopped_claims() -> list[Json]:
-    """The claims in progress that still need a decision."""
-    return [claim for claim in claims_in_progress() if not claim["decision"]]
 
 
 def get_claim(claim_id: str) -> Json:
@@ -101,7 +82,7 @@ def read_section(document: Document, number: int) -> Json:
 
 
 def get_instructions() -> dict[str, str]:
-    """The agent's instructions: for running the queue and for working a claim."""
+    """The claim agent's instructions."""
     return call("GET", "/instructions")
 
 
@@ -120,9 +101,9 @@ def add_step(claim_id: str, step: Json) -> None:
     call("POST", f"/claims/{claim_id}/steps", step)
 
 
-def start_work(claim_id: str) -> int:
-    """Start a stretch of work on a claim and return its id."""
-    return call("POST", f"/claims/{claim_id}/work", {"run_id": None})["work_id"]
+def start_work(claim_id: str, run_id: int | None) -> int:
+    """Start a stretch of work on a claim, in a run or none, and return its id."""
+    return call("POST", f"/claims/{claim_id}/work", {"run_id": run_id})["work_id"]
 
 
 def add_model_call(
@@ -169,16 +150,22 @@ def pay_claim(claim_id: str, amount: float) -> Json:
     return call("POST", f"/claims/{claim_id}/payment", {"amount": amount})
 
 
-def start_run(cap: int) -> int:
-    """Start a run of the queue and return its id."""
-    return call("POST", "/runs", {"cap": cap})["run_id"]
+def start_dispatch(agents: int, model: str, effort: str | None) -> Json:
+    """Start a dispatch of the queue, and return it with the claims it works."""
+    chosen = {"agents": agents, "model": model, "effort": effort}
+    return call("POST", "/dispatches", chosen)
 
 
-def save_todos(run_id: int, todos: list[Any]) -> None:
-    """Save a run's to-do list as it now stands."""
-    call("PUT", f"/runs/{run_id}/todos", {"todos": todos})
+def get_run(run_id: int) -> Json:
+    """A run with its claims, in the order to work them."""
+    return call("GET", f"/runs/{run_id}")
 
 
-def finish_run(run_id: int, outcome: str, summary: str) -> None:
-    """Record how a run ended, finished or stopped, and its summary."""
-    call("POST", f"/runs/{run_id}/finish", {"outcome": outcome, "summary": summary})
+def finish_run(run_id: int) -> None:
+    """Record that a run worked all its claims."""
+    call("POST", f"/runs/{run_id}/finish")
+
+
+def stop_runs() -> None:
+    """Mark any run still running as stopped."""
+    call("POST", "/runs/stop")

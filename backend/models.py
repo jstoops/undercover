@@ -1,6 +1,6 @@
 """The shapes of the API's requests and responses."""
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -10,7 +10,8 @@ Status = Literal[
 DecisionKind = Literal["approve", "decline", "refer"]
 StepKind = Literal["tool_call", "tool_result", "reply", "error"]
 RunStatus = Literal["running", "finished", "stopped"]
-TodoStatus = Literal["pending", "in_progress", "completed"]
+RunKind = Literal["dispatch"]
+Agents = Annotated[int, Field(ge=1, le=25)]
 Benefit = Literal[
     "trip_cancellation",
     "trip_interruption",
@@ -117,7 +118,6 @@ class Payout(BaseModel):
 
 
 class Instructions(BaseModel):
-    queue: str
     claim: str
 
 
@@ -233,37 +233,29 @@ class Handler(BaseModel):
 
 
 class RunInput(BaseModel):
-    cap: int = Field(ge=1)
+    agents: Agents
+    model: str = Field(min_length=1)
+    effort: str | None
 
 
-class TodoInput(BaseModel):
-    content: str
-    status: TodoStatus
-
-
-class TodosInput(BaseModel):
-    todos: list[TodoInput]
-
-
-class FinishInput(BaseModel):
-    outcome: Literal["finished", "stopped"]
-    summary: str
-
-
-class Todo(BaseModel):
-    position: int
-    content: str
-    status: TodoStatus
+class RunClaim(ClaimSummary):
+    started_at: str | None
+    cost: float
+    seconds: float
 
 
 class Run(BaseModel):
     run_id: int
-    cap: int
+    kind: RunKind
+    agents: int
+    model: str
+    effort: str | None
     status: RunStatus
     started_at: str
     finished_at: str | None
-    summary: str | None
-    todos: list[Todo]
+    seconds: float
+    cost: float
+    claims: list[RunClaim]
 
 
 class SectionSummary(BaseModel):

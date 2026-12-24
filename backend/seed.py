@@ -3,7 +3,7 @@
 import json
 from typing import Any
 
-from sqlalchemy import Engine, insert
+from sqlalchemy import Engine, MetaData, Table, insert
 from sqlalchemy.schema import CreateSchema
 
 from backend import tables
@@ -28,6 +28,8 @@ def seed(database: Engine) -> dict[str, int]:
     with database.begin() as db:
         if database.dialect.name == "postgresql":
             db.execute(CreateSchema(SCHEMA, if_not_exists=True))
+        # The old to-do lists refer to the runs, and aren't among our tables now.
+        Table("todos", MetaData()).drop(db, checkfirst=True)
         tables.metadata.drop_all(db)
         tables.metadata.create_all(db)
         for name, table in RECORDS.items():

@@ -89,29 +89,16 @@ export async function readSection(
   return section.text();
 }
 
-export async function startRun(request: APIRequestContext, cap: number) {
-  const started = await request.post("/api/runs", { data: { cap } });
+export async function startDispatch(
+  request: APIRequestContext,
+  agents: number,
+) {
+  const started = await request.post("/api/dispatches", {
+    data: { agents, model: "openai/gpt-6-luna", effort: "low" },
+  });
   return ((await started.json()) as { run_id: number }).run_id;
 }
 
-export async function saveTodos(
-  request: APIRequestContext,
-  runId: number,
-  todos: { content: string; status: string }[],
-) {
-  await ok(
-    request.put(`/api/runs/${String(runId)}/todos`, { data: { todos } }),
-  );
-}
-
-export async function finishRun(
-  request: APIRequestContext,
-  runId: number,
-  summary: string,
-) {
-  await ok(
-    request.post(`/api/runs/${String(runId)}/finish`, {
-      data: { outcome: "finished", summary },
-    }),
-  );
+export async function finishRun(request: APIRequestContext, runId: number) {
+  await ok(request.post(`/api/runs/${String(runId)}/finish`));
 }

@@ -4,6 +4,7 @@ import type {
   Customer,
   Handler,
   Policy,
+  Run,
   Step,
 } from "./api";
 
@@ -263,3 +264,22 @@ export const queue: ClaimSummary[] = [
     payout: 3750,
   },
 ];
+
+export const dispatch: Run = {
+  run_id: 1,
+  kind: "dispatch",
+  agents: 3,
+  model: "openai/gpt-6-luna",
+  effort: "low",
+  status: "running",
+  started_at: "2026-11-11T22:00:00.000+00:00",
+  finished_at: null,
+  seconds: 95.2,
+  cost: 0.0123,
+  claims: queue.map((claim) => ({
+    ...claim,
+    started_at: claim.status === "waiting" ? null : "2026-11-11T22:00:01.000Z",
+    seconds: claim.status === "awaiting_sign_off" ? 41.5 : 0,
+    cost: claim.status === "waiting" ? 0 : 0.004,
+  })),
+};

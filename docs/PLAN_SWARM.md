@@ -230,7 +230,7 @@ From the lab, for each claim, where a claim the agent didn't decide counts as a 
 
 **Success criteria**
 
-- [ ] pytest, stub models, through the real dispatcher and backend:
+- [x] pytest, stub models, through the real dispatcher and backend:
   - with 8 claims and N=3, there are never more than 3 at once, and 3 is reached; with N=1, never more than 1
   - claims start oldest submitted first, those in progress included
   - a claim that hits a rate limit, and one that hits a timeout, carries on with the same thread, no failure counted and one decision
@@ -240,16 +240,16 @@ From the lab, for each claim, where a claim the agent didn't decide counts as a 
   - a dispatch pays a claim that was signed off while the service was away
   - a dispatch skips a claim that is being resumed, and a resume that arrives while a dispatch has the claim pays it once
   - a dispatch with nothing to work finishes at once
-- [ ] pytest: a second start while a run is going gets a 409, and a start after it ends is accepted
-- [ ] pytest: when the service starts, a run left running becomes stopped, its claims stay in progress, and its open stretch closes at its last step
-- [ ] pytest: a run's cost and time are its own when two dispatches work the same claim
-- [ ] pytest: every claim's trace has its own session and its run's tag. A claim worked alone has no tag
-- [ ] pytest: each claim run gets its own saver, and the pool allows at most 4 connections (checked without connecting)
-- [ ] pytest: seeding a database that still has a `todos` table that refers to `runs` succeeds and leaves no `todos`
-- [ ] Structure checks: a graph is built only in `harness.py` and `dispatcher.py`, no module uses `create_agent`, and the dispatcher uses nothing else from the harness
-- [ ] `uv run -m agent CLM-1001` works as before. Without a claim id it exits with its usage message
-- [ ] Rehearsal on Supabase with a stub model that takes about as long as a real one and makes a typical claim's calls, in about a minute: the time per claim at N=3 and N=25, the longest wait for a connection, and no claim failing for want of one. The results go in `docs/STATUS.md`
-- [ ] `npm run check` passes
+- [x] pytest: a second start while a run is going gets a 409, and a start after it ends is accepted
+- [x] pytest: when the service starts, a run left running becomes stopped, its claims stay in progress, and its open stretch closes at its last step
+- [x] pytest: a run's cost and time are its own when two dispatches work the same claim
+- [x] pytest: every claim's trace has its own session and its run's tag. A claim worked alone has no tag
+- [x] pytest: each claim run gets its own saver, and the pool allows at most 4 connections (checked without connecting)
+- [x] pytest: seeding a database that still has a `todos` table that refers to `runs` succeeds and leaves no `todos`
+- [x] Structure checks: a graph is built only in `harness.py` and `dispatcher.py`, no module uses `create_agent`, and the dispatcher uses nothing else from the harness
+- [x] `uv run -m agent CLM-1001` works as before. Without a claim id it exits with its usage message
+- [x] Rehearsal on Supabase with a stub model that takes about as long as a real one and makes a typical claim's calls, in about a minute: the time per claim at N=3 and N=25, the longest wait for a connection, and no claim failing for want of one. The results go in `docs/STATUS.md`
+- [x] `npm run check` passes
 
 ## Phase 3: Starting a dispatch from the dashboard
 

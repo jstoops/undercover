@@ -39,26 +39,18 @@ def approved(client, claim_id, payout):
 
 
 def test_get_instructions(client):
-    instructions = client.get("/api/instructions").json()
-    claim = instructions["claim"]
+    claim = client.get("/api/instructions").json()["claim"]
     assert claim.startswith("# The UnderCover Agent: working a claim")
     assert "$1,000" in claim
     assert "`list_sections`" in claim
     assert "`read_section`" in claim
     assert "A recorded decision is final" in claim
-    queue = instructions["queue"]
-    assert queue.startswith("# The UnderCover Agent: running the queue")
-    for name in ("list_waiting_claims", "write_todos", "work_claim"):
-        assert f"`{name}`" in queue
-    assert "Don't finish while a claim you could still work is waiting" in queue
-    for text in (claim, queue):
-        assert "evals" not in text
-        assert "handlers' decisions" not in text
+    assert "evals" not in claim
+    assert "handlers' decisions" not in claim
 
 
-@pytest.mark.parametrize("agent", ["claim", "queue"])
-def test_instructions_give_a_goal_not_a_script(client, agent):
-    text = client.get("/api/instructions").json()[agent]
+def test_instructions_give_a_goal_not_a_script(client):
+    text = client.get("/api/instructions").json()["claim"]
     assert "## Your goal" in text
     assert not re.search(r"^\s*\d+\. ", text, re.MULTILINE)
 

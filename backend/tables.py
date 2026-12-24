@@ -113,11 +113,21 @@ runs = Table(
     "runs",
     metadata,
     Column("run_id", Integer, primary_key=True),
-    Column("cap", Integer, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("agents", Integer, nullable=False),
+    Column("model", String, nullable=False),
+    Column("effort", String),
     Column("status", String, nullable=False),
     Column("started_at", String, nullable=False),
     Column("finished_at", String),
-    Column("summary", String),
+)
+
+run_claims = Table(
+    "run_claims",
+    metadata,
+    Column("run_id", ForeignKey("runs.run_id"), primary_key=True),
+    Column("position", Integer, primary_key=True),
+    Column("claim_id", ForeignKey("claims.claim_id"), nullable=False),
 )
 
 work = Table(
@@ -139,13 +149,4 @@ model_calls = Table(
     Column("tokens_in", Integer, nullable=False),
     Column("tokens_out", Integer, nullable=False),
     Column("cost", Float, nullable=False),
-)
-
-todos = Table(
-    "todos",
-    metadata,
-    Column("run_id", ForeignKey("runs.run_id"), primary_key=True),
-    Column("position", Integer, primary_key=True),
-    Column("content", String, nullable=False),
-    Column("status", String, nullable=False),
 )

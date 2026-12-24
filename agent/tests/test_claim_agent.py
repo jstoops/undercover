@@ -1,18 +1,27 @@
 import json
 
 import httpx
+from langchain_core.exceptions import ModelAPIError
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent import api, harness, tools
-from agent.tests.stubs import REASON, Trace, calls, claim_agent, decision, script
+from agent.tests.stubs import (
+    REASON,
+    Trace,
+    calls,
+    claim_agent,
+    decision,
+    script,
+    work_claim,
+)
 from backend import models
 
-PROVIDER_ERROR = RuntimeError("The model provider is busy")
+PROVIDER_ERROR = ModelAPIError("The model provider is busy")
 
 
 def work(claim_id, model, callbacks=()):
-    return harness.work_claim(claim_id, claim_agent(model, callbacks=callbacks))
+    return work_claim(claim_id, claim_agent(model, callbacks=callbacks))
 
 
 def steps(backend, claim_id):
@@ -93,12 +102,12 @@ def test_an_approval_over_the_limit_waits_for_a_handler(backend):
 def test_a_sign_off_resumes_the_claim_and_pays_it_once(backend):
     saver = InMemorySaver()
     agent = claim_agent(approve("CLM-1003", 3750), saver)
-    harness.work_claim("CLM-1003", agent)
+    work_claim("CLM-1003", agent)
     thread_id = claim(backend, "CLM-1003")["thread_id"]
     sign_off(backend, "CLM-1003")
     assert claim(backend, "CLM-1003")["payment"] is None
     idle = script()
-    line = harness.work_claim("CLM-1003", claim_agent(idle, saver))
+    line = work_claim("CLM-1003", claim_agent(idle, saver))
     assert line == "CLM-1003: approve $3,750.00, paid"
     assert idle.seen == []
     record = claim(backend, "CLM-1003")
@@ -109,7 +118,7 @@ def test_a_sign_off_resumes_the_claim_and_pays_it_once(backend):
     taken = steps(backend, "CLM-1003")
     assert {s["thread_id"] for s in taken} == {thread_id}
     assert [s["name"] for s in taken].count("pay_claim") == 2
-    again = harness.work_claim("CLM-1003", claim_agent(script(), saver))
+    again = work_claim("CLM-1003", claim_agent(script(), saver))
     assert again == "Claim CLM-1003 is decided, so there is nothing to do"
 
 
@@ -158,11 +167,17 @@ def test_a_provider_error_is_tried_again(backend):
     assert claim(backend, "CLM-1001")["failures"] == 0
 
 
+def test_an_error_in_place_of_a_reply_is_tried_again(backend):
+    """OpenRouter can answer 200 with an error, which ChatOpenAI raises like this."""
+    model = approve(errors=[ValueError({"code": 502, "message": "Bad gateway"})])
+    assert work("CLM-1001", model) == "CLM-1001: approve $420.00, paid"
+
+
 def test_a_claim_that_keeps_failing_is_left_for_a_handler(backend):
     errors = [PROVIDER_ERROR] * (harness.MODEL_RETRIES + 1)
     first = work("CLM-1001", script(errors=errors))
     assert first == (
-        "CLM-1001: failed (RuntimeError: The model provider is busy),"
+        "CLM-1001: failed (ModelAPIError: The model provider is busy),"
         " back in the queue for another try"
     )
     record = claim(backend, "CLM-1001")
@@ -170,13 +185,13 @@ def test_a_claim_that_keeps_failing_is_left_for_a_handler(backend):
     assert record["failures"] == 1
     second = work("CLM-1001", script(errors=errors))
     assert second == (
-        "CLM-1001: failed again (RuntimeError: The model provider is busy),"
+        "CLM-1001: failed again (ModelAPIError: The model provider is busy),"
         " left for a handler"
     )
     assert claim(backend, "CLM-1001")["status"] == "left_for_handler"
     failures = [s for s in steps(backend, "CLM-1001") if s["kind"] == "error"]
     assert [s["content"] for s in failures] == [
-        "RuntimeError: The model provider is busy"
+        "ModelAPIError: The model provider is busy"
     ] * 2
     assert failures[0]["thread_id"] != failures[1]["thread_id"]
 
@@ -195,11 +210,11 @@ def test_a_failed_claim_starts_afresh(backend):
     wandering = script(
         calls("get_claim", {"claim_id": "CLM-1001"}, "1"), AIMessage(content="Hm.")
     )
-    harness.work_claim("CLM-1001", claim_agent(wandering, saver))
+    work_claim("CLM-1001", claim_agent(wandering, saver))
     first = claim(backend, "CLM-1001")
     assert (first["status"], first["failures"]) == ("waiting", 1)
     model = approve()
-    harness.work_claim("CLM-1001", claim_agent(model, saver))
+    work_claim("CLM-1001", claim_agent(model, saver))
     assert [type(message) for message in model.seen[0]] == [SystemMessage, HumanMessage]
     assert claim(backend, "CLM-1001")["thread_id"] != first["thread_id"]
 
@@ -216,17 +231,18 @@ def test_too_many_model_calls_is_a_failure(backend):
 def test_a_backend_call_that_times_out_is_tried_again(backend, monkeypatch):
     real_call = api.call
     timeouts = [httpx.ReadTimeout("timed out")]
-
-    def call(method, path, body=None):
-        if (method, path) == ("GET", "/claims/CLM-1001") and timeouts:
-            raise timeouts.pop()
-        return real_call(method, path, body)
-
-    monkeypatch.setattr(api, "call", call)
     model = script(
         calls("get_claim", {"claim_id": "CLM-1001"}, "0"),
         *approve().messages,
     )
+
+    def call(method, path, body=None):
+        asked = model.seen and (method, path) == ("GET", "/claims/CLM-1001")
+        if asked and timeouts:
+            raise timeouts.pop()
+        return real_call(method, path, body)
+
+    monkeypatch.setattr(api, "call", call)
     line = work("CLM-1001", model)
     assert line == "CLM-1001: approve $420.00, paid"
     assert len(model.seen) == 2
@@ -243,7 +259,7 @@ def test_an_error_while_paying_leaves_the_payment_to_the_next_run(backend, monke
         return real_call(method, path, body)
 
     monkeypatch.setattr(api, "call", call)
-    line = harness.work_claim("CLM-1001", claim_agent(approve(), saver))
+    line = work_claim("CLM-1001", claim_agent(approve(), saver))
     assert line == (
         "CLM-1001: approve $420.00, not paid yet,"
         " after an error: ConnectError: The backend went away"
@@ -252,9 +268,8 @@ def test_an_error_while_paying_leaves_the_payment_to_the_next_run(backend, monke
     assert (record["status"], record["failures"]) == ("in_progress", 0)
     assert record["payment"] is None
     monkeypatch.setattr(api, "call", real_call)
-    assert harness.pay_decided(claim_agent(script(), saver)) == [
-        "CLM-1001: approve $420.00, paid"
-    ]
+    line = work_claim("CLM-1001", claim_agent(script(), saver))
+    assert line == "CLM-1001: approve $420.00, paid"
 
 
 def test_records_the_sections_it_reads(backend):
@@ -309,7 +324,7 @@ def test_a_claims_work_is_traced_in_one_session(backend):
     trace = Trace()
     work("CLM-1001", approve(), [trace])
     thread_id = steps(backend, "CLM-1001")[0]["thread_id"]
-    assert trace.sessions == {f"CLM-1001-{thread_id}"}
+    assert trace.sessions == {f"CLM-1001-{thread_id}": None}
 
 
 def test_tracing_is_off_without_langfuse_keys(monkeypatch):

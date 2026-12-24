@@ -131,27 +131,30 @@ export interface Step {
 }
 
 export interface Instructions {
-  queue: string;
   claim: string;
 }
 
 export type RunStatus = "running" | "finished" | "stopped";
-export type TodoStatus = "pending" | "in_progress" | "completed";
 
-export interface Todo {
-  position: number;
-  content: string;
-  status: TodoStatus;
+/** A claim in a run, with the time and cost of that run's work on it. */
+export interface RunClaim extends ClaimSummary {
+  started_at: string | null;
+  seconds: number;
+  cost: number;
 }
 
 export interface Run {
   run_id: number;
-  cap: number;
+  kind: "dispatch";
+  agents: number;
+  model: string;
+  effort: string | null;
   status: RunStatus;
   started_at: string;
   finished_at: string | null;
-  summary: string | null;
-  todos: Todo[];
+  seconds: number;
+  cost: number;
+  claims: RunClaim[];
 }
 
 /** A path in the API, tagged with the type of its response. */
@@ -166,7 +169,7 @@ export const paths = {
   customer: (id: string) => `/api/customers/${id}` as ApiPath<Customer>,
   handlers: "/api/handlers" as ApiPath<Handler[]>,
   instructions: "/api/instructions" as ApiPath<Instructions>,
-  currentRun: "/api/runs/current" as ApiPath<Run | null>,
+  currentDispatch: "/api/dispatches/current" as ApiPath<Run | null>,
 };
 
 async function request<T>(apiPath: ApiPath<T>, init?: RequestInit): Promise<T> {

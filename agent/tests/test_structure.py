@@ -7,14 +7,14 @@ import pytest
 
 MODULES = sorted(Path(__file__).parent.parent.glob("*.py"))
 HOMES = {
-    "an HTTP client": ("httpx.Client", "api.py"),
-    "a path in the backend's API": ('"/', "api.py"),
-    "a web service": ("FastAPI(", "service.py"),
-    "a tool": ("@tool", "tools.py"),
-    "an agent": ("create_agent(", "harness.py"),
-    "a graph": ("StateGraph(", "harness.py"),
-    "the checkpointer": ("PostgresSaver(", "harness.py"),
-    "a model": ("ChatOpenAI(", "harness.py"),
+    "an HTTP client": ("httpx.Client", ["api.py"]),
+    "a path in the backend's API": ('"/', ["api.py"]),
+    "a web service": ("FastAPI(", ["service.py"]),
+    "a tool": ("@tool", ["tools.py"]),
+    "a graph": ("StateGraph(", ["dispatcher.py", "harness.py"]),
+    "the checkpointer": ("PostgresSaver(", ["harness.py"]),
+    "a model": ("ChatOpenAI(", ["harness.py"]),
+    "a ready-made agent": ("create_agent", []),
 }
 
 
@@ -24,11 +24,17 @@ def source(module):
 
 
 @pytest.mark.parametrize(
-    ("what", "marker", "home"), [(w, *h) for w, h in HOMES.items()]
+    ("what", "marker", "homes"), [(w, *h) for w, h in HOMES.items()]
 )
-def test_each_job_has_one_home(what, marker, home):
+def test_each_job_has_its_home(what, marker, homes):
     found = [module.name for module in MODULES if marker in source(module)]
-    assert found == [home], f"Only {home} should define {what}"
+    assert found == homes, f"Only {homes} should define {what}"
+
+
+def test_the_dispatcher_touches_the_claim_agent_in_one_place():
+    text = (Path(__file__).parent.parent / "dispatcher.py").read_text(encoding="utf-8")
+    assert re.findall(r"harness.*", text) == ["harness import ClaimAgent"]
+    assert re.findall(r"claims\.(\w+)", text) == ["run_claim"]
 
 
 def test_the_agent_never_applies_the_limit():

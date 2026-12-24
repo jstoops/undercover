@@ -7,8 +7,8 @@ from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select
 
-from agent import api, harness
-from agent.tests.stubs import calls, claim_agent, decision, script
+from agent import api
+from agent.tests.stubs import calls, claim_agent, decision, script, work_claim
 from backend import db as database
 from backend.tables import model_calls, work
 
@@ -41,7 +41,7 @@ def rows(table):
 
 
 def test_each_model_call_is_recorded_with_its_tokens_and_cost(backend):
-    harness.work_claim(CLAIM, claim_agent(script(look(), approve(420))))
+    work_claim(CLAIM, claim_agent(script(look(), approve(420))))
     [stretch] = rows(work)
     assert (stretch["claim_id"], stretch["run_id"]) == (CLAIM, None)
     assert stretch["seconds"] >= 0
@@ -62,10 +62,10 @@ def test_the_wait_for_a_sign_off_is_left_out(backend, monkeypatch):
 
     monkeypatch.setattr(database, "datetime", Clock)
     saver = InMemorySaver()
-    harness.work_claim(CLAIM, claim_agent(script(approve(3750)), saver))
+    work_claim(CLAIM, claim_agent(script(approve(3750)), saver))
     wait = timedelta(days=2)
     backend.post(f"/api/claims/{CLAIM}/sign-off", json={"handler_id": "HND-01"})
-    harness.work_claim(CLAIM, claim_agent(script(), saver))
+    work_claim(CLAIM, claim_agent(script(), saver))
     assert backend.get(f"/api/claims/{CLAIM}").json()["payment"]
     first, second = rows(work)
     apart = datetime.fromisoformat(second["started_at"]) - datetime.fromisoformat(
@@ -78,8 +78,8 @@ def test_the_wait_for_a_sign_off_is_left_out(backend, monkeypatch):
 def test_a_failed_attempt_keeps_its_cost_and_time(backend):
     lost = costing(AIMessage(content="Not sure."), 0.004)
     agent = claim_agent(script(lost, approve(420)))
-    harness.work_claim(CLAIM, agent)
-    harness.work_claim(CLAIM, agent)
+    work_claim(CLAIM, agent)
+    work_claim(CLAIM, agent)
     assert [stretch["seconds"] >= 0 for stretch in rows(work)] == [True, True]
     spent = [(call["work_id"], call["cost"]) for call in rows(model_calls)]
     assert spent == [(1, 0.004), (2, 0.003)]
@@ -94,8 +94,8 @@ def test_a_carried_on_claim_records_against_its_new_stretch(backend):
 
     stopped.messages = replies()
     with pytest.raises(KeyboardInterrupt):
-        harness.work_claim(CLAIM, claim_agent(stopped, saver))
-    harness.work_claim(CLAIM, claim_agent(script(approve(420)), saver))
+        work_claim(CLAIM, claim_agent(stopped, saver))
+    work_claim(CLAIM, claim_agent(script(approve(420)), saver))
     spent = [(call["work_id"], call["cost"]) for call in rows(model_calls)]
     assert spent == [(1, 0.002), (2, 0.003)]
 
@@ -113,7 +113,7 @@ def test_a_reply_and_its_steps_reach_the_backend_in_one_call(backend, monkeypatc
         {"name": "get_customer", "args": {"customer_id": "CUS-3001"}, "id": "2"},
     ]
     reply = AIMessage(content="I will read the records.", tool_calls=both)
-    harness.work_claim(CLAIM, claim_agent(script(reply, approve(420))))
+    work_claim(CLAIM, claim_agent(script(reply, approve(420))))
     assert sent.count("/work/1/model-calls") == 2
     steps = backend.get(f"/api/claims/{CLAIM}/steps").json()
     assert [(s["kind"], s["name"]) for s in steps[:3]] == [

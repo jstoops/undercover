@@ -2,12 +2,22 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import (
+    Column,
+    ForeignKey,
+    MetaData,
+    Table,
+    func,
+    insert,
+    inspect,
+    select,
+    update,
+)
 
 from backend import seed
 from backend.db import DATA, database_url, engine
 from backend.main import app
-from backend.tables import claims, runs, todos
+from backend.tables import claims, runs
 
 
 @pytest.fixture
@@ -41,14 +51,22 @@ def test_seed_resets_the_database(database):
     seed.seed(database)
     with database.begin() as db:
         db.execute(update(claims).values(status="decided", failures=1))
-        db.execute(insert(runs).values(cap=5, status="x", started_at="y"))
-        item = {"run_id": 1, "position": 1, "content": "CLM-1001", "status": "pending"}
-        db.execute(insert(todos).values(item))
+        run = {"kind": "dispatch", "agents": 3, "model": "m", "status": "x"}
+        db.execute(insert(runs).values(started_at="y", **run))
     seed.seed(database)
     assert column(database, claims.c.status) == {"waiting"}
     assert column(database, claims.c.failures) == {0}
     assert column(database, func.count(runs.c.run_id)) == {0}
-    assert column(database, func.count(todos.c.run_id)) == {0}
+
+
+def test_seed_drops_the_old_to_do_lists(database):
+    seed.seed(database)
+    old = MetaData()
+    runs.to_metadata(old)
+    Table("todos", old, Column("run_id", ForeignKey("runs.run_id"))).create(database)
+    seed.seed(database)
+    assert not inspect(database).has_table("todos")
+    seed.seed(database)
 
 
 def test_main_reports_what_it_loaded(database, capsys):

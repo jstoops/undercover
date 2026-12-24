@@ -1,19 +1,26 @@
 """The connection to UnderCover's database: Supabase, or a SQLite file."""
 
 import os
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any
 
+from anyio import CapacityLimiter
+from anyio.lowlevel import RunVar
 from fastapi import Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import Connection, Engine, RowMapping, Select, create_engine
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 SCHEMA = "undercover"
 MAX_CONNECTIONS = 4
+# Replacing old connections finds a dead one without a round trip on every request.
+RECYCLE_SECONDS = 240
+
+connections: RunVar[CapacityLimiter] = RunVar("connections")
 
 
 def database_url() -> str:
@@ -32,7 +39,7 @@ def connect(url: str) -> Engine:
         connect_args={"options": f"-c search_path={SCHEMA}"},
         pool_size=MAX_CONNECTIONS,
         max_overflow=0,
-        pool_pre_ping=True,
+        pool_recycle=RECYCLE_SECONDS,
     )
 
 
@@ -41,13 +48,40 @@ def engine() -> Engine:
     return connect(database_url())
 
 
-def get_db() -> Iterator[Connection]:
-    """Give each request its own connection."""
-    with engine().connect() as connection:
-        yield connection
+def limiter() -> CapacityLimiter:
+    """Return the event loop's limit on the requests that hold a connection."""
+    limit = connections.get(None)
+    if limit is None:
+        limit = CapacityLimiter(MAX_CONNECTIONS)
+        connections.set(limit)
+    return limit
+
+
+async def get_db() -> AsyncIterator[Connection]:
+    """Give each request its own connection, waiting for one without a thread.
+
+    Requests that waited in the thread pool could fill it, and leave no thread for
+    the requests that hold the connections to finish on.
+    """
+    async with limiter():
+        connection = await run_in_threadpool(engine().connect)
+        try:
+            yield connection
+        finally:
+            await run_in_threadpool(connection.close)
+
+
+def get_statement_db(db: "Db") -> Connection:
+    """Give a request a connection on which each statement stands on its own.
+
+    It is for a request that only reads or makes one change. On Supabase it saves the
+    round trips that open and close a transaction.
+    """
+    return db.execution_options(isolation_level="AUTOCOMMIT")
 
 
 Db = Annotated[Connection, Depends(get_db)]
+StatementDb = Annotated[Connection, Depends(get_statement_db)]
 
 
 def one(db: Connection, query: Select[Any]) -> RowMapping | None:

@@ -1,6 +1,8 @@
+import { Link } from "react-router";
 import { paths, type Run } from "./api";
+import { StatusBadge } from "./Badges";
 import { dateTime } from "./format";
-import { RUN_LABELS, TODO_LABELS } from "./labels";
+import { RUN_LABELS } from "./labels";
 import { useApi } from "./useApi";
 
 function RunDetails({ run }: Readonly<{ run: Run }>) {
@@ -8,38 +10,28 @@ function RunDetails({ run }: Readonly<{ run: Run }>) {
     <>
       <p className="run-meta">
         Started <span className="mono">{dateTime(run.started_at)}</span>, up to{" "}
-        {run.cap} {run.cap === 1 ? "claim" : "claims"}
+        {run.agents} at once
       </p>
-      {run.todos.length === 0 ? (
-        <p>No to-do list yet.</p>
-      ) : (
-        <ol className="todos" aria-label="To-do list">
-          {run.todos.map((todo) => (
-            <li key={todo.position} className="todo">
-              <span className={`badge todo-${todo.status}`}>
-                {TODO_LABELS[todo.status]}
-              </span>
-              <span>{todo.content}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      {run.summary && (
-        <div className="run-summary">
-          <h3>Summary</h3>
-          <p>{run.summary}</p>
-        </div>
-      )}
+      <ol className="run-claims" aria-label="Claims in this dispatch">
+        {run.claims.map((claim) => (
+          <li key={claim.claim_id}>
+            <StatusBadge status={claim.status} />
+            <Link to={`/claims/${claim.claim_id}`} className="mono">
+              {claim.claim_id}
+            </Link>
+          </li>
+        ))}
+      </ol>
     </>
   );
 }
 
 export function RunPanel() {
-  const { data: run } = useApi(paths.currentRun);
+  const { data: run } = useApi(paths.currentDispatch);
   return (
     <section className="panel run" aria-labelledby="run-heading">
       <div className="run-header">
-        <h2 id="run-heading">This run</h2>
+        <h2 id="run-heading">The latest dispatch</h2>
         {run && (
           <span className={`badge run-${run.status}`}>
             {RUN_LABELS[run.status]}

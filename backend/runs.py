@@ -1,77 +1,120 @@
-"""Runs of the queue agent, each with its to-do list and summary."""
+"""Runs of the dispatcher: starting one, ending it, and what it did and cost."""
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import Connection, delete, func, insert, select, update
+from sqlalchemy import Connection, func, insert, select, update
 
-from backend.db import Db, found, now
-from backend.models import FinishInput, Run, RunInput, TodosInput
-from backend.tables import runs, todos
+from backend.claims import claim_summaries
+from backend.db import Db, StatementDb, found, now
+from backend.models import Run, RunClaim, RunInput, RunKind, RunStatus
+from backend.tables import claims, run_claims, runs
+from backend.work import close_stopped, seconds_between, work_by_claim
 
 router = APIRouter()
 
 
+def list_run_claims(db: Connection, run_id: int) -> list[RunClaim]:
+    """List a run's claims in order, with the run's own time and cost on each."""
+    worked = work_by_claim()
+    listed = (
+        claim_summaries()
+        .add_columns(
+            worked.c.started_at,
+            func.coalesce(worked.c.seconds, 0.0).label("seconds"),
+            func.coalesce(worked.c.cost, 0.0).label("cost"),
+        )
+        .join(run_claims, run_claims.c.claim_id == claims.c.claim_id)
+        .outerjoin(
+            worked,
+            (worked.c.claim_id == claims.c.claim_id) & (worked.c.run_id == run_id),
+        )
+        .where(run_claims.c.run_id == run_id)
+        .order_by(run_claims.c.position)
+    )
+    return [RunClaim.model_validate(dict(row)) for row in db.execute(listed).mappings()]
+
+
 def load_run(db: Connection, run_id: int) -> Run:
-    """Read a run with its to-do list, or answer 404."""
+    """Read a run with its claims, its time and its cost, or answer 404."""
     row = found(db, select(runs).where(runs.c.run_id == run_id), f"Run {run_id}")
-    items = select(todos).where(todos.c.run_id == run_id).order_by(todos.c.position)
-    listed = [dict(item) for item in db.execute(items).mappings()]
-    return Run.model_validate({**row, "todos": listed})
+    listed = list_run_claims(db, run_id)
+    return Run.model_validate(
+        {
+            **row,
+            "seconds": seconds_between(row["started_at"], row["finished_at"] or now()),
+            "cost": sum(claim.cost for claim in listed),
+            "claims": listed,
+        }
+    )
 
 
-def running(db: Connection, run_id: int) -> Run:
-    """Read a run, or answer 409 unless it is still running."""
-    run = load_run(db, run_id)
-    if run.status != "running":
-        raise HTTPException(409, f"Run {run_id} is {run.status}")
-    return run
+def create_run(
+    db: Connection, kind: RunKind, run: RunInput, claim_ids: list[str]
+) -> int:
+    """Record a new run and the claims it works, in the caller's transaction."""
+    values = {"kind": kind, "status": "running", "started_at": now()}
+    added = insert(runs).values(values | run.model_dump()).returning(runs.c.run_id)
+    run_id = db.execute(added).scalar_one()
+    rows = [
+        {"run_id": run_id, "position": position, "claim_id": claim_id}
+        for position, claim_id in enumerate(claim_ids, start=1)
+    ]
+    if rows:
+        db.execute(insert(run_claims), rows)
+    return run_id
 
 
-@router.post("/runs", operation_id="start_run")
-def start_run(run: RunInput, db: Db) -> Run:
-    """Start a run of the queue, stopping any earlier run that never finished."""
-    stopped = {
-        "status": "stopped",
-        "finished_at": now(),
-        "summary": "The run stopped before it finished.",
-    }
+def end_run(db: Connection, run_id: int, status: RunStatus, finished_at: str) -> None:
+    """Record how and when a run ended, in the caller's transaction."""
+    ended = {"status": status, "finished_at": finished_at}
+    db.execute(update(runs).where(runs.c.run_id == run_id).values(ended))
+
+
+@router.post("/dispatches", operation_id="start_dispatch")
+def start_dispatch(run: RunInput, db: Db) -> Run:
+    """Start a dispatch on each claim in progress or waiting, oldest submitted first."""
+    to_work = (
+        select(claims.c.claim_id)
+        .where(claims.c.status.in_(["in_progress", "waiting"]))
+        .order_by(claims.c.submitted_on, claims.c.claim_id)
+    )
     with db.begin():
-        db.execute(update(runs).where(runs.c.status == "running").values(stopped))
-        values = {"cap": run.cap, "status": "running", "started_at": now()}
-        added = db.execute(insert(runs).values(values).returning(runs.c.run_id))
-        return load_run(db, added.scalar_one())
+        claim_ids = list(db.execute(to_work).scalars())
+        return load_run(db, create_run(db, "dispatch", run, claim_ids))
 
 
-@router.get("/runs/current", operation_id="get_current_run")
-def get_current_run(db: Db) -> Run | None:
-    """Read the latest run with its to-do list, or nothing before the first run."""
-    latest = db.execute(select(func.max(runs.c.run_id))).scalar()
+@router.get("/dispatches/current", operation_id="get_current_dispatch")
+def get_current_dispatch(db: StatementDb) -> Run | None:
+    """Read the latest dispatch with its claims, or nothing before the first."""
+    dispatches = select(func.max(runs.c.run_id)).where(runs.c.kind == "dispatch")
+    latest = db.execute(dispatches).scalar()
     return load_run(db, latest) if latest else None
 
 
-@router.put("/runs/{run_id}/todos", operation_id="save_todos")
-def save_todos(run_id: int, saved: TodosInput, db: Db) -> Run:
-    """Save the queue agent's to-do list for a run as it now stands."""
-    rows = [
-        {"run_id": run_id, "position": position, **todo.model_dump()}
-        for position, todo in enumerate(saved.todos, start=1)
-    ]
-    with db.begin():
-        running(db, run_id)
-        db.execute(delete(todos).where(todos.c.run_id == run_id))
-        if rows:
-            db.execute(insert(todos), rows)
-        return load_run(db, run_id)
+@router.get("/runs/{run_id}", operation_id="get_run")
+def get_run(run_id: int, db: StatementDb) -> Run:
+    """Read a run with its claims, its time and its cost."""
+    return load_run(db, run_id)
 
 
 @router.post("/runs/{run_id}/finish", operation_id="finish_run")
-def finish_run(run_id: int, finish: FinishInput, db: Db) -> Run:
-    """Record how a run ended, finished or stopped, and its summary."""
-    values = {
-        "status": finish.outcome,
-        "finished_at": now(),
-        "summary": finish.summary,
-    }
+def finish_run(run_id: int, db: Db) -> Run:
+    """Record that a run worked all its claims and finished."""
     with db.begin():
-        running(db, run_id)
-        db.execute(update(runs).where(runs.c.run_id == run_id).values(values))
+        run = load_run(db, run_id)
+        if run.status != "running":
+            raise HTTPException(409, f"Run {run_id} is {run.status}")
+        end_run(db, run_id, "finished", now())
         return load_run(db, run_id)
+
+
+@router.post("/runs/stop", operation_id="stop_runs")
+def stop_runs(db: Db) -> list[int]:
+    """Mark any run still running as stopped, when its agents' last work ended."""
+    with db.begin():
+        left = select(runs.c.run_id, runs.c.started_at).where(
+            runs.c.status == "running"
+        )
+        stopped = db.execute(left).all()
+        for run_id, started_at in stopped:
+            end_run(db, run_id, "stopped", close_stopped(db, run_id) or started_at)
+        return [run_id for run_id, _ in stopped]
