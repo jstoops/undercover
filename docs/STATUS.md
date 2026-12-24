@@ -14,17 +14,17 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 ## How to run it
 
 - `uv sync` and `npm install` install everything.
-- `npm run dev` starts the backend on port 8000 and the dashboard at http://localhost:5173. On first start the backend creates and seeds `undercover.db`.
+- `npm run dev` starts the backend on port 8000 and the dashboard at http://localhost:5173. On first start the backend creates and seeds the database.
 - `uv run -m agent` starts a run of the queue agent on every waiting claim. `uv run -m agent --cap 5` works up to five and leaves the rest waiting, which keeps a trial cheap. Each prints a line per claim, such as "CLM-1001: approve $420.00, paid", then the run's summary. `uv run -m agent CLM-1001` works one claim with the claim agent alone. The backend must be running. Each claim makes several model calls on your OpenRouter key: `z-ai/glm-5.3-flash` at low reasoning effort, or the model in `MODEL_NAME`.
 - `OPENROUTER_IGNORE` in `.env` lists the OpenRouter providers to skip, separated by commas. It defaults to `wafer`, which ignored GLM 5.3 Flash's low reasoning setting in the Week 1 Day 4 lab. Set it to nothing to skip none.
-- `uv run -m backend.seed` resets the queue: every claim goes back to waiting, with no decisions, payments or steps. A decided claim is final, so run this before working the queue again.
+- `npm run seed` resets the queue on Supabase, and `uv run -m backend.seed` resets the local SQLite file: every claim goes back to waiting, with no decisions, payments or steps. A decided claim is final, so run this before working the queue again.
 - `npm run check` runs every check, including the Playwright tests, which start their own backend (port 8001) and dashboard (port 5174) on a fresh database, so they never touch the queue in `npm run dev`.
 
 ## What's built
 
 ### `backend/`
 
-FastAPI on SQLite (`undercover.db` at the repo root, or the path in `UNDERCOVER_DB`). The seed (`backend/seed.py`) loads the 25 claims in the queue, the policies, the customers (name, customer-since date and earlier claims only) and the handlers from `data/`. It never reads `data/evals/` or `data/security/`, and no operation serves them. The $1,000 limit comes from `data/company.json`.
+FastAPI on the Supabase database in `DATABASE_URL` when that is in its environment, as `npm run dev` makes it. Otherwise it uses SQLite (`undercover.db` at the repo root, or the path in `UNDERCOVER_DB`), as the tests do. On Supabase, all our tables are in the `undercover` schema. The seed (`backend/seed.py`) loads the 25 claims in the queue, the policies, the customers (name, customer-since date and earlier claims only) and the handlers from `data/`. It never reads `data/evals/` or `data/security/`, and no operation serves them. The $1,000 limit comes from `data/company.json`.
 
 `main.py` puts the app together from four routers, all under `/api`:
 
@@ -33,7 +33,7 @@ FastAPI on SQLite (`undercover.db` at the repo root, or the path in `UNDERCOVER_
 - `records.py`: policies, customers, handlers, the documents and the instructions
 - `payout.py`: the payout rules, and what needs a handler's sign-off
 
-`db.py` holds the database and the helpers the routers share. Every change to a claim's status goes through `set_status` in `claims.py`, and every insert names its columns.
+`tables.py` holds the tables and `db.py` the connection and the helpers the routers share. Every change to a claim's status goes through `set_status` in `claims.py`, and every query is SQLAlchemy Core, written once for both databases.
 
 Every operation has an `operation_id`, a one-line docstring and no optional inputs, and a test checks this.
 

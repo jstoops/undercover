@@ -33,7 +33,7 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
 - **The backend:**
   - `main.py` only puts the app together, with one router for each part: `claims.py`, `runs.py` and `records.py`.
   - The rules for working a claim live in `claims.py`, and every change to a claim's status goes through `set_status`.
-  - Every `INSERT` names its columns.
+  - Queries are SQLAlchemy Core on the tables in `tables.py`, never SQL text, so each works on SQLite and Postgres.
 - **The dashboard:** `api.ts` holds the API's types, paths and calls, and `labels.ts` holds every word shown for a code the API returns.
 
 ## Agent instructions
@@ -48,6 +48,6 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
 Some of these rules are checked on every commit. Add a check when a review finds a new kind of problem that a check could catch.
 
 - `agent/tests/test_structure.py`: an HTTP client and the API's paths only in `api.py`, tools only in `tools.py`, agents and the model only in `harness.py`.
-- `backend/tests/test_structure.py`: a claim's status changes in one place, and every `INSERT` names its columns.
+- `backend/tests/test_structure.py`: a claim's status changes in one place, the engine is made only in `db.py`, and there is no SQL text.
 - `test_instructions_give_a_goal_not_a_script` in `backend/tests/test_workflow.py`: each set of instructions has a goal and no numbered steps.
 - The ESLint rule in `eslint.config.js`: no API path outside `dashboard/src/api.ts` and `e2e/api.ts`.

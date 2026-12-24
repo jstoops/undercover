@@ -193,13 +193,13 @@ The agent's service has one operation, `resume_claim`: `POST /claims/{claim_id}/
 
 **Success criteria**
 
-- [ ] Every existing backend test passes on SQLite with its expectations unchanged. Only tests that open the database file directly change how they do it
-- [ ] pytest: with `DATABASE_URL` set, the engine is Postgres with the `undercover` search path, a pool of 4 and no overflow (checked without connecting). With it empty or unset, it is SQLite
-- [ ] `npm run seed` reports 25 claims, 50 policies, 49 customers and 3 handlers, names the database and doesn't print its password
-- [ ] Through the Supabase MCP server: the `undercover` schema has our tables with those counts, and `public` and `lab` are unchanged
-- [ ] `npm run seed` works a second time, including while `npm run dev` is running with the queue page open
-- [ ] With `npm run dev` running, `GET /api/claims/CLM-1001` returns the same JSON from Supabase as from SQLite, and the queue and claim pages work in the Playwright MCP browser with no console errors
-- [ ] `npm run check` passes with `.env` moved out of the way
+- [x] Every existing backend test passes on SQLite with its expectations unchanged. Only tests that open the database file directly change how they do it
+- [x] pytest: with `DATABASE_URL` set, the engine is Postgres with the `undercover` search path, a pool of 4 and no overflow (checked without connecting). With it empty or unset, it is SQLite
+- [x] `npm run seed` reports 25 claims, 50 policies, 49 customers and 3 handlers, names the database and doesn't print its password
+- [x] Through the Supabase MCP server: the `undercover` schema has our tables with those counts, and `public` and `lab` are unchanged
+- [x] `npm run seed` works a second time, including while `npm run dev` is running with the queue page open
+- [x] With `npm run dev` running, `GET /api/claims/CLM-1001` returns the same JSON from Supabase as from SQLite, and the queue and claim pages work in the Playwright MCP browser with no console errors
+- [x] `npm run check` passes with `.env` moved out of the way
 
 ## Phase 3: The claim agent as a graph, which pays
 

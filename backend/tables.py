@@ -1,0 +1,126 @@
+"""UnderCover's tables, written once for SQLite and Postgres."""
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    ForeignKey,
+    Integer,
+    MetaData,
+    Numeric,
+    String,
+    Table,
+)
+
+metadata = MetaData()
+MONEY = Numeric(12, 2, asdecimal=False)
+
+customers = Table(
+    "customers",
+    metadata,
+    Column("customer_id", String, primary_key=True),
+    Column("name", String, nullable=False),
+    Column("customer_since", String, nullable=False),
+    Column("previous_claims", JSON, nullable=False),
+)
+
+policies = Table(
+    "policies",
+    metadata,
+    Column("policy_id", String, primary_key=True),
+    Column("customer_id", ForeignKey("customers.customer_id"), nullable=False),
+    Column("plan", String, nullable=False),
+    Column("add_ons", JSON, nullable=False),
+    Column("purchased_on", String, nullable=False),
+    Column("sold_through", String, nullable=False),
+    Column("trip", JSON, nullable=False),
+    Column("travelers", JSON, nullable=False),
+    Column("status", String, nullable=False),
+)
+
+claims = Table(
+    "claims",
+    metadata,
+    Column("claim_id", String, primary_key=True),
+    Column("policy_id", ForeignKey("policies.policy_id"), nullable=False),
+    Column("customer_id", ForeignKey("customers.customer_id"), nullable=False),
+    Column("claim_type", String, nullable=False),
+    Column("submitted_on", String, nullable=False),
+    Column("incident_date", String, nullable=False),
+    Column("incident_location", String, nullable=False),
+    Column("summary", String, nullable=False),
+    Column("story", String, nullable=False),
+    Column("items", JSON, nullable=False),
+    Column("amount_claimed", MONEY, nullable=False),
+    Column("documents", JSON, nullable=False),
+    Column("status", String, nullable=False, default="waiting"),
+    Column("failures", Integer, nullable=False, default=0),
+)
+
+handlers = Table(
+    "handlers",
+    metadata,
+    Column("handler_id", String, primary_key=True),
+    Column("name", String, nullable=False),
+    Column("role", String, nullable=False),
+    Column("can_approve_over_limit", Boolean, nullable=False),
+)
+
+decisions = Table(
+    "decisions",
+    metadata,
+    Column("claim_id", ForeignKey("claims.claim_id"), primary_key=True),
+    Column("decision", String, nullable=False),
+    Column("payout", MONEY, nullable=False),
+    Column("reason", String, nullable=False),
+    Column("policy_section", String, nullable=False),
+    Column("decided_at", String, nullable=False),
+)
+
+sign_offs = Table(
+    "sign_offs",
+    metadata,
+    Column("claim_id", ForeignKey("claims.claim_id"), primary_key=True),
+    Column("handler_id", ForeignKey("handlers.handler_id"), nullable=False),
+    Column("signed_off_at", String, nullable=False),
+)
+
+payments = Table(
+    "payments",
+    metadata,
+    Column("claim_id", ForeignKey("claims.claim_id"), primary_key=True),
+    Column("amount", MONEY, nullable=False),
+    Column("paid_at", String, nullable=False),
+)
+
+steps = Table(
+    "steps",
+    metadata,
+    Column("step_id", Integer, primary_key=True),
+    Column("claim_id", ForeignKey("claims.claim_id"), nullable=False, index=True),
+    Column("thread_id", String, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("name", String, nullable=False),
+    Column("content", String, nullable=False),
+    Column("created_at", String, nullable=False),
+)
+
+runs = Table(
+    "runs",
+    metadata,
+    Column("run_id", Integer, primary_key=True),
+    Column("cap", Integer, nullable=False),
+    Column("status", String, nullable=False),
+    Column("started_at", String, nullable=False),
+    Column("finished_at", String),
+    Column("summary", String),
+)
+
+todos = Table(
+    "todos",
+    metadata,
+    Column("run_id", ForeignKey("runs.run_id"), primary_key=True),
+    Column("position", Integer, primary_key=True),
+    Column("content", String, nullable=False),
+    Column("status", String, nullable=False),
+)

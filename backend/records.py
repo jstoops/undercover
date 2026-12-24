@@ -1,9 +1,9 @@
 """The read-only records: policies, customers, handlers, documents and instructions."""
 
-import json
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
+from sqlalchemy import select
 
 from backend.db import Db, found
 from backend.documents import Document, contents, sections
@@ -15,6 +15,7 @@ from backend.models import (
     Section,
     SectionSummary,
 )
+from backend.tables import customers, handlers, policies
 
 INSTRUCTIONS = Path(__file__).parent / "instructions"
 
@@ -24,32 +25,21 @@ router = APIRouter()
 @router.get("/policies/{policy_id}", operation_id="get_policy")
 def get_policy(policy_id: str, db: Db) -> Policy:
     """Read a policy: its plan, add-ons, purchase date, trip and travelers."""
-    row = found(db, "SELECT * FROM policies WHERE policy_id = ?", policy_id, "Policy")
-    return Policy.model_validate(
-        {
-            **row,
-            "add_ons": json.loads(row["add_ons"]),
-            "trip": json.loads(row["trip"]),
-            "travelers": json.loads(row["travelers"]),
-        }
-    )
+    query = select(policies).where(policies.c.policy_id == policy_id)
+    return Policy.model_validate(dict(found(db, query, f"Policy {policy_id}")))
 
 
 @router.get("/customers/{customer_id}", operation_id="get_customer")
 def get_customer(customer_id: str, db: Db) -> Customer:
     """Read a customer's name, customer-since date and earlier claims."""
-    row = found(
-        db, "SELECT * FROM customers WHERE customer_id = ?", customer_id, "Customer"
-    )
-    return Customer.model_validate(
-        {**row, "previous_claims": json.loads(row["previous_claims"])}
-    )
+    query = select(customers).where(customers.c.customer_id == customer_id)
+    return Customer.model_validate(dict(found(db, query, f"Customer {customer_id}")))
 
 
 @router.get("/handlers", operation_id="list_handlers")
 def list_handlers(db: Db) -> list[Handler]:
     """List the claims handlers."""
-    rows = db.execute("SELECT * FROM handlers ORDER BY handler_id")
+    rows = db.execute(select(handlers).order_by(handlers.c.handler_id)).mappings()
     return [Handler.model_validate(dict(row)) for row in rows]
 
 

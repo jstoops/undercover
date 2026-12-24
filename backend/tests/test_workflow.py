@@ -1,10 +1,10 @@
 import re
-import sqlite3
-from contextlib import closing
 
 import pytest
+from sqlalchemy import update
 
-from backend.db import database_path
+from backend.db import engine
+from backend.tables import handlers
 
 
 def start(client, claim_id):
@@ -228,9 +228,8 @@ def test_state_checks(client):
 
 
 def test_only_a_handler_who_can_approve_over_the_limit_signs_off(client):
-    with closing(sqlite3.connect(database_path())) as db:
-        db.execute("UPDATE handlers SET can_approve_over_limit = 0")
-        db.commit()
+    with engine().begin() as db:
+        db.execute(update(handlers).values(can_approve_over_limit=False))
     approved(client, "CLM-1003", 1500)
     response = sign_off(client, "CLM-1003", "HND-02")
     assert response.status_code == 403

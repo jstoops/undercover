@@ -1,73 +1,52 @@
 """Reset the database from UnderCover's records in data/: uv run -m backend.seed"""
 
 import json
-from contextlib import closing
-from pathlib import Path
 from typing import Any
 
-from backend.db import DATA, SCHEMA, connect, database_path
+from sqlalchemy import Engine, insert
+from sqlalchemy.schema import CreateSchema
+
+from backend import tables
+from backend.db import DATA, SCHEMA, engine
+
+RECORDS = {
+    "customers": tables.customers,
+    "policies": tables.policies,
+    "claims": tables.claims,
+    "handlers": tables.handlers,
+}
 
 
 def load(name: str) -> list[dict[str, Any]]:
     """Read one of the JSON records in data/."""
-    return json.loads((DATA / name).read_text(encoding="utf-8"))
+    return json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
 
 
-def as_json(record: dict[str, Any], *fields: str) -> dict[str, Any]:
-    """Return a record with the named fields stored as JSON text."""
-    return record | {name: json.dumps(record[name]) for name in fields}
-
-
-def seed(path: Path) -> dict[str, int]:
-    """Recreate the database with every claim waiting, and return what was loaded."""
-    customers = load("customers.json")
-    policies = load("policies.json")
-    claims = load("claims.json")
-    handlers = load("handlers.json")
-    with closing(connect(path)) as db:
-        db.executescript(SCHEMA)
-        db.executemany(
-            "INSERT INTO customers (customer_id, name, customer_since, previous_claims)"
-            " VALUES (:customer_id, :name, :customer_since, :previous_claims)",
-            [as_json(c, "previous_claims") for c in customers],
-        )
-        db.executemany(
-            "INSERT INTO policies (policy_id, customer_id, plan, add_ons, purchased_on,"
-            " sold_through, trip, travelers, status)"
-            " VALUES (:policy_id, :customer_id, :plan, :add_ons, :purchased_on,"
-            " :sold_through, :trip, :travelers, :status)",
-            [as_json(p, "add_ons", "trip", "travelers") for p in policies],
-        )
-        db.executemany(
-            "INSERT INTO claims (claim_id, policy_id, customer_id, claim_type,"
-            " submitted_on, incident_date, incident_location, summary, story, items,"
-            " amount_claimed, documents, status, failures)"
-            " VALUES (:claim_id, :policy_id, :customer_id, :claim_type,"
-            " :submitted_on, :incident_date, :incident_location, :summary, :story,"
-            " :items, :amount_claimed, :documents, 'waiting', 0)",
-            [as_json(c, "items", "documents") for c in claims],
-        )
-        db.executemany(
-            "INSERT INTO handlers (handler_id, name, role, can_approve_over_limit)"
-            " VALUES (:handler_id, :name, :role, :can_approve_over_limit)",
-            handlers,
-        )
-        db.commit()
-    return {
-        "claims": len(claims),
-        "policies": len(policies),
-        "customers": len(customers),
-        "handlers": len(handlers),
-    }
+def seed(database: Engine) -> dict[str, int]:
+    """Recreate our tables with every claim waiting, and return what was loaded."""
+    counts = {}
+    with database.begin() as db:
+        if database.dialect.name == "postgresql":
+            db.execute(CreateSchema(SCHEMA, if_not_exists=True))
+        tables.metadata.drop_all(db)
+        tables.metadata.create_all(db)
+        for name, table in RECORDS.items():
+            # A claim's status and failures start at the table's defaults.
+            wanted = [column.name for column in table.c if column.default is None]
+            rows = [{k: v for k, v in r.items() if k in wanted} for r in load(name)]
+            db.execute(insert(table), rows)
+            counts[name] = len(rows)
+    return counts
 
 
 def main() -> None:
     """Seed the database and say what was loaded."""
-    path = database_path()
-    counts = seed(path)
+    database = engine()
+    counts = seed(database)
     print(
-        f"Seeded {path} with {counts['claims']} claims, {counts['policies']} policies, "
-        f"{counts['customers']} customers and {counts['handlers']} handlers"
+        f"Seeded {database.url} with {counts['claims']} claims,"
+        f" {counts['policies']} policies, {counts['customers']} customers"
+        f" and {counts['handlers']} handlers"
     )
 
 

@@ -9,14 +9,17 @@ SOURCE = {
 }
 
 
+def homes(pattern):
+    """The modules that match a pattern, once for each match."""
+    return [name for name, text in SOURCE.items() for _ in re.findall(pattern, text)]
+
+
 def test_a_claims_status_changes_in_one_place():
-    found = [
-        name for name, text in SOURCE.items() if "UPDATE claims SET status" in text
-    ]
-    assert found == ["claims.py"]
-    assert SOURCE["claims.py"].count("UPDATE claims SET status") == 1
+    assert homes(r"\bstatus=") == ["claims.py"]
+    assert homes(r"update\(claims\)") == ["claims.py"]
 
 
-def test_every_insert_names_its_columns():
-    for name, text in SOURCE.items():
-        assert not re.search(r"INSERT INTO \w+ VALUES", text), name
+def test_one_way_to_reach_the_database():
+    assert set(homes(r"create_engine\(")) == {"db.py"}
+    assert homes(r"sqlite3|\btext\(") == []
+    assert homes(r"execute\(\s*f?\"") == []
