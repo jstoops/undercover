@@ -1,5 +1,9 @@
+import Markdown from "react-markdown";
 import { paths } from "./api";
 import { useApi } from "./useApi";
+
+/** The page has its own h1 and h2, so the instructions' headings start at h3. */
+const HEADINGS = { h1: "h3", h2: "h4", h3: "h5" } as const;
 
 function InstructionSet({
   id,
@@ -9,7 +13,9 @@ function InstructionSet({
   return (
     <section aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
-      <pre className="panel instructions">{text}</pre>
+      <div className="panel instructions">
+        <Markdown components={HEADINGS}>{text}</Markdown>
+      </div>
     </section>
   );
 }
@@ -21,10 +27,10 @@ export function InstructionsPage() {
     <section>
       <h1>The agent's instructions</h1>
       <p className="lead">
-        What the UnderCover Agent is told, exactly as it reads it. The queue
-        agent runs the queue and hands each claim to a claim agent, which looks
-        up the sections of the policy wording and the claims manual it needs.
-        The instructions are read only.
+        What the UnderCover Agent is told, word for word. The queue agent runs
+        the queue and hands each claim to a claim agent, which looks up the
+        sections of the policy wording and the claims manual it needs. The
+        instructions are read only.
       </p>
       {error && (
         <p role="alert" className="alert">

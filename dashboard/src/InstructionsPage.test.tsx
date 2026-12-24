@@ -7,11 +7,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("shows both sets of instructions, read only", async () => {
+it("shows both sets of instructions as formatted text, read only", async () => {
   stubApi({
     "GET /api/instructions": {
-      queue: "# Running the queue\n\nHand each claim to work_claim.",
-      claim: "# Working a claim\n\nDecide the claim.",
+      queue: "# The queue\n\n## Your goal\n\nUse `work_claim`.",
+      claim: "# A claim\n\n- Read it.\n- Decide it.",
     },
   });
   renderAt("/instructions");
@@ -21,13 +21,17 @@ it("shows both sets of instructions, read only", async () => {
   const queue = within(
     await screen.findByRole("region", { name: "Running the queue" }),
   );
-  expect(queue.getByText(/Hand each claim/).textContent).toBe(
-    "# Running the queue\n\nHand each claim to work_claim.",
-  );
+  expect(
+    queue.getByRole("heading", { name: "The queue", level: 3 }),
+  ).toBeDefined();
+  expect(
+    queue.getByRole("heading", { name: "Your goal", level: 4 }),
+  ).toBeDefined();
+  expect(queue.getByText("work_claim").tagName).toBe("CODE");
   const claim = within(screen.getByRole("region", { name: "Working a claim" }));
-  expect(claim.getByText(/Decide the claim/).textContent).toBe(
-    "# Working a claim\n\nDecide the claim.",
-  );
+  expect(
+    claim.getAllByRole("listitem").map((item) => item.textContent),
+  ).toEqual(["Read it.", "Decide it."]);
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 

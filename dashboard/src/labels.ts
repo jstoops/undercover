@@ -10,9 +10,9 @@ export const STATUS_LABELS: Record<Status, string> = {
 };
 
 export const DECISION_LABELS: Record<DecisionKind, string> = {
-  approve: "Approve",
-  decline: "Decline",
-  refer: "Refer",
+  approve: "Approved",
+  decline: "Declined",
+  refer: "Referred",
 };
 
 export const RUN_LABELS: Record<RunStatus, string> = {

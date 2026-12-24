@@ -59,7 +59,7 @@ test("the agent's steps appear as it works", async ({ page, request }) => {
   await expect(items.nth(2)).toContainText("Read the policy");
   await decide(request, "CLM-1005", "refer", 0);
   const decision = page.getByRole("region", { name: "The agent's decision" });
-  await expect(decision).toContainText("Refer");
+  await expect(decision).toContainText("Referred");
   await expect(decision).toContainText("The receipts support the amount.");
 });
 

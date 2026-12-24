@@ -129,7 +129,7 @@ it("shows the decision and the payment", async () => {
   const decision = within(
     await screen.findByRole("region", { name: "The agent's decision" }),
   );
-  expect(decision.getByText("Approve")).toBeDefined();
+  expect(decision.getByText("Approved")).toBeDefined();
   expect(
     decision.getByText("$420.00", { selector: ".payout-large" }),
   ).toBeDefined();
@@ -169,7 +169,7 @@ it("shows a decline without a payout or a payment", async () => {
     "GET /api/claims/CLM-1001/steps": [],
   });
   renderAt("/claims/CLM-1001");
-  expect(await screen.findByText("Decline")).toBeDefined();
+  expect(await screen.findByText("Declined")).toBeDefined();
   expect(region("The agent's decision").queryByText(/^Paid/)).toBeNull();
   expect(screen.queryByText("The agent is paying this claim.")).toBeNull();
 });

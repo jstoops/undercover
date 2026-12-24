@@ -31,10 +31,10 @@ it("lists the claims with their status and decision", async () => {
   expect(first.getByText("Jun 24, 2026")).toBeDefined();
   expect(first.getByText("$420.00")).toBeDefined();
   expect(first.getByText("Waiting")).toBeDefined();
-  expect(first.queryByText("Approve")).toBeNull();
+  expect(first.queryByText("Approved")).toBeNull();
   const third = within(rows()[2]);
   expect(third.getByText("Waiting for sign-off")).toBeDefined();
-  expect(third.getByText("Approve")).toBeDefined();
+  expect(third.getByText("Approved")).toBeDefined();
   expect(third.getByText("$3,750.00")).toBeDefined();
   expect(
     screen.getByRole("link", { name: "CLM-1003" }).getAttribute("href"),

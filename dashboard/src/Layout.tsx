@@ -2,8 +2,8 @@ import { NavLink, Outlet } from "react-router";
 
 export function Layout() {
   return (
-    <div className="layout">
-      <header className="side-nav">
+    <>
+      <header className="top-bar">
         <NavLink to="/" className="brand">
           UnderCover
         </NavLink>
@@ -24,6 +24,6 @@ export function Layout() {
       <main className="content">
         <Outlet />
       </main>
-    </div>
+    </>
   );
 }

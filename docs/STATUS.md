@@ -114,11 +114,11 @@ Both sets of instructions are written from the policy wording and the claims man
 
 ### `dashboard/`
 
-React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`), following the system's light or dark mode.
+React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`), following the system's light or dark mode. The title and the menu are in a bar across the top.
 
 - The queue (`/`): the current run, with its status, cap, to-do list (To do, In progress or Done) and summary; a count for each status (Waiting, In progress, Waiting for sign-off, Decided and Left for a handler, in Bright red), which you can click to filter, and the claims with their status, decision and payout. It refreshes every 2 seconds.
 - A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment and a sign-off form, and "The agent is paying this claim" in between; what the agent read, such as "Claims manual, 7. Interpretation notes"; the agent's steps as they arrive, in plain words, such as "Read the claims manual, section 7", and any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
-- The instructions (`/instructions`): the queue agent's ("Running the queue") and the claim agent's ("Working a claim"), read only, exactly as the agents read them.
+- The instructions (`/instructions`): the queue agent's ("Running the queue") and the claim agent's ("Working a claim"), read only. Their Markdown is shown as headings, lists and code; the files and what the agents read don't change.
 
 `api.ts` holds the API's types, its paths, each tagged with its response type, and the calls to it. `labels.ts` holds every word shown for a code the API returns, such as "Left for a handler".
 

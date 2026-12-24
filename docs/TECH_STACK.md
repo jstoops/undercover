@@ -15,7 +15,7 @@
   - Every claim is traced in Langfuse, in a session named `<claim id>-<thread id>`, when Langfuse's keys are set.
   - They use `z-ai/glm-5.3-flash` with low reasoning effort by default, or the model in the environment variable `MODEL_NAME` if set, such as `openrouter/free`. They skip the OpenRouter providers listed in `OPENROUTER_IGNORE`, which is `wafer` when not set.
 - Connections: Supabase's free plan allows 15 at once through the session pooler, across every process. The backend uses at most 4, and the service and a run 1 each.
-- `dashboard/`: React, Vite and TypeScript.
+- `dashboard/`: React, Vite and TypeScript, with `react-markdown` to show the agent's instructions.
 - `e2e/`: Playwright tests.
 - `data/`: the business data the backend starts from. The agent never sees `data/evals/`, which holds the answer key.
 

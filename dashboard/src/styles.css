@@ -41,6 +41,9 @@
   --font-accent: "Roboto", system-ui, sans-serif;
   --font-mono: "Courier Prime", ui-monospace, monospace;
   --radius: 0.75rem;
+
+  /* The space at each side, which grows to keep the page within 100rem. */
+  --gutter: max(clamp(1rem, 3vw, 3rem), calc((100% - 100rem) / 2));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -138,14 +141,14 @@ a {
   color: var(--alert-ink);
 }
 
-/* The frame: a Smoke Tree side nav, which becomes a top bar on narrow screens. */
+/* The frame: a Smoke Tree bar across the top, in line with the page below it. */
 
-.side-nav {
+.top-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1.5rem;
-  padding: 0.75rem 1rem;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem var(--gutter);
   background: var(--smoke-tree);
   color: #ffffff;
 }
@@ -155,6 +158,7 @@ a {
   font-size: 2rem;
   font-weight: 800;
   letter-spacing: 0.05rem;
+  line-height: 1.2;
   text-decoration: none;
   text-transform: uppercase;
 }
@@ -166,7 +170,11 @@ a {
   font-size: 0.95rem;
 }
 
-.side-nav ul {
+.top-bar nav {
+  margin-left: auto;
+}
+
+.top-bar ul {
   display: flex;
   gap: 0.25rem;
   margin: 0;
@@ -174,9 +182,9 @@ a {
   list-style: none;
 }
 
-.side-nav ul a {
+.top-bar ul a {
   display: block;
-  padding: 0.3rem 0.9rem;
+  padding: 0.3rem 0.6rem;
   border-radius: var(--radius);
   color: #ffffffd9;
   font-size: 1.25rem;
@@ -186,49 +194,23 @@ a {
   text-transform: uppercase;
 }
 
-.side-nav ul a:hover,
-.side-nav ul a.active {
+.top-bar ul a:hover,
+.top-bar ul a.active {
   background: #00000026;
   color: #ffffff;
 }
 
 .content {
-  max-width: 80rem;
-  padding: 2rem 1rem 4rem;
+  padding: 2rem var(--gutter) 4rem;
 }
 
-@media (min-width: 992px) {
-  .layout {
-    padding-left: 17rem;
-  }
-
-  .side-nav {
-    position: fixed;
-    inset: 0 auto 0 0;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    justify-content: center;
-    width: 17rem;
-    padding: 2rem 1rem;
-    text-align: center;
-  }
-
-  .brand {
-    font-size: 2.5rem;
-  }
-
+@media (min-width: 768px) {
   .tagline {
     display: block;
-    margin-bottom: 1.5rem;
   }
 
-  .side-nav ul {
-    flex-direction: column;
-    width: 100%;
-  }
-
-  .content {
-    padding: 4rem 3rem;
+  .top-bar ul a {
+    padding: 0.3rem 0.9rem;
   }
 }
 
@@ -522,13 +504,59 @@ td .mono {
   white-space: pre-wrap;
 }
 
-/* The instructions, shown exactly as the agent reads them. */
+/* The instructions, with their Markdown shown as headings, lists and code. */
 
 .instructions {
-  margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font-accent);
   font-size: 1rem;
-  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+.instructions > * {
+  max-width: 60rem;
+}
+
+.instructions h3,
+.instructions h4,
+.instructions h5 {
+  margin: 1.5rem 0 0.5rem;
+  color: var(--ink-strong);
+  font-family: var(--font-body);
+}
+
+.instructions h3 {
+  font-size: 1.6rem;
+}
+
+.instructions h4 {
+  font-size: 1.3rem;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.instructions ul {
+  margin: 0 0 1rem;
+  padding-left: 1.5rem;
+}
+
+.instructions li + li {
+  margin-top: 0.4rem;
+}
+
+.instructions code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  background: var(--page);
+  color: var(--ink-strong);
+  font-family: var(--font-mono);
+}
+
+.instructions > :first-child {
+  margin-top: 0;
+}
+
+.instructions > :last-child {
+  margin-bottom: 0;
 }
 
 /* The claim page. */
@@ -576,7 +604,7 @@ td .mono {
   min-width: 0;
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 992px) {
   .claim-grid {
     grid-template-areas: "main side";
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);

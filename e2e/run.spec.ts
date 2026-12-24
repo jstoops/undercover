@@ -47,7 +47,7 @@ test("the queue page shows the run's to-do list as it fills in", async ({
   ]);
   const referred = page.getByRole("row", { name: /CLM-1015/ });
   await expect(referred).toContainText("Decided");
-  await expect(referred).toContainText("Refer");
+  await expect(referred).toContainText("Referred");
 
   await finishRun(request, runId, "Worked 2 claims: 1 approved.");
   await expect(panel).toContainText("Finished");
