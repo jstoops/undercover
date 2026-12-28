@@ -45,6 +45,7 @@ function Result({ claim }: Readonly<{ claim: EvaluatedClaim }>) {
   return (
     <div className="stack">
       <span className="badge result-miss">Miss</span>
+      <span className="secondary">Cost of mistake</span>
       <span className="mono">{money(claim.mistake_cost)}</span>
     </div>
   );

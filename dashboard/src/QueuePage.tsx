@@ -59,6 +59,9 @@ export function QueuePage() {
                   <th scope="col" className="number">
                     Claimed
                   </th>
+                  <th scope="col" className="number">
+                    Payout
+                  </th>
                   <th scope="col">Status and decision</th>
                 </tr>
               </thead>
@@ -81,19 +84,16 @@ export function QueuePage() {
                       {claim.summary}
                     </td>
                     <td className="number">{money(claim.amount_claimed)}</td>
+                    <td className="number">
+                      {claim.decision === "approve" && claim.payout !== null
+                        ? money(claim.payout)
+                        : ""}
+                    </td>
                     <td>
                       <div className="stack">
                         <StatusBadge status={claim.status} />
                         {claim.decision && (
-                          <span className="nowrap">
-                            <DecisionBadge decision={claim.decision} />
-                            {claim.decision === "approve" &&
-                              claim.payout !== null && (
-                                <span className="mono payout">
-                                  {money(claim.payout)}
-                                </span>
-                              )}
-                          </span>
+                          <DecisionBadge decision={claim.decision} />
                         )}
                       </div>
                     </td>
@@ -101,7 +101,7 @@ export function QueuePage() {
                 ))}
                 {shown.length === 0 && (
                   <tr>
-                    <td colSpan={5}>
+                    <td colSpan={6}>
                       {filter === null
                         ? "There are no claims yet. A claim appears here once a customer sends it."
                         : "No claim is in this state. Click its count again to see them all."}

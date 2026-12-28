@@ -369,6 +369,14 @@ tbody tr:hover td {
   white-space: nowrap;
 }
 
+th.wrap {
+  white-space: normal;
+}
+
+td.why {
+  min-width: 24rem;
+}
+
 td.number,
 td .mono {
   font-family: var(--font-mono);
@@ -454,6 +462,15 @@ td .mono {
   --badge-dot: var(--handler);
   --badge-bg: var(--handler-bg);
   --badge-ink: var(--handler-ink);
+}
+
+/* A decision is quieter than where the claim stands: a dot and a word. */
+.decision-approve,
+.decision-decline,
+.decision-refer {
+  padding: 0;
+  background: none;
+  color: var(--ink-strong);
 }
 
 .decision-approve {
@@ -543,7 +560,7 @@ td .mono {
 }
 
 .run-header h2,
-.run-header h3 {
+.panel .run-header h3 {
   margin: 0;
 }
 
@@ -581,8 +598,11 @@ td .mono {
   gap: 0 1rem;
 }
 
+/* The labels set the widths, so the measures line up from card to card. */
 .facts.measures {
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
   margin-bottom: 0;
 }
 
@@ -681,7 +701,7 @@ td .mono {
 
 .run-claims {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
   gap: 0.35rem 1.5rem;
   margin: 0;
   padding: 0;
@@ -796,6 +816,10 @@ td .mono {
   min-width: 0;
 }
 
+.claim-side .facts {
+  grid-template-columns: 1fr;
+}
+
 .claim-main {
   grid-area: main;
   min-width: 0;
@@ -824,7 +848,7 @@ td .mono {
 }
 
 .facts.wide {
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
 }
 
 .facts dt {
@@ -1084,6 +1108,17 @@ tfoot th {
   font-family: var(--font-mono);
   font-size: 0.95rem;
   list-style: none;
+}
+
+.diff .diff-fold ol {
+  padding: 0;
+  border-radius: 0;
+}
+
+.diff-fold summary {
+  padding: 0.15rem 0.75rem;
+  color: var(--ink-soft);
+  cursor: pointer;
 }
 
 .diff-line {
@@ -1347,6 +1382,20 @@ textarea {
   .outcome {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
+}
+
+/* A row's name stands level with its values. */
+.score-table tbody > tr > *,
+.rule-table tbody > tr > * {
+  vertical-align: middle;
+}
+
+.score-table tbody th,
+.rule-table tbody th {
+  color: var(--ink);
+  font-size: 1.2rem;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .outcome h3 {

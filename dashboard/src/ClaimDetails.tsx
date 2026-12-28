@@ -148,7 +148,7 @@ export function CustomerPanel({ customer }: Readonly<{ customer: Customer }>) {
             <tbody>
               {customer.previous_claims.map((earlier) => (
                 <tr key={earlier.claim_id}>
-                  <td className="mono">{earlier.claim_id}</td>
+                  <td className="mono nowrap">{earlier.claim_id}</td>
                   <td className="mono nowrap">{date(earlier.filed_on)}</td>
                   <td>
                     <span className="eyebrow">

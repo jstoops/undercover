@@ -398,15 +398,15 @@ The service gains `POST /rounds`, `POST /rounds/{round_id}/approval` and `POST /
 
 **Success criteria**
 
-- [ ] Signed in as Dana, two rounds run from the Improvement page. The first proposal is rejected with a reason, the next approved, and the rest approved. Each stage shows as it happens
-- [ ] Afterwards the rounds show the scores before and after, the verdict and the cost, and the Configuration page shows the versions and their diffs
-- [ ] Langfuse's API finds each round's improver traces in one session, and its evaluations' claims by the round's tag
-- [ ] A report of how far version 1's two held-out runs differed on each measure, beside the noise and the tolerance. Time per claim matters most here: the tolerance was measured without a database, and our claims took 21 and 31 seconds in two runs at N=25
-- [ ] A dispatch at N=25 on the current version. As Marcus, a held payout can't be signed off and the settings can't be changed. As Dana, the same payout is signed off and paid
-- [ ] Grading a whole evaluation takes under 20 seconds, and no claim fails for want of a database connection
-- [ ] Screenshots of every page in light and dark mode are reviewed once by a fresh subagent, as a senior product designer would, and what it finds is fixed
-- [ ] The live checks' total cost is reported, and is under $1
-- [ ] The documents describe the product as it now is: `SPEC.md`, `TECH_STACK.md`, `PROCESS.md`, `CODE_STANDARDS.md` (rules 7 and 13, the parts and the new checks), `STATUS.md` and `data/README.md`
-- [ ] `npm run check` passes in full with `.env` moved out of the way, and `.env` is put back
+- [x] Signed in as Dana, two rounds run from the Improvement page. The first proposal is rejected with a reason, the next approved, and the rest approved. Each stage shows as it happens
+- [x] Afterwards the rounds show the scores before and after, the verdict and the cost, and the Configuration page shows the versions and their diffs
+- [x] Langfuse's API finds each round's improver traces in one session, and its evaluations' claims by the round's tag
+- [x] A report of how far version 1's two held-out runs differed on each measure, beside the noise and the tolerance. Time per claim matters most here: the tolerance was measured without a database, and our claims took 21 and 31 seconds in two runs at N=25
+- [x] A dispatch at N=25 on the current version. As Marcus, a held payout can't be signed off and the settings can't be changed. As Dana, the same payout is signed off and paid
+- [x] Grading a whole evaluation takes under 20 seconds, and no claim fails for want of a database connection
+- [x] Screenshots of every page in light and dark mode are reviewed once by a fresh subagent, as a senior product designer would, and what it finds is fixed
+- [x] The live checks' total cost is reported, and is under $1
+- [x] The documents describe the product as it now is: `SPEC.md`, `TECH_STACK.md`, `PROCESS.md`, `CODE_STANDARDS.md` (rules 7 and 13, the parts and the new checks), `STATUS.md` and `data/README.md`
+- [x] `npm run check` passes in full with `.env` moved out of the way, and `.env` is put back
 
 **Cost and time.** A claim cost about $0.0010 in our last live runs, and an evaluation of 25 took about 43 seconds. The first round runs six evaluations and the second three, so with the dispatch that is about 250 claims, or $0.25. The improver and the judge add a few cents. The first round should use around $0.15 to $0.20 of its $0.50 limit.

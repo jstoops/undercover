@@ -27,12 +27,16 @@ export function RecipePage() {
       {recipe && (
         <>
           <VersionOrigin record={recipe} />
-          {change && (
-            <section className="panel" aria-labelledby="change-heading">
-              <h2 id="change-heading">What it changed</h2>
-              <DiffView change={change} what="Recipe" />
-            </section>
-          )}
+          <section className="panel" aria-labelledby="change-heading">
+            <h2 id="change-heading">What it changed</h2>
+            {change === null && (
+              <p>
+                This is the first recipe, so there is nothing to compare it
+                with.
+              </p>
+            )}
+            {change && <DiffView change={change} what="Recipe" />}
+          </section>
           <section className="panel" aria-labelledby="text-heading">
             <h2 id="text-heading">The recipe in full</h2>
             <InstructionsText text={recipe.recipe} />

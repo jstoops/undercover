@@ -8,7 +8,7 @@
 - TypeScript: ESLint, Prettier, tsc, and vitest with 80% coverage
 - Playwright end-to-end tests
 
-It needs no `.env` and no network: the tests use SQLite, stub models and a stand-in for the agent's service.
+It needs no `.env` and no network: the tests use SQLite, stub models and stand-ins for the agent's service, Supabase Auth and the judge.
 
 The pre-commit hook runs the format, lint, type and unit test checks on every commit.
 
@@ -58,6 +58,7 @@ If a phase stretches a module past its job, refactor it in that phase rather tha
   - a dispatch at N=3, killed partway, then one at N=25 that carries on its claims
   - a sign-off in the browser, paid within five seconds
   - an evaluation of the evaluation set at N=25, and one of the held-out set's `tiny` claims at N=5
+- For a change to how the agent improves, they are a round with a proposal rejected and the next approved, then a second round. A round costs up to its limit in the settings, so check the limit first.
 - Never use `git commit --no-verify`.
 - Never lower a threshold, turn off a rule or exclude a file to get a green run. If a rule looks wrong, stop and ask.
 - Keep `docs/STATUS.md` up to date.

@@ -49,10 +49,10 @@ function VersionTable({
               <th scope="col">Why it was made</th>
               <th scope="col">Model and effort</th>
               <th scope="col">Proposed and approved</th>
-              <th scope="col" className="number">
+              <th scope="col" className="number wrap">
                 Held-out accuracy
               </th>
-              <th scope="col" className="number">
+              <th scope="col" className="number wrap">
                 Held-out grade, of 3
               </th>
             </tr>
@@ -71,9 +71,10 @@ function VersionTable({
                     current={version.version === current.version}
                   />
                 </td>
-                <td>{version.reason}</td>
+                <td className="why">{version.reason}</td>
                 <td>
-                  <ModelName choice={version} />
+                  <span className="mono nowrap">{version.model}</span>
+                  <span className="secondary">{version.effort} effort</span>
                 </td>
                 <td>
                   {version.proposed_by}

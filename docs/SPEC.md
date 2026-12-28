@@ -27,22 +27,40 @@ A dispatcher works the queue with a swarm of claim agents:
 - It pays every claim it approves. When a payout needs a handler's sign-off, it stops there and keeps everything it has worked out. As soon as a handler signs off on the dashboard, it picks the claim up from where it stopped and pays it. If it isn't running at that moment, the next dispatch pays the claim. A claim is in progress until it is paid, and the payment records who signed off and when.
 - If it is stopped partway, the dispatch shows as stopped, and the next one carries on with its claims from where they got to. That doesn't count as a failed try. When it is given one named claim, it carries on with that claim alone.
 
+## Improving the agent
+
+An improver makes the claim agent better in rounds, and a senior handler decides what changes:
+
+- What the claim agent works from is its configuration: its instructions, its model and its reasoning effort. Every change is a new version, with why it was made, who proposed it and who approved it. Every dispatch uses the current version.
+- In a round the improver reads where the agent differs from our handlers on the evaluation set, and how the current version scores on the held-out set as a whole. It then proposes one new version, with its reason.
+- Nothing it proposes takes effect until a senior handler approves it. They can reject it with a reason, and the improver may propose again.
+- The new version is tested on both sets, and our rule keeps it or rolls it back. It is kept when it meets our objectives, improves at least one of accuracy, grade, cost and time by more than the noise, and makes none of them worse by more than the tolerance.
+- The improver follows a recipe, and may propose a better one at the end of a round. That waits for a senior handler too.
+- A round has a spending limit. Reaching it, or our limit at OpenRouter, stops the round and says so. A senior handler can stop a round at any time, and claims already being worked finish.
+- The improver never sees a held-out claim, only that set's scores.
+
 ## Checking the agent
 
-An evaluation works copies of claims our handlers have already decided, and scores the agent's answers against theirs. It uses the queue's 25 claims or the 25 held out, or just the five `tiny` ones in either set. The copies never show in the queue, and nobody signs them off.
+An evaluation works copies of claims our handlers have already decided, and scores the agent's answers against theirs. It uses the queue's 25 claims or the 25 held out, or just the five `tiny` ones in either set. A judge grades how well the agent explained each decision, from F to A, beside the handler's reason. The copies never show in the queue, and nobody signs them off.
 
 ## What the team needs to see
 
 - The queue, with where each claim stands: waiting, in progress, waiting for sign-off, decided or left for a handler.
 - The latest dispatch: where each of its claims stands, what it has cost and how long it has taken. When it ends, how many claims were approved, declined and referred, the payouts waiting for sign-off, and any claims left for a handler or still in progress.
-- The scoreboard: each evaluation with how often the agent's decision, and its decision and payout, match the handler's; what its mistakes would cost us; the share of claims handled straight through; and the cost and time per claim. Each claim's answer shows beside the handler's.
+- The scoreboard: each evaluation with how often the agent's decision, and its decision and payout, match the handler's; what its mistakes would cost us; the share of claims handled straight through; the average grade; and the cost and time per claim. Each claim's answer shows beside the handler's.
 - Each claim in full, with the agent's decision and its reasons.
 - What the agent is doing on a claim while it works, step by step, and the sections of the wording and the manual it read.
-- The agent's instructions for working a claim, read only.
+- The configuration, read only: every version with its scores on the held-out set, and what each one changed.
+- The improvement rounds: the stage of the one that is open, its proposal and what it has spent, and each earlier one with its verdict, its scores and its cost.
+- The settings: the approval limit, our objectives, what counts as a change and the spending limit, with who changed what.
+
+## Signing in
+
+Handlers sign in with their work email and a password. Everyone sees everything. Only a senior handler, whose role covers payouts over the limit, can sign one off, change a setting, or start, answer or stop a round.
 
 ## Rules
 
-- A payout over $1,000 needs a handler's sign-off. The agent can approve such a claim, but the payment waits until a handler signs off. The system must block the payment until then, even if the agent tries to pay.
+- A payout over the approval limit, $1,000 unless a senior handler changes it, needs the sign-off of a handler whose role covers it. The agent can approve such a claim, but the payment waits until a handler signs off. The system must block the payment until then, even if the agent tries to pay.
 - Decisions follow the policy wording and the claims manual. The wording is the contract with the customer and comes first. The manual says how we read the wording and covers what it leaves open, such as a third claim within 12 months, losses to wild animals and meals without receipts.
 - Our handlers' own decisions on these claims are in `data/evals/`. We use them to check the agent's work. The agent must never see them.
 - No claim is ever decided or paid twice.
@@ -54,6 +72,5 @@ Everything is in `data/`, described in `data/README.md`: the claims queue, the p
 
 ## Not for now
 
-- No sign-in. Everyone who uses the screens sees everything.
 - No real payments.
 - No messages to customers.

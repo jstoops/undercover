@@ -81,3 +81,19 @@ it("says when there is no such version, or nothing can be loaded", async () => {
     "The configuration could not be loaded",
   );
 });
+
+it("folds away a long run of unchanged lines, and keeps the text", async () => {
+  const same = (text: string) => ({ kind: "same" as const, text });
+  const long = ["1", "2", "3", "4", "5"].map((n) => same(`Line ${n}`));
+  stubApi({
+    "GET /api/versions": versions,
+    "GET /api/versions/2/change": {
+      ...change,
+      lines: [{ kind: "added", text: "New" }, ...long],
+    },
+  });
+  renderAt("/configuration/2");
+  const fold = (await screen.findByText("3 unchanged lines")).parentElement;
+  expect(fold?.textContent).toContain("Line 3 Line 4 Line 5");
+  expect(screen.getByText("Line 2").closest("details")).toBeNull();
+});

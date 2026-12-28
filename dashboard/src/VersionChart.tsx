@@ -1,11 +1,11 @@
 import type { Settings, Version, VersionScores } from "./api";
 import { gradeScore, percent } from "./format";
 
-const WIDTH = 720;
-const HEIGHT = 190;
-const PLOT = { left: 56, right: 104, top: 26, bottom: 30 };
+const WIDTH = 560;
+const HEIGHT = 240;
+const PLOT = { left: 56, right: 104, top: 34, bottom: 30 };
 /** With more versions than this, only the last one's value fits beside its dot. */
-const MOST_LABELS = 12;
+const MOST_LABELS = 8;
 
 interface Tried {
   version: Version;
@@ -53,13 +53,13 @@ function Dots({ title, top, show, points }: Readonly<Measure>) {
             <circle
               cx={x}
               cy={heightOf(value, top)}
-              r="6"
+              r={kept ? 8 : 6}
               className={kept ? "chart-kept" : "chart-dropped"}
             />
             {labelled && (
               <text
                 x={x}
-                y={heightOf(value, top) - 12}
+                y={heightOf(value, top) - 14}
                 textAnchor="middle"
                 className="chart-value"
               >

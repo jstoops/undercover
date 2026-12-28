@@ -17,6 +17,35 @@ function Line({ line }: Readonly<{ line: DiffLine }>) {
   );
 }
 
+/** How many unchanged lines show on each side of a change. */
+const AROUND = 2;
+
+interface Part {
+  lines: DiffLine[];
+  folded: boolean;
+}
+
+/** Split a diff into the parts to show and the long unchanged runs to fold away. */
+function foldUnchanged(lines: DiffLine[]): Part[] {
+  const near = lines.map((_, index) =>
+    lines
+      .slice(Math.max(index - AROUND, 0), index + AROUND + 1)
+      .some((line) => line.kind !== "same"),
+  );
+  const parts: Part[] = [];
+  for (const [index, line] of lines.entries()) {
+    const folded = !near[index];
+    const last = parts.at(-1);
+    if (last?.folded === folded) last.lines.push(line);
+    else parts.push({ lines: [line], folded });
+  }
+  return parts;
+}
+
+function Lines({ lines }: Readonly<{ lines: DiffLine[] }>) {
+  return lines.map((line, index) => <Line key={index} line={line} />);
+}
+
 function count(lines: DiffLine[], kind: DiffLine["kind"]) {
   return lines.filter((line) => line.kind === kind).length;
 }
@@ -39,9 +68,23 @@ export function DiffView({
         </span>
       </figcaption>
       <ol aria-label={`Changes to the ${what.toLowerCase()}`}>
-        {lines.map((line, index) => (
-          <Line key={index} line={line} />
-        ))}
+        {foldUnchanged(lines).map((part, index) =>
+          part.folded ? (
+            <li key={index} className="diff-fold">
+              <details>
+                <summary>
+                  {part.lines.length} unchanged{" "}
+                  {part.lines.length === 1 ? "line" : "lines"}
+                </summary>
+                <ol>
+                  <Lines lines={part.lines} />
+                </ol>
+              </details>
+            </li>
+          ) : (
+            <Lines key={index} lines={part.lines} />
+          ),
+        )}
       </ol>
     </figure>
   );
@@ -50,7 +93,7 @@ export function DiffView({
 /** A choice of model, such as "openai/gpt-6-luna at low". */
 export function ModelName({ choice }: Readonly<{ choice: ModelChoice }>) {
   return (
-    <span className="mono">
+    <span className="mono nowrap">
       {choice.model} at {choice.effort}
     </span>
   );
