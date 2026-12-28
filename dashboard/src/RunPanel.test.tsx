@@ -50,7 +50,7 @@ it("starts a dispatch with the number of claim agents chosen", async () => {
 });
 
 it("says why a dispatch can't start", async () => {
-  const refusal = "A dispatch or an evaluation is already running";
+  const refusal = "A dispatch is running. Try again once it ends";
   const answer = stubApi({ "GET /api/claims": queue, [CURRENT]: dispatch });
   renderAt("/");
   await screen.findByText("Running");

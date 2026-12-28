@@ -73,7 +73,7 @@ def test_the_agent_cant_tell_a_copy_from_another_claim(backend, evaluated):
 )
 def test_only_one_run_of_either_kind(backend, path, chosen):
     app = service.create_app(claim_agent(ClaimStub(actions={})))
-    with app.state.running:
+    with app.state.desk.running:
         refused = TestClient(app).post(path, json={"agents": 3, **chosen})
     assert refused.status_code == 409
     assert backend.get("/api/evaluations").json() == []

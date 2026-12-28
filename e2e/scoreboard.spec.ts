@@ -59,7 +59,7 @@ test("a handler starts an evaluation and sees how the agent scored", async ({
   const miss = page.getByRole("row").nth(1);
   await expect(miss).toContainText("Miss");
   await expect(miss).toContainText("Declined");
-  await expect(miss).toContainText("B1.90 of 3Same grounds 92%");
+  await expect(miss).toContainText("B1.90 of 3Same grounds yes");
   await expect(miss).toContainText(missed.claim_id);
 
   await page.getByRole("link", { name: "Queue" }).click();

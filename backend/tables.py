@@ -134,6 +134,54 @@ recipes = Table(
     Column("recipe", String, nullable=False),
 )
 
+rounds = Table(
+    "rounds",
+    metadata,
+    Column("round_id", Integer, primary_key=True),
+    Column("status", String, nullable=False),
+    Column("thread_id", String, nullable=False),
+    Column("recipe_version", ForeignKey("recipes.version"), nullable=False),
+    Column("base_version", ForeignKey("versions.version"), nullable=False),
+    Column("settings", JSON, nullable=False),
+    Column("models", JSON, nullable=False),
+    Column("version", ForeignKey("versions.version")),
+    Column("scores_before", JSON(none_as_null=True)),
+    Column("scores_after", JSON(none_as_null=True)),
+    Column("kept", Boolean),
+    Column("why", String),
+    Column("started_by", ForeignKey("handlers.handler_id"), nullable=False),
+    Column("started_at", String, nullable=False),
+    Column("finished_at", String),
+    Column("why_stopped", String),
+)
+
+proposals = Table(
+    "proposals",
+    metadata,
+    Column("proposal_id", Integer, primary_key=True),
+    Column("round_id", ForeignKey("rounds.round_id"), nullable=False, index=True),
+    Column("kind", String, nullable=False),
+    Column("text", String, nullable=False),
+    Column("model", String),
+    Column("effort", String),
+    Column("reason", String, nullable=False),
+    Column("proposed_at", String, nullable=False),
+    Column("status", String, nullable=False),
+    Column("decided_by", ForeignKey("handlers.handler_id")),
+    Column("decided_at", String),
+    Column("answer", String),
+)
+
+improver_calls = Table(
+    "improver_calls",
+    metadata,
+    Column("call_id", Integer, primary_key=True),
+    Column("round_id", ForeignKey("rounds.round_id"), nullable=False, index=True),
+    Column("tokens_in", Integer, nullable=False),
+    Column("tokens_out", Integer, nullable=False),
+    Column("cost", Float, nullable=False),
+)
+
 decisions = Table(
     "decisions",
     metadata,
@@ -187,9 +235,11 @@ runs = Table(
     Column("version", ForeignKey("versions.version"), nullable=False),
     Column("model", String, nullable=False),
     Column("effort", String, nullable=False),
+    Column("round_id", ForeignKey("rounds.round_id"), index=True),
     Column("status", String, nullable=False),
     Column("started_at", String, nullable=False),
     Column("finished_at", String),
+    Column("why_stopped", String),
 )
 
 run_claims = Table(

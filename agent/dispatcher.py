@@ -10,7 +10,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import RetryPolicy, Send
 
 from agent import api
-from agent.harness import ClaimAgent
+from agent.harness import ClaimAgent, OutOfCredit
 
 # Waits of about 10, 20 and 40 seconds outlast a limit that resets each minute.
 FIRST_WAIT = 10.0
@@ -50,13 +50,22 @@ def leave_in_progress(state: ClaimToWork, error: NodeError) -> None:
     print(f"{state['claim_id']}: left in progress, after {error.error!r}", flush=True)
 
 
-def build(claims: ClaimAgent) -> CompiledStateGraph[Any, Any, Any, Any]:
-    """Build the dispatcher around the claim agent."""
+def build(
+    claims: ClaimAgent, spent: list[OutOfCredit]
+) -> CompiledStateGraph[Any, Any, Any, Any]:
+    """Build the dispatcher around the claim agent.
+
+    Once OpenRouter refuses a claim over spending it is noted in `spent`, and no other
+    claim starts, since none could be worked.
+    """
 
     def work_claim(state: ClaimToWork) -> None:
         """Run the claim agent on one claim, and again if it goes back to the queue."""
-        while claims.run_claim(state["claim_id"], state["run"]):
-            pass
+        try:
+            while not spent and claims.run_claim(state["claim_id"], state["run"]):
+                pass
+        except OutOfCredit as refused:
+            spent.append(refused)
 
     waits = RetryPolicy(
         max_attempts=TRIES,
@@ -82,5 +91,8 @@ def build(claims: ClaimAgent) -> CompiledStateGraph[Any, Any, Any, Any]:
 def work_run(run: api.Json, claims: ClaimAgent) -> None:
     """Work every claim in a run, then record that the run finished."""
     config: RunnableConfig = {"max_concurrency": run["agents"]}
-    build(claims).invoke({"run_id": run["run_id"]}, config)
+    spent: list[OutOfCredit] = []
+    build(claims, spent).invoke({"run_id": run["run_id"]}, config)
+    if spent:
+        raise spent[0]
     api.finish_run(run)

@@ -14,5 +14,6 @@ def no_retry_waits(monkeypatch):
 @pytest.fixture
 def backend(client, monkeypatch):
     """The backend the agent reaches, on the test's own database."""
-    monkeypatch.setattr(api, "client", TestClient(app, base_url=api.BASE_URL))
-    return client
+    with TestClient(app, base_url=api.BASE_URL) as reached:
+        monkeypatch.setattr(api, "client", reached)
+        yield client

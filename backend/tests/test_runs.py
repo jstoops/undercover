@@ -6,6 +6,7 @@ from backend import agent_service
 from backend.db import engine
 from backend.tables import claims, steps, work
 
+WHY = {"why": "The service was restarted"}
 RUN = {"agents": 3}
 
 
@@ -78,7 +79,7 @@ def test_finish_a_run(client):
     again = client.post("/api/runs/1/finish")
     assert (again.status_code, again.json()["detail"]) == (409, "Run 1 is finished")
     assert client.post("/api/runs/99/finish").status_code == 404
-    assert client.post("/api/runs/stop").json() == []
+    assert client.post("/api/runs/stop", json=WHY).json() == []
 
 
 def test_a_stopped_runs_work_ends_at_its_last_step(client):
@@ -90,7 +91,7 @@ def test_a_stopped_runs_work_ends_at_its_last_step(client):
     client.post("/api/claims/CLM-1001/steps", json=step)
     at(work, started_at="2026-07-01T09:00:00.000+00:00")
     at(steps, created_at="2026-07-01T09:00:07.500+00:00")
-    assert client.post("/api/runs/stop").json() == [1]
+    assert client.post("/api/runs/stop", json=WHY).json() == [1]
     run = current(client)
     assert run["status"] == "stopped"
     assert run["finished_at"] == "2026-07-01T09:00:07.500+00:00"
@@ -104,7 +105,7 @@ def test_a_stopped_runs_work_ends_at_its_last_step(client):
 def test_a_run_stopped_before_any_work_took_no_time(client):
     start_run(client)
     start_work(client, "CLM-1001", 1)
-    client.post("/api/runs/stop")
+    client.post("/api/runs/stop", json=WHY)
     run = current(client)
     assert {c["seconds"] for c in run["claims"]} == {0}
     assert run["seconds"] < 5
@@ -114,7 +115,7 @@ def test_a_run_keeps_its_own_cost_and_time(client):
     call = {"tokens_in": 10, "tokens_out": 5, "steps": []}
     for run_id, cost in [(1, 0.25), (2, 0.5), (2, 0.125)]:
         if run_id > 1:
-            client.post("/api/runs/stop")
+            client.post("/api/runs/stop", json=WHY)
         start_run(client)
         work_id = start_work(client, "CLM-1001", run_id)
         client.post(f"/api/work/{work_id}/model-calls", json=call | {"cost": cost})

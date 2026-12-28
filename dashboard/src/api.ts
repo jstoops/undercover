@@ -225,6 +225,8 @@ export interface RunFacts {
   status: RunStatus;
   started_at: string;
   finished_at: string | null;
+  /** Why it stopped before its claims did, or null. */
+  why_stopped: string | null;
   seconds: number;
   cost: number;
 }

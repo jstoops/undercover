@@ -5,16 +5,17 @@ from pathlib import Path
 
 import pytest
 
-MODULES = sorted(Path(__file__).parent.parent.glob("*.py"))
+FOLDER = Path(__file__).parent.parent
+MODULES = sorted(FOLDER.glob("*.py"))
 HOMES = {
     "an HTTP client": ("httpx.Client", ["api.py"]),
-    "a path in the backend's API": ('"/', ["api.py"]),
+    "a path in the backend's API": ('"/', ["api.py", "improver_api.py"]),
     "a web service": ("FastAPI(", ["service.py"]),
-    "a tool": ("@tool", ["tools.py"]),
+    "a tool": ("@tool", ["improver.py", "tools.py"]),
     "a graph": ("StateGraph(", ["dispatcher.py", "harness.py"]),
     "the checkpointer": ("PostgresSaver(", ["harness.py"]),
     "a model": ("ChatOpenAI(", ["harness.py"]),
-    "a ready-made agent": ("create_agent", []),
+    "a ready-made agent": ("create_agent", ["improver.py"]),
 }
 
 
@@ -32,15 +33,21 @@ def test_each_job_has_its_home(what, marker, homes):
 
 
 def test_the_dispatcher_touches_the_claim_agent_in_one_place():
-    text = (Path(__file__).parent.parent / "dispatcher.py").read_text(encoding="utf-8")
-    assert re.findall(r"harness.*", text) == ["harness import ClaimAgent"]
+    text = (FOLDER / "dispatcher.py").read_text(encoding="utf-8")
+    assert re.findall(r"harness.*", text) == ["harness import ClaimAgent, OutOfCredit"]
     assert re.findall(r"claims\.(\w+)", text) == ["run_claim"]
 
 
-def test_the_agent_never_reads_the_answer_key_or_a_score():
-    for module in MODULES:
-        text = module.read_text(encoding="utf-8")
-        assert not re.search(r'evals|handler_|"GET", f?"/eval', text), module.name
+def test_the_claim_agent_never_reads_the_answer_key_or_a_score():
+    for name in ("api.py", "tools.py", "harness.py", "dispatcher.py"):
+        text = (FOLDER / name).read_text(encoding="utf-8")
+        found = r"evals|handler_|\bscore|\bgrade\b|improver_api"
+        assert not re.search(found, text), name
+
+
+def test_only_the_improver_and_the_service_reach_a_round():
+    using = {m.name for m in MODULES if "improver_api" in source(m)}
+    assert using == {"improver.py", "service.py"}
 
 
 def test_the_agent_never_applies_the_limit():

@@ -7,7 +7,15 @@ import pytest
 
 from backend import judge
 from backend.tests import stubs
-from backend.tests.test_evaluations import QUEUE, decide, details, key, spend, start
+from backend.tests.test_evaluations import (
+    QUEUE,
+    WHY,
+    decide,
+    details,
+    key,
+    spend,
+    start,
+)
 
 AGENT = judge.AgentsAnswer("decline", "The delay was too short.", "Section 3")
 HANDLER = judge.HandlersAnswer("approve", "Over the wait.", "Section 3, Trip Delay")
@@ -202,7 +210,7 @@ def test_a_stopped_evaluation_isnt_graded_and_only_a_dispatch_is_finished(client
     decide(client, details(client)["claims"][0]["claim_id"], "decline")
     refused = client.post("/api/runs/1/finish")
     assert (refused.status_code, "an evaluation" in refused.text) == (409, True)
-    client.post("/api/runs/stop")
+    client.post("/api/runs/stop", json=WHY)
     assert finish(client).status_code == 409
     assert (asked, details(client)["scores"]["grade"]) == ([], None)
     client.post("/api/dispatches", json={"agents": 3})

@@ -177,6 +177,6 @@ def finish_run(run: Json) -> None:
     call("POST", f"/{part}/{run['run_id']}/finish")
 
 
-def stop_runs() -> None:
-    """Mark any run still running as stopped."""
-    call("POST", "/runs/stop")
+def stop_runs(why: str) -> None:
+    """Mark any run still running as stopped, and say why."""
+    call("POST", "/runs/stop", {"why": why})

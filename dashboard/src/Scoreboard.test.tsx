@@ -30,6 +30,7 @@ it("lists the evaluations with their measures", async () => {
     ...evaluation,
     run_id: 5,
     status: "stopped",
+    why_stopped: "Round 3 has spent its limit of $0.50",
     claim_set: "held_out",
     tiny: true,
     model: "openrouter/free",
@@ -46,6 +47,7 @@ it("lists the evaluations with their measures", async () => {
   expect(first.queryByText("Accuracy")).toBeNull();
   const second = within(screen.getByRole("region", { name: "Evaluation 5" }));
   expect(second.getByText("Stopped")).toBeDefined();
+  expect(second.getByText(/Round 3 has spent its limit/)).toBeDefined();
   expect(second.getByText("Not graded")).toBeDefined();
   expect(second.getByText("Held-out set, tiny claims")).toBeDefined();
   expect(second.getByText(/Reasoning effort: default/)).toBeDefined();
@@ -101,7 +103,7 @@ it("shows each claim beside the handler's decision, and the misses", async () =>
   expect(right).toContain("Right");
   expect(right).toContain("Copy of CLM-1003");
   expect(right).toContain("Policy wording section 4");
-  expect(right).toContain("B1.85 of 3Same grounds 97%Same section 91%");
+  expect(right).toContain("B1.85 of 3Same grounds yesSame section no");
   expect(miss).toContain("Not graded");
   expect(miss).toContain("Declined");
   expect(miss).toContain("The delay was too short.");

@@ -31,6 +31,7 @@ from backend.models import (
 )
 from backend.payout import needs_sign_off
 from backend.settings import current_settings
+from backend.spending import why_no_claim
 from backend.tables import (
     claims,
     customers,
@@ -174,7 +175,10 @@ def get_claim(claim_id: str, db: StatementDb) -> Claim:
 def start_claim(claim_id: str, start: StartInput, db: Db) -> Claim:
     """Mark a waiting claim as in progress, on the agent's thread for this try."""
     with db.begin():
-        require_status(lock_claim(db, claim_id), "waiting")
+        claim = lock_claim(db, claim_id)
+        require_status(claim, "waiting")
+        if claim.evaluation_id and (why := why_no_claim(db, claim.evaluation_id)):
+            raise HTTPException(409, why)
         db.execute(update_claim(claim_id).values(thread_id=start.thread_id))
         set_status(db, claim_id, "in_progress")
         return load_claim(db, claim_id)

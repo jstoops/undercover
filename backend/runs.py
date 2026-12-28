@@ -23,6 +23,7 @@ from backend.models import (
     RunKind,
     RunStatus,
     Status,
+    StopInput,
 )
 from backend.tables import claims, run_claims, runs
 from backend.work import close_stopped, seconds_between, work_by_claim
@@ -96,9 +97,19 @@ def add_run_claims(db: Connection, run_id: int, listed: list[dict[str, Any]]) ->
         db.execute(insert(run_claims), rows)
 
 
-def end_run(db: Connection, run_id: int, status: RunStatus, finished_at: str) -> None:
+def end_run(
+    db: Connection,
+    run_id: int,
+    status: RunStatus,
+    finished_at: str,
+    why_stopped: str | None = None,
+) -> None:
     """Record how and when a run ended, in the caller's transaction."""
-    ended = {"status": status, "finished_at": finished_at}
+    ended = {
+        "status": status,
+        "finished_at": finished_at,
+        "why_stopped": why_stopped,
+    }
     db.execute(update(runs).where(runs.c.run_id == run_id).values(ended))
 
 
@@ -182,7 +193,7 @@ def finish_run(run_id: int, db: Db) -> Run:
 
 
 @router.post("/runs/stop", operation_id="stop_runs")
-def stop_runs(db: Db) -> list[int]:
+def stop_runs(stop: StopInput, db: Db) -> list[int]:
     """Mark any run still running as stopped, when its agents' last work ended."""
     with db.begin():
         left = select(runs.c.run_id, runs.c.started_at).where(
@@ -190,5 +201,6 @@ def stop_runs(db: Db) -> list[int]:
         )
         stopped = db.execute(left).all()
         for run_id, started_at in stopped:
-            end_run(db, run_id, "stopped", close_stopped(db, run_id) or started_at)
+            ended_at = close_stopped(db, run_id) or started_at
+            end_run(db, run_id, "stopped", ended_at, stop.why)
         return [run_id for run_id, _ in stopped]

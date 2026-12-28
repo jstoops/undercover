@@ -14,9 +14,13 @@ from backend.tests.stubs import DANA, MARCUS, SUPABASE_URL, headers, sign_in, to
 HANDLERS_ACTIONS = {
     "change_settings",
     "get_signed_in_handler",
+    "request_approval",
     "request_dispatch",
     "request_evaluation",
+    "request_rejection",
+    "request_round",
     "sign_off_claim",
+    "stop_round",
 }
 
 
@@ -38,7 +42,11 @@ def test_every_handlers_action_asks_for_a_sign_in_and_nothing_else_does():
 
 def test_every_handlers_action_is_refused_without_a_valid_sign_in(client):
     signed_out = TestClient(app)
-    tried = [(m, p) for name, m, p, _ in operations() if name in HANDLERS_ACTIONS]
+    tried = [
+        (method, path.replace("{round_id}", "1"))
+        for name, method, path, _ in operations()
+        if name in HANDLERS_ACTIONS
+    ]
     for method, path in tried:
         missing = signed_out.request(method, path, json={})
         assert (missing.status_code, missing.json()["detail"]) == (401, "Sign in first")

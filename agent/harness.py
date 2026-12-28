@@ -44,6 +44,7 @@ from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolInvocationError
 from langgraph.runtime import get_runtime
 from langgraph.types import Command, RetryPolicy, interrupt
+from openai import APIStatusError
 from psycopg import Connection
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
@@ -66,11 +67,53 @@ IDLE_SECONDS = 60
 # OpenRouter can also answer with an error in place of a reply, which ChatOpenAI
 # raises as a ValueError. The dispatcher waits out rate limits and timeouts.
 PASSING_ERRORS = (ModelAPIError, ModelConnectionError, ValueError)
+# OpenRouter refuses a call with one of these once a limit on our key or account is
+# spent. The other cause of a 402 is too many calls at once, which passes.
+PAYMENT_REQUIRED, FORBIDDEN = 402, 403
+TOO_MANY_AT_ONCE = "openrouter_in_flight_budget"
 
 ClaimGraph = StateGraph[Any, Any, Any, Any]
 Saver = BaseCheckpointSaver[Any]
 Connections = ConnectionPool[Connection[DictRow]]
 ToolHandler = Callable[[ToolCallRequest], ToolMessage | Command[Any]]
+
+
+class OutOfCredit(Exception):
+    """OpenRouter refused a call because a spending limit is used up."""
+
+
+def limit_source(error: APIStatusError) -> str | None:
+    """Return which of OpenRouter's limits refused a call, or None for another cause."""
+    body = error.body if isinstance(error.body, dict) else {}
+    source = (body.get("metadata") or {}).get("limit_source")
+    unnamed = "openrouter_credits" if error.status_code == PAYMENT_REQUIRED else None
+    return source or unnamed
+
+
+@contextmanager
+def spending_refusals() -> Iterator[None]:
+    """Turn a refusal over spending into a wait, or into OutOfCredit to stop the work.
+
+    Trying again can't help until someone raises the limit or it resets.
+    """
+    try:
+        yield
+    except APIStatusError as error:
+        source = limit_source(error)
+        if error.status_code not in (PAYMENT_REQUIRED, FORBIDDEN) or source is None:
+            raise
+        if source == TOO_MANY_AT_ONCE:
+            raise ModelRateLimitError(str(error)) from error
+        raise OutOfCredit(
+            "OpenRouter refused the agent's call, because our spending limit there"
+            f" is used up ({source.removeprefix('openrouter_').replace('_', ' ')})"
+        ) from error
+
+
+def may_pass(error: Exception) -> bool:
+    """Say whether a failed model call is worth another try."""
+    waits = (ModelRateLimitError, ModelTimeoutError)
+    return isinstance(error, PASSING_ERRORS + waits)
 
 
 def ignored_providers() -> list[str]:
@@ -225,7 +268,8 @@ def claim_graph(model: BaseChatModel) -> ClaimGraph:
         calls = sum(isinstance(message, AIMessage) for message in state["messages"])
         if calls >= MODEL_CALL_LIMIT:
             raise RuntimeError(f"The agent reached its limit of {calls} model calls")
-        reply = model_with_tools.invoke(state["messages"])
+        with spending_refusals():
+            reply = model_with_tools.invoke(state["messages"])
         record_reply(reply, config, get_runtime(Work).context.work_id)
         return {"messages": [reply]}
 
@@ -331,8 +375,9 @@ class ClaimAgent:
         """Carry on a claim in progress or start a waiting one, in a run or none.
 
         Return whether the claim failed and went back to the queue for another try. A
-        rate limit or a timeout is raised, for the caller to wait and carry on. A
-        claim that is already being worked is skipped.
+        rate limit or a timeout is raised, for the caller to wait and carry on, and
+        so is OutOfCredit, for the caller to stop. A claim that is already being
+        worked is skipped.
         """
         lock = self.lock(claim_id)
         if not lock.acquire(blocking=False):
@@ -369,7 +414,7 @@ class ClaimAgent:
         work_id = api.start_work(claim_id, run["run_id"] if run else None)
         try:
             self.run_graph(claim, run, Work(work_id))
-        except (ModelRateLimitError, ModelTimeoutError):
+        except (ModelRateLimitError, ModelTimeoutError, OutOfCredit):
             raise
         except Exception as raised:  # One bad claim must never stop the run.
             error = f"{type(raised).__name__}: {raised}"[:300]
@@ -392,7 +437,7 @@ class ClaimAgent:
         claim_id, thread_id = claim["claim_id"], claim["thread_id"]
         metadata: api.Json = {"langfuse_session_id": f"{claim_id}-{thread_id}"}
         if run:
-            metadata["langfuse_tags"] = [f"{run['kind']}-{run['run_id']}"]
+            metadata["langfuse_tags"] = run_tags(run)
         config: RunnableConfig = {
             "configurable": {"thread_id": thread_id},
             "callbacks": self.callbacks,
@@ -409,6 +454,12 @@ class ClaimAgent:
         # A clean context: under the dispatcher this would run as a child of its
         # worker, and Langfuse gives a session only to a top-level run.
         Context().run(graph.invoke, given, config, context=work, durability="sync")
+
+
+def run_tags(run: api.Json) -> list[str]:
+    """Return a run's tags in Langfuse, with its round's when the improver ran it."""
+    tags = [f"{run['kind']}-{run['run_id']}"]
+    return [*tags, f"round-{run['round_id']}"] if run["round_id"] else tags
 
 
 def first_input(claim: api.Json, instructions: str) -> ClaimState:

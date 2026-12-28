@@ -6,6 +6,7 @@ import pytest
 from backend import agent_service
 from backend.db import DATA
 
+WHY = {"why": "The service was restarted"}
 RUN = {"agents": 5}
 QUEUE, HELD_OUT = "evaluation", "held_out"
 FILES = {QUEUE: "decisions.json", HELD_OUT: "held_out_decisions.json"}
@@ -96,7 +97,7 @@ def test_a_dispatch_never_works_copies(client):
     run = start(client).json()
     copy = run["claims"][0]["claim_id"]
     client.post(f"/api/claims/{copy}/start", json={"thread_id": "t1"})
-    assert client.post("/api/runs/stop").json() == [1]
+    assert client.post("/api/runs/stop", json=WHY).json() == [1]
     dispatch = client.post("/api/dispatches", json=RUN).json()
     worked = {claim["claim_id"] for claim in dispatch["claims"]}
     assert (len(worked), copy in worked) == (25, False)
@@ -164,7 +165,7 @@ def test_an_evaluation_records_what_it_ran_with(client, monkeypatch):
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     start(client, HELD_OUT)
     monkeypatch.delenv("MODEL_NAME")
-    client.post("/api/runs/stop")
+    client.post("/api/runs/stop", json=WHY)
     start(client, QUEUE, False)
     newest, stopped = client.get("/api/evaluations").json()
     assert (newest["run_id"], newest["claim_set"], newest["tiny"]) == (2, QUEUE, False)

@@ -7,6 +7,7 @@ import {
   money,
   percent,
 } from "./format";
+import { WhyStopped } from "./WhyStopped";
 
 const MEASURES: { title: string; show: (scores: Scores) => string }[] = [
   {
@@ -60,6 +61,7 @@ export function EvaluationFacts({
         {evaluation.effort}. Decided {evaluation.decided_count} of{" "}
         {evaluation.claim_count} claims.
       </p>
+      <WhyStopped run={evaluation} />
       <dl className="facts measures">
         {scores &&
           MEASURES.map(({ title, show }) => (

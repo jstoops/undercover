@@ -3,11 +3,21 @@
 This is the only module that reads the handlers' decisions, the answer key.
 """
 
+from collections import defaultdict
 from itertools import groupby
 from typing import Any
 
 from fastapi import APIRouter
-from sqlalchemy import Connection, RowMapping, Select, Table, insert, select
+from sqlalchemy import (
+    ColumnElement,
+    Connection,
+    RowMapping,
+    Select,
+    Table,
+    func,
+    insert,
+    select,
+)
 
 from backend import agent_service, judge
 from backend.auth import SignedIn
@@ -16,13 +26,20 @@ from backend.configuration import current_version
 from backend.db import Db, StatementDb, found, now
 from backend.judge import AgentsAnswer, HandlersAnswer
 from backend.models import (
+    AgentsSide,
     ClaimSet,
     EvaluatedClaim,
     Evaluation,
     EvaluationDetails,
     EvaluationRequest,
+    HandlersSide,
+    ReviewedClaim,
+    ReviewedClaims,
     Run,
     Scores,
+    SetScores,
+    Version,
+    VersionScores,
 )
 from backend.runs import (
     add_run_claims,
@@ -37,11 +54,13 @@ from backend.scoring import (
     UNDECIDED,
     Answer,
     average,
+    average_scores,
     is_right,
     mistake_cost,
     run_scores,
 )
 from backend.settings import only_model
+from backend.spending import why_no_claim
 from backend.tables import (
     claims,
     decisions,
@@ -55,6 +74,7 @@ from backend.tables import (
 SOURCES: dict[ClaimSet, Table] = {"evaluation": claims, "held_out": held_out_claims}
 FIRST_COPY = 100_000
 RUN_SPACING = 100
+WEAKEST = 5
 
 EVALUATIONS = select(runs).where(runs.c.kind == "evaluation")
 
@@ -135,9 +155,21 @@ def request_evaluation(asked: EvaluationRequest, _: SignedIn) -> EvaluationReque
     return asked
 
 
-@router.post("/evaluations", operation_id="start_evaluation")
-def start_evaluation(asked: EvaluationRequest, db: Db) -> Run:
-    """Start an evaluation on its own copies of a labelled set, or its tiny claims."""
+def claims_in(db: Connection, claim_set: ClaimSet) -> int:
+    """Count the claims in a labelled set."""
+    mine = handler_decisions.c.claim_set == claim_set
+    counted = select(func.count()).select_from(handler_decisions).where(mine)
+    return db.execute(counted).scalar_one()
+
+
+def add_evaluation(
+    db: Connection, asked: EvaluationRequest, version: Version, round_id: int | None
+) -> int:
+    """Start an evaluation of a version on its own copies, in the caller's transaction.
+
+    It works a labelled set, or its tiny claims, in a round of the improver or none.
+    Return its run's id.
+    """
     source = SOURCES[asked.claim_set]
     # The columns of a claim as submitted, so a copy never has a status or decision.
     record = [source.c[column.name] for column in held_out_claims.c]
@@ -149,27 +181,34 @@ def start_evaluation(asked: EvaluationRequest, db: Db) -> Run:
     )
     if asked.tiny:
         chosen = chosen.where(handler_decisions.c.tiny)
+    originals = db.execute(chosen).mappings().all()
+    run_id = create_run(
+        db,
+        "evaluation",
+        asked.agents,
+        version,
+        claim_set=asked.claim_set,
+        tiny=asked.tiny,
+        round_id=round_id,
+    )
+    copies = [
+        {**original, "claim_id": copy_id(run_id, position)}
+        for position, original in enumerate(originals, start=1)
+    ]
+    add_copies(db, run_id, copies)
+    listed = [
+        {"claim_id": copy["claim_id"], "copied_from": original["claim_id"]}
+        for copy, original in zip(copies, originals, strict=True)
+    ]
+    add_run_claims(db, run_id, listed)
+    return run_id
+
+
+@router.post("/evaluations", operation_id="start_evaluation")
+def start_evaluation(asked: EvaluationRequest, db: Db) -> Run:
+    """Start an evaluation of the current version on a labelled set of claims."""
     with db.begin():
-        originals = db.execute(chosen).mappings().all()
-        run_id = create_run(
-            db,
-            "evaluation",
-            asked.agents,
-            current_version(db),
-            claim_set=asked.claim_set,
-            tiny=asked.tiny,
-        )
-        copies = [
-            {**original, "claim_id": copy_id(run_id, position)}
-            for position, original in enumerate(originals, start=1)
-        ]
-        add_copies(db, run_id, copies)
-        listed = [
-            {"claim_id": copy["claim_id"], "copied_from": original["claim_id"]}
-            for copy, original in zip(copies, originals, strict=True)
-        ]
-        add_run_claims(db, run_id, listed)
-        return load_run(db, run_id)
+        return load_run(db, add_evaluation(db, asked, current_version(db), None))
 
 
 def load_evaluated(db: Connection, run_id: int) -> list[EvaluatedClaim]:
@@ -189,12 +228,27 @@ def explanations(claim: EvaluatedClaim) -> tuple[AgentsAnswer | None, HandlersAn
     return agent, handler
 
 
+def why_cut_short(
+    db: Connection, run_id: int, listed: list[EvaluatedClaim]
+) -> str | None:
+    """Say why an evaluation ended before its claims did, or None if it didn't.
+
+    A round that spent its limit on the last claims still finishes its evaluation.
+    """
+    unworked = any(claim.status == "waiting" for claim in listed)
+    return why_no_claim(db, run_id) if unworked else None
+
+
 @router.post("/evaluations/{run_id}/finish", operation_id="finish_evaluation")
 def finish_evaluation(run_id: int, db: Db) -> Run:
-    """Record that an evaluation worked all its claims, and grade its explanations."""
+    """Record that an evaluation ended, and grade its explanations if it's complete."""
     with db.begin():
         require_running(db, run_id)
         listed = load_evaluated(db, run_id)
+        why = why_cut_short(db, run_id, listed)
+        if why:
+            end_run(db, run_id, "stopped", now(), why)
+            return load_run(db, run_id)
     finished_at = now()
     # The judge takes a few seconds, so no transaction is open while it works. The
     # one model of a student on free models leaves the claims not graded.
@@ -230,3 +284,90 @@ def get_evaluation(run_id: int, db: StatementDb) -> EvaluationDetails:
     """Read an evaluation with each claim beside the handler's decision."""
     row = found(db, EVALUATIONS.where(runs.c.run_id == run_id), f"Evaluation {run_id}")
     return EvaluationDetails.model_validate(details(row, load_evaluated(db, run_id)))
+
+
+def in_rounds() -> ColumnElement[bool]:
+    """Match the evaluations a version's scores count: whole sets that rounds ran."""
+    return runs.c.round_id.is_not(None) & (runs.c.status == "finished")
+
+
+def rounds_scores(
+    db: Connection, *only: ColumnElement[bool]
+) -> dict[tuple[int, ClaimSet], list[Scores]]:
+    """Score the evaluations that count, by the version and the set they ran on."""
+    counted = db.execute(select(runs).where(in_rounds(), *only)).mappings().all()
+    mine = run_claims.c.run_id.in_([run["run_id"] for run in counted])
+    by_run: defaultdict[int, list[EvaluatedClaim]] = defaultdict(list)
+    for row in db.execute(select_evaluated().where(mine)).mappings():
+        by_run[row["run_id"]].append(evaluated(row))
+    scored: defaultdict[tuple[int, ClaimSet], list[Scores]] = defaultdict(list)
+    for run in counted:
+        scored[run["version"], run["claim_set"]].append(score(by_run[run["run_id"]]))
+    return scored
+
+
+def scores_of(db: Connection, version: int) -> SetScores:
+    """Average a version's scores on each set, over the evaluations its rounds ran."""
+    scored = rounds_scores(db, runs.c.version == version)
+    return SetScores(
+        evaluation=average_scores(scored.get((version, "evaluation"), [])),
+        held_out=average_scores(scored.get((version, "held_out"), [])),
+    )
+
+
+def reviewed(claim: EvaluatedClaim) -> ReviewedClaim:
+    """Show the improver a claim: both sides' answers and the judge's grade."""
+    return ReviewedClaim(
+        claim_id=claim.copied_from,
+        summary=claim.summary,
+        agent=AgentsSide(
+            decision=claim.decision,
+            payout=claim.payout,
+            reason=claim.reason,
+            section=claim.policy_section,
+        ),
+        handler=HandlersSide(
+            decision=claim.handler_decision,
+            payout=claim.handler_payout,
+            reason=claim.handler_reason,
+            reference=claim.handler_reference,
+        ),
+        judge=claim.grade,
+    )
+
+
+def claims_to_review(db: Connection, version: int) -> ReviewedClaims:
+    """List what a version got wrong and explained least well, for the improver.
+
+    They come from its latest evaluation on the evaluation set. The held-out set's
+    claims are never shown.
+    """
+    latest = db.execute(
+        select(func.max(runs.c.run_id)).where(
+            in_rounds(), runs.c.version == version, runs.c.claim_set == "evaluation"
+        )
+    ).scalar()
+    listed = load_evaluated(db, latest) if latest else []
+    right = [
+        (claim.grade.score, claim) for claim in listed if claim.right and claim.grade
+    ]
+    weakest = sorted(right, key=lambda graded: graded[0])[:WEAKEST]
+    return ReviewedClaims(
+        wrong=[reviewed(claim) for claim in listed if not claim.right],
+        explained_least_well=[reviewed(claim) for _, claim in weakest],
+    )
+
+
+@router.get("/scores", operation_id="list_version_scores")
+def list_version_scores(db: StatementDb) -> list[VersionScores]:
+    """List each version's average scores, over the evaluations that rounds ran."""
+    scored = rounds_scores(db)
+    return [
+        VersionScores(
+            version=version,
+            evaluation=average_scores(scored.get((version, "evaluation"), [])),
+            held_out=average_scores(scored.get((version, "held_out"), [])),
+            held_out_runs=len(scored.get((version, "held_out"), [])),
+        )
+        for version in sorted({version for version, _ in scored})
+    ]

@@ -9,6 +9,7 @@ import { DecisionBadge, RunBadge, StatusBadge } from "./Badges";
 import { dateTime, duration, money, modelCost } from "./format";
 import { StartRun } from "./StartRun";
 import { useApi } from "./useApi";
+import { WhyStopped } from "./WhyStopped";
 
 function ClaimLink({ claimId }: Readonly<{ claimId: string }>) {
   return (
@@ -90,6 +91,7 @@ function RunDetails({ run }: Readonly<{ run: Dispatch }>) {
         Started <span className="mono">{dateTime(run.started_at)}</span>, up to{" "}
         {run.agents} at once, by version {run.version} of the claim agent
       </p>
+      <WhyStopped run={run} />
       <dl className="facts">
         <div>
           <dt>Claims finished</dt>

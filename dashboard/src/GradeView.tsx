@@ -1,6 +1,11 @@
 import type { Grade } from "./api";
-import { gradeScore, percent } from "./format";
+import { gradeScore } from "./format";
 import { LETTER_LABELS } from "./labels";
+
+/** The judge gives each check a probability, shown as the likelier answer. */
+function likely(probability: number) {
+  return probability >= 0.5 ? "yes" : "no";
+}
 
 /** The judge's grade for one explanation: letter, score and the two checks. */
 export function GradeView({ grade }: Readonly<{ grade: Grade | null }>) {
@@ -15,10 +20,10 @@ export function GradeView({ grade }: Readonly<{ grade: Grade | null }>) {
       </span>
       <span className="mono nowrap">{gradeScore(grade.score)} of 3</span>
       <span className="secondary nowrap">
-        Same grounds {percent(grade.same_grounds)}
+        Same grounds {likely(grade.same_grounds)}
       </span>
       <span className="secondary nowrap">
-        Same section {percent(grade.same_section)}
+        Same section {likely(grade.same_section)}
       </span>
     </div>
   );

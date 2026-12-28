@@ -110,7 +110,7 @@ def test_a_second_start_is_refused_while_a_run_is_going(backend, busy):
     release.set()
     first.join()
     assert second.status_code == 409
-    assert second.json()["detail"] == "A dispatch or an evaluation is already running"
+    assert second.json()["detail"] == "A dispatch is running. Try again once it ends"
     assert (answers[0].status_code, answers[0].json()) == (202, {"agents": 3})
     run = backend.get("/api/dispatches/current").json()
     assert (run["run_id"], run["agents"], run["status"]) == (1, 3, "finished")

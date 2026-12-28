@@ -7,7 +7,7 @@ from difflib import SequenceMatcher
 from typing import Any
 
 from fastapi import APIRouter
-from sqlalchemy import Connection, RowMapping, Select, select
+from sqlalchemy import Connection, RowMapping, Select, func, insert, select, update
 
 from backend.db import StatementDb, found
 from backend.models import (
@@ -18,6 +18,7 @@ from backend.models import (
     Recipe,
     TextChange,
     Version,
+    VersionStatus,
 )
 from backend.settings import DEFAULT_EFFORT, only_model
 from backend.tables import handlers, recipes, versions
@@ -99,6 +100,43 @@ def configuration_change(
 def recipe_change(before: Recipe, recipe: str) -> TextChange:
     """Say what a recipe, or a proposal for one, changes from the one before it."""
     return TextChange(compared_with=before.version, lines=diff(before.recipe, recipe))
+
+
+def add_version(
+    db: Connection, changed: ModelChoice, text: str, based_on: int, made: dict[str, Any]
+) -> int:
+    """Save an approved change as the next version, to be tested; return its number."""
+    latest = db.execute(select(func.max(versions.c.version))).scalar_one()
+    values = {
+        "version": latest + 1,
+        "instructions": text,
+        "model": changed.model,
+        "effort": changed.effort,
+        "status": "testing",
+        "based_on": based_on,
+    }
+    db.execute(insert(versions).values(values | made))
+    return latest + 1
+
+
+def add_recipe(db: Connection, recipe: str, based_on: int, made: dict[str, Any]) -> int:
+    """Save an approved recipe as the next version of it, and return its number."""
+    latest = db.execute(select(func.max(recipes.c.version))).scalar_one()
+    values = {"version": latest + 1, "recipe": recipe, "based_on": based_on}
+    db.execute(insert(recipes).values(values | made))
+    return latest + 1
+
+
+def set_version_status(db: Connection, version: int, status: VersionStatus) -> None:
+    """Record where a version stands after its test, in the caller's transaction."""
+    changed = update(versions).where(versions.c.version == version)
+    db.execute(changed.values({"status": status}))
+
+
+def latest_recipe(db: Connection) -> Recipe:
+    """Read the recipe that the next round follows."""
+    newest = RECIPES.order_by(recipes.c.version.desc()).limit(1)
+    return as_recipe(found(db, newest, "The recipe"))
 
 
 @router.get("/configuration", operation_id="get_configuration")

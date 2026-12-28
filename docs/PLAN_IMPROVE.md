@@ -331,11 +331,11 @@ The service gains `POST /rounds`, `POST /rounds/{round_id}/approval` and `POST /
 
 **Success criteria**
 
-- [ ] pytest, the rule, worked out by hand with a test for each: kept on accuracy, on the grade, on cost and on time; rolled back for a missed objective, for a measure that got worse, for no improvement beyond the noise and for no grade. Cost and time compare as fractions, accuracy and the grade as differences. A difference of exactly the noise doesn't count
-- [ ] pytest: a version's scores ignore evaluations started on the Scoreboard, `tiny` ones, stopped ones and other versions' ones
-- [ ] pytest: a round first runs only the evaluations the current version lacks, and none when it has all three
-- [ ] pytest: the improver's view has the wrong claims and the five right ones with the lowest grades, with both sides' reasons, the grade and the two checks. No held-out claim id, summary, reason or decision appears anywhere in it
-- [ ] pytest, through the real service, improver and backend on stub models:
+- [x] pytest, the rule, worked out by hand with a test for each: kept on accuracy, on the grade, on cost and on time; rolled back for a missed objective, for a measure that got worse, for no improvement beyond the noise and for no grade. Cost and time compare as fractions, accuracy and the grade as differences. A difference of exactly the noise doesn't count
+- [x] pytest: a version's scores ignore evaluations started on the Scoreboard, `tiny` ones, stopped ones and other versions' ones
+- [x] pytest: a round first runs only the evaluations the current version lacks, and none when it has all three
+- [x] pytest: the improver's view has the wrong claims and the five right ones with the lowest grades, with both sides' reasons, the grade and the two checks. No held-out claim id, summary, reason or decision appears anywhere in it
+- [x] pytest, through the real service, improver and backend on stub models:
   - a round that keeps its version, and one that rolls it back, each recording everything point 3 of the brief lists
   - a proposal changes nothing until it is approved, and the saved version is the text the handler saw
   - a rejection's reason reaches the improver, which proposes again
@@ -349,13 +349,13 @@ The service gains `POST /rounds`, `POST /rounds/{round_id}/approval` and `POST /
   - a round stopped before its verdict leaves the current version, and one stopped after keeps it
   - a round keeps its settings when they change partway
   - the round stops at 30 improver model calls, counted across its stretches
-- [ ] pytest, spending: the estimate for a model with runs and for one without. An evaluation over what's left is refused and the version rolled back. One cut short shows as stopped, with no claim started after the limit. The round's cost is the sum of the improver, its evaluations and the judge
-- [ ] pytest: an approval by Marcus gives 403, as do his start, stop and rejection
-- [ ] pytest: after a stretch with an evaluation in it, the improver's saved thread holds nothing of the dispatcher's
-- [ ] pytest: the traces' session and tags
-- [ ] Structure checks: only `improver.py` uses `create_agent` or `improver_api`, apart from the service. `api.py`, `tools.py`, `harness.py` and `dispatcher.py` name no score, grade or handler's decision. The improver's instructions have a goal and no numbered steps
-- [ ] pytest, OpenRouter's own limit: a 403 or 402 naming the key's limit stops a dispatch, an evaluation and a round with the reason, and counts no failure on a claim. A 402 for the in-flight budget is waited out. A judge refused this way leaves its claims not graded
-- [ ] `npm run check` passes
+- [x] pytest, spending: the estimate for a model with runs and for one without. An evaluation over what's left is refused and the version rolled back. One cut short shows as stopped, with no claim started after the limit. The round's cost is the sum of the improver, its evaluations and the judge
+- [x] pytest: an approval by Marcus gives 403, as do his start, stop and rejection
+- [x] pytest: after a stretch with an evaluation in it, the improver's saved thread holds nothing of the dispatcher's
+- [x] pytest: the traces' session and tags
+- [x] Structure checks: only `improver.py` uses `create_agent` or `improver_api`, apart from the service. `api.py`, `tools.py`, `harness.py` and `dispatcher.py` name no score, grade or handler's decision. The improver's instructions have a goal and no numbered steps
+- [x] pytest, OpenRouter's own limit: a 403 or 402 naming the key's limit stops a dispatch, an evaluation and a round with the reason, and counts no failure on a claim. A 402 for the in-flight budget is waited out. A judge refused this way leaves its claims not graded
+- [x] `npm run check` passes
 
 ## Phase 5: The Improvement page
 
