@@ -40,7 +40,7 @@ def payout(held, benefit, *lines, paid_by_others=0):
     claimed = PayoutInput(
         benefit=benefit, lines=list(lines), paid_by_others=paid_by_others
     )
-    return work_out_payout(held, claimed).payout
+    return work_out_payout(held, claimed, 1000).payout
 
 
 @pytest.mark.parametrize(

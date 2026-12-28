@@ -1,5 +1,6 @@
 """The connection to UnderCover's database: Supabase, or a SQLite file."""
 
+import json
 import os
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -19,6 +20,12 @@ SCHEMA = "undercover"
 MAX_CONNECTIONS = 4
 # Replacing old connections finds a dead one without a round trip on every request.
 RECYCLE_SECONDS = 240
+
+
+def read_json(name: str) -> Any:
+    """Read one of UnderCover's files in data/."""
+    return json.loads((DATA / name).read_text(encoding="utf-8"))
+
 
 connections: RunVar[CapacityLimiter] = RunVar("connections")
 

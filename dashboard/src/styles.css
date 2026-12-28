@@ -3,39 +3,41 @@
 :root {
   color-scheme: light dark;
 
+  /* Each color is written once, for light and for dark. */
+
   --smoke-tree: #bd5d38;
   --dark-grayish-blue: #6c757d;
   --very-dark-grayish-blue: #343a40;
   --pelorous: #17a2b8;
   --bright-red: #dc3545;
 
-  --page: #f8f9fa;
-  --panel: #ffffff;
-  --ink: #495057;
-  --ink-strong: #343a40;
-  --ink-soft: #6c757d;
-  --accent-ink: #9a4a2b;
-  --rule: #e9ecef;
-  --hover: #f1f3f5;
-  --alert-bg: #fbe5e7;
-  --alert-ink: #a71d2a;
-  --accent-button: #9a4a2b;
+  --page: light-dark(#f8f9fa, #343a40);
+  --panel: light-dark(#ffffff, #000000);
+  --ink: light-dark(#495057, #ffffffcc);
+  --ink-strong: light-dark(#343a40, #ffffff);
+  --ink-soft: light-dark(#6c757d, #ffffff80);
+  --accent-ink: light-dark(#9a4a2b, #eba78b);
+  --rule: light-dark(#e9ecef, #ffffff1f);
+  --hover: light-dark(#f1f3f5, #16191c);
+  --alert-bg: light-dark(#fbe5e7, #3b0d12);
+  --alert-ink: light-dark(#a71d2a, #f3a3ab);
+  --accent-button: light-dark(#9a4a2b, #bd5d38);
 
   --waiting: var(--dark-grayish-blue);
-  --waiting-bg: #e9ebec;
-  --waiting-ink: #495057;
+  --waiting-bg: light-dark(#e9ebec, #2a2e31);
+  --waiting-ink: light-dark(#495057, #ced4da);
   --in-progress: var(--pelorous);
-  --in-progress-bg: #dcf1f4;
-  --in-progress-ink: #0e6270;
+  --in-progress-bg: light-dark(#dcf1f4, #07343b);
+  --in-progress-ink: light-dark(#0e6270, #7fd3e0);
   --sign-off: var(--smoke-tree);
-  --sign-off-bg: #f5e6e0;
-  --sign-off-ink: #8a3d20;
-  --decided: var(--very-dark-grayish-blue);
-  --decided-bg: #e0e1e2;
-  --decided-ink: #343a40;
+  --sign-off-bg: light-dark(#f5e6e0, #3d1f13);
+  --sign-off-ink: light-dark(#8a3d20, #f0b39b);
+  --decided: light-dark(var(--very-dark-grayish-blue), #ced4da);
+  --decided-bg: light-dark(#e0e1e2, #495057);
+  --decided-ink: light-dark(#343a40, #e9ecef);
   --handler: var(--bright-red);
-  --handler-bg: #fbe5e7;
-  --handler-ink: #a71d2a;
+  --handler-bg: light-dark(#fbe5e7, #3b0d12);
+  --handler-ink: light-dark(#a71d2a, #f3a3ab);
 
   --font-body: "Saira Extra Condensed", system-ui, sans-serif;
   --font-accent: "Roboto", system-ui, sans-serif;
@@ -46,32 +48,14 @@
   --gutter: max(clamp(1rem, 3vw, 3rem), calc((100% - 100rem) / 2));
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #343a40;
-    --panel: #000000;
-    --ink: #ffffffcc;
-    --ink-strong: #ffffff;
-    --ink-soft: #ffffff80;
-    --accent-ink: #eba78b;
-    --rule: #ffffff1f;
-    --hover: #16191c;
-    --alert-bg: #3b0d12;
-    --alert-ink: #f3a3ab;
-    --accent-button: #bd5d38;
+/* The Settings page can choose one of them, in place of the computer's. */
 
-    --waiting-bg: #2a2e31;
-    --waiting-ink: #ced4da;
-    --in-progress-bg: #07343b;
-    --in-progress-ink: #7fd3e0;
-    --sign-off-bg: #3d1f13;
-    --sign-off-ink: #f0b39b;
-    --decided: #ced4da;
-    --decided-bg: #495057;
-    --decided-ink: #e9ecef;
-    --handler-bg: #3b0d12;
-    --handler-ink: #f3a3ab;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 *,
@@ -274,6 +258,38 @@ a {
   .top-bar ul a {
     padding: 0.3rem 0.9rem;
   }
+}
+
+/* The top of each page. */
+
+.page-header {
+  margin-bottom: 1.5rem;
+}
+
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.page-title h1 {
+  margin: 0;
+}
+
+.page-header .lead {
+  margin: 0.5rem 0 0;
+}
+
+.page-state > :last-child {
+  margin-bottom: 0;
+}
+
+.notice {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  background: var(--in-progress-bg);
+  color: var(--in-progress-ink);
 }
 
 /* Panels: rounded, with no outline. */
@@ -546,6 +562,31 @@ td .mono {
 }
 
 /* An evaluation's claims, with the misses marked. */
+
+.version-current {
+  --badge-dot: var(--smoke-tree);
+  --badge-bg: var(--sign-off-bg);
+  --badge-ink: var(--sign-off-ink);
+}
+
+.version-kept {
+  --badge-dot: var(--waiting);
+  --badge-bg: var(--waiting-bg);
+  --badge-ink: var(--waiting-ink);
+}
+
+.version-testing {
+  --badge-dot: var(--in-progress);
+  --badge-bg: var(--in-progress-bg);
+  --badge-ink: var(--in-progress-ink);
+}
+
+.version-rolled_back,
+.version-abandoned {
+  --badge-dot: var(--handler);
+  --badge-bg: var(--handler-bg);
+  --badge-ink: var(--handler-ink);
+}
 
 .result-right {
   --badge-dot: var(--decided);
@@ -869,6 +910,11 @@ tfoot th {
   cursor: pointer;
 }
 
+.button.quiet {
+  background: var(--waiting-bg);
+  color: var(--waiting-ink);
+}
+
 .button:disabled,
 .form button:disabled {
   opacity: 0.5;
@@ -971,4 +1017,147 @@ tfoot th {
   margin: 0.25rem 0 0;
   font-family: var(--font-accent);
   font-size: 1rem;
+}
+
+/* What a version or a recipe changed, line by line. */
+
+.diff {
+  margin: 0;
+}
+
+.diff figcaption {
+  margin-bottom: 0.5rem;
+}
+
+.diff-count {
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.diff ol {
+  margin: 0;
+  padding: 0.5rem 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--page);
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  list-style: none;
+}
+
+.diff-line {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  min-height: 1.5em;
+  padding-right: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.diff-sign {
+  font-weight: 700;
+  text-align: center;
+}
+
+.diff-added {
+  background: var(--in-progress-bg);
+  color: var(--in-progress-ink);
+}
+
+.diff-removed {
+  background: var(--handler-bg);
+  color: var(--handler-ink);
+}
+
+/* The settings. */
+
+.setting {
+  display: grid;
+  gap: 0.25rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.setting dt {
+  color: var(--ink-strong);
+  font-weight: 600;
+}
+
+.setting dd {
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .setting {
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+}
+
+.panel dl {
+  margin-top: 0;
+}
+
+.hint {
+  margin: 0.25rem 0 0;
+  color: var(--ink-soft);
+}
+
+.setting-input input {
+  width: 8rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 0.4rem;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  text-align: right;
+}
+
+.unit {
+  color: var(--ink-soft);
+}
+
+.rule-table {
+  max-width: 44rem;
+}
+
+.save-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.choices input {
+  margin-right: 0.5rem;
+  accent-color: var(--accent-button);
+}
+
+/* The dialog that asks before an action. */
+
+.dialog {
+  width: min(36rem, calc(100vw - 2rem));
+  padding: 1.75rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1rem 3rem #00000059;
+}
+
+.dialog::backdrop {
+  background: #00000080;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
 }

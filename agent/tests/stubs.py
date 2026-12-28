@@ -65,10 +65,8 @@ def claim_agent(model, saver=None, callbacks=()):
     """The claim agent on a stub model; two with one saver are two processes."""
     kept = saver or InMemorySaver()
     return harness.ClaimAgent(
-        graph=harness.claim_graph(model),
+        new_model=lambda name, effort: model,
         new_saver=lambda: kept,
-        model="stub",
-        effort="low",
         callbacks=list(callbacks),
     )
 

@@ -288,16 +288,16 @@ The service gains `POST /rounds`, `POST /rounds/{round_id}/approval` and `POST /
 
 **Success criteria**
 
-- [ ] pytest: the seed gives version 1 the text of `claim.md`, GPT-6 Luna and `low`, and recipe version 1 the lab's recipe. Reseeding goes back to both
-- [ ] pytest: a dispatch and an evaluation record the current version. With version 2 current, its claim agents get version 2's instructions, model and effort
-- [ ] pytest: `get_version` and `get_configuration` hold no scores
-- [ ] pytest: with `MODEL_NAME` set, that is the only model allowed, at `default` and a price of 0, and every version runs on it. An effort of `none` is sent to Luna as `none`, and `default` sends none
-- [ ] pytest: the diff between two texts marks added, removed and unchanged lines
-- [ ] pytest: a new approval limit applies to the next decision. A payout held under the old limit still needs its sign-off after the limit is raised, and one approved under it is still paid after the limit is lowered
-- [ ] pytest: a settings change by Marcus gives 403. One by Dana records who and when, for the values that changed. Values out of range give 422
-- [ ] vitest: both pages, the read-only settings with their reason for Marcus, and the theme remembered
-- [ ] Playwright: Dana changes a tolerance through the confirmation dialog, and switches the theme, which survives a reload
-- [ ] `npm run check` passes
+- [x] pytest: the seed gives version 1 the text of `claim.md`, GPT-6 Luna and `low`, and recipe version 1 the lab's recipe. Reseeding goes back to both
+- [x] pytest: a dispatch and an evaluation record the current version. With version 2 current, its claim agents get version 2's instructions, model and effort
+- [x] pytest: `get_version` and `get_configuration` hold no scores
+- [x] pytest: with `MODEL_NAME` set, that is the only model allowed, at `default` and a price of 0, and every version runs on it. An effort of `none` is sent to Luna as `none`, and `default` sends none
+- [x] pytest: the diff between two texts marks added, removed and unchanged lines
+- [x] pytest: a new approval limit applies to the next decision. A payout held under the old limit still needs its sign-off after the limit is raised, and one approved under it is still paid after the limit is lowered
+- [x] pytest: a settings change by Marcus gives 403. One by Dana records who and when, for the values that changed. Values out of range give 422
+- [x] vitest: both pages, the read-only settings with their reason for Marcus, and the theme remembered
+- [x] Playwright: Dana changes a tolerance through the confirmation dialog, and switches the theme, which survives a reload
+- [x] `npm run check` passes
 
 ## Phase 3: The judge
 

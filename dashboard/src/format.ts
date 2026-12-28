@@ -32,6 +32,11 @@ export function percent(share: number): string {
   return `${String(Math.round(share * 100))}%`;
 }
 
+/** The judge's grade as a number, from 0 for F to 3 for A, such as 1.85. */
+export function gradeScore(score: number): string {
+  return score.toFixed(2);
+}
+
 /** A length of time, such as 42 s or 3 min 5 s. */
 export function duration(seconds: number): string {
   const whole = Math.round(seconds);

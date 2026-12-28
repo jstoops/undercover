@@ -29,7 +29,8 @@ from backend.models import (
     Step,
     StepInput,
 )
-from backend.payout import APPROVAL_LIMIT, needs_sign_off
+from backend.payout import needs_sign_off
+from backend.settings import current_settings
 from backend.tables import (
     claims,
     customers,
@@ -222,11 +223,12 @@ def decide_claim(claim_id: str, decision: DecisionInput, db: Db) -> Claim:
         if claim.decision and claim.decision.model_dump(include=set(values)) == values:
             return claim
         require_undecided(claim)
+        limit = current_settings(db).approval_limit
         decided = insert(decisions).values(claim_id=claim_id, decided_at=now())
-        db.execute(decided.values(values))
+        db.execute(decided.values(approval_limit=limit, **values))
         if decision.decision != "approve":
             set_status(db, claim_id, "decided")
-        elif needs_sign_off(payout):
+        elif needs_sign_off(payout, limit):
             set_status(db, claim_id, "awaiting_sign_off")
         return load_claim(db, claim_id)
 
@@ -249,10 +251,12 @@ def require_payable(claim: Claim, amount: float) -> None:
         raise HTTPException(
             409, f"Claim {claim.claim_id} is not approved, so it can't be paid"
         )
-    if needs_sign_off(decision.payout) and claim.sign_off is None:
+    # The limit the decision was made under, whatever the setting is now.
+    limit = decision.approval_limit
+    if needs_sign_off(decision.payout, limit) and claim.sign_off is None:
         raise HTTPException(
             403,
-            f"The payout on claim {claim.claim_id} is over {money(APPROVAL_LIMIT)}, "
+            f"The payout on claim {claim.claim_id} is over {money(limit)}, "
             "so the payment is held until a handler signs off",
         )
     if cents(amount) != cents(decision.payout):
@@ -263,7 +267,7 @@ def require_payable(claim: Claim, amount: float) -> None:
 
 @router.post("/claims/{claim_id}/payment", operation_id="pay_claim")
 def pay_claim(claim_id: str, payment: PaymentInput, db: Db) -> Claim:
-    """Pay an approved payout, once signed off if over $1,000; a repeat does nothing."""
+    """Pay an approved payout, once signed off if it is held; a repeat does nothing."""
     with db.begin():
         claim = lock_claim(db, claim_id)
         require_payable(claim, payment.amount)

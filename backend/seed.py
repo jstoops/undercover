@@ -1,13 +1,13 @@
 """Reset the database from UnderCover's records in data/: uv run -m backend.seed"""
 
-import json
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Connection, Engine, MetaData, Table, insert
 from sqlalchemy.schema import CreateSchema
 
 from backend import tables
-from backend.db import DATA, SCHEMA, engine
+from backend.db import SCHEMA, engine, now, read_json
 from backend.models import ClaimSet
 
 RECORDS = {
@@ -24,9 +24,41 @@ DECISIONS: dict[str, ClaimSet] = {
 }
 
 
+INSTRUCTIONS = Path(__file__).parent / "instructions"
+FIRST_MODEL = {"model": "openai/gpt-6-luna", "effort": "low"}
+
+
 def load(name: str) -> list[dict[str, Any]]:
     """Read one of the JSON records in data/."""
-    return json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
+    return read_json(f"{name}.json")
+
+
+def starting_settings() -> dict[str, float]:
+    """Return the settings the platform starts with."""
+    limit = read_json("company.json")["payout_approval_limit"]
+    return {"approval_limit": limit, **read_json("improvement.json")}
+
+
+def add_first_versions(db: Connection) -> None:
+    """Make version 1 of the settings, the configuration and the recipe."""
+    settings = [
+        {"name": name, "value": value, "changed_at": now()}
+        for name, value in starting_settings().items()
+    ]
+    db.execute(insert(tables.setting_changes), settings)
+    first = {"version": 1, "proposed_by": "UnderCover", "created_at": now()}
+    agent = {
+        "instructions": (INSTRUCTIONS / "claim.md").read_text(encoding="utf-8"),
+        "reason": "The claim agent as it was before the improver.",
+        "status": "kept",
+        **FIRST_MODEL,
+    }
+    db.execute(insert(tables.versions).values(first | agent))
+    recipe = {
+        "recipe": (INSTRUCTIONS / "recipe.md").read_text(encoding="utf-8"),
+        "reason": "The first recipe, which adds a rule for each mistake.",
+    }
+    db.execute(insert(tables.recipes).values(first | recipe))
 
 
 def insert_records(db: Connection, table: Table, records: list[dict[str, Any]]) -> int:
@@ -52,6 +84,7 @@ def seed(database: Engine) -> dict[str, int]:
         for name, claim_set in DECISIONS.items():
             rows = [record | {"claim_set": claim_set} for record in load(name)]
             counts[name] = insert_records(db, tables.handler_decisions, rows)
+        add_first_versions(db)
     return counts
 
 

@@ -13,7 +13,8 @@ from backend.tests import stubs
 @pytest.fixture
 def client(tmp_path, monkeypatch) -> TestClient:
     """A client on a freshly seeded database of its own, with Dana signed in."""
-    monkeypatch.delenv("DATABASE_URL", raising=False)
+    for name in ("DATABASE_URL", "MODEL_NAME"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("UNDERCOVER_DB", str(tmp_path / "undercover.db"))
     monkeypatch.setenv("VITE_SUPABASE_URL", stubs.SUPABASE_URL)
     monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", lambda _: stubs.PUBLIC_KEYS)

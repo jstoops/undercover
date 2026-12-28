@@ -6,7 +6,7 @@ from backend import agent_service
 from backend.db import engine
 from backend.tables import claims, steps, work
 
-RUN = {"agents": 3, "model": "openai/gpt-6-luna", "effort": "low"}
+RUN = {"agents": 3}
 
 
 def start_run(client, **chosen):
@@ -50,7 +50,8 @@ def test_a_dispatch_lists_its_claims_oldest_first(client):
     settle(client, "CLM-1002", "decline")
     start_claim(client, "CLM-1003")
     run = start_run(client).json()
-    assert run | RUN == run
+    ran_with = {"agents": 3, "version": 1, "model": "openai/gpt-6-luna"}
+    assert run | ran_with | {"effort": "low"} == run
     assert (run["run_id"], run["kind"], run["status"]) == (1, "dispatch", "running")
     assert (run["started_at"], run["finished_at"]) == (run["started_at"], None)
     assert run["cost"] == 0
@@ -63,14 +64,10 @@ def test_a_dispatch_lists_its_claims_oldest_first(client):
     assert current(client)["claims"] == client.get("/api/runs/1").json()["claims"]
 
 
-@pytest.mark.parametrize("wrong", [{"agents": 0}, {"agents": 26}, {"model": ""}])
+@pytest.mark.parametrize("wrong", [{"agents": 0}, {"agents": 26}])
 def test_input_checks(client, wrong):
     assert start_run(client, **wrong).status_code == 422
     assert current(client) is None
-
-
-def test_no_reasoning_effort_is_recorded_as_none(client):
-    assert start_run(client, effort=None).json()["effort"] is None
 
 
 def test_finish_a_run(client):

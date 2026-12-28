@@ -22,7 +22,10 @@ export function Layout() {
               <NavLink to="/scoreboard">Scoreboard</NavLink>
             </li>
             <li>
-              <NavLink to="/instructions">Instructions</NavLink>
+              <NavLink to="/configuration">Configuration</NavLink>
+            </li>
+            <li>
+              <NavLink to="/settings">Settings</NavLink>
             </li>
           </ul>
         </nav>

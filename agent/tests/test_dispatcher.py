@@ -36,7 +36,7 @@ def queue(backend):
 
 def dispatch(claim_agent, agents=3):
     """Run one dispatch to its end, and return it as the backend has it."""
-    run = api.start_dispatch(agents, "stub", "low")
+    run = api.start_dispatch(agents)
     dispatcher.work_run(run, claim_agent)
     return api.get_run(run["run_id"])
 

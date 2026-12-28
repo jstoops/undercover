@@ -57,6 +57,7 @@ export function DecisionPanel({ claim, onSignedOff }: Readonly<Props>) {
 
 function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
   const { payment, sign_off: signOff } = claim;
+  const limit = claim.decision?.approval_limit ?? 0;
   return (
     <>
       {signOff && (
@@ -73,15 +74,15 @@ function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
       )}
       {claim.status === "awaiting_sign_off" && claim.evaluation_id && (
         <p>
-          A payout over $1,000 needs a handler's sign-off, so the agent's work
-          on this copy ends here.
+          A payout over {money(limit)} needs a handler's sign-off, so the
+          agent's work on this copy ends here.
         </p>
       )}
       {claim.status === "awaiting_sign_off" && !claim.evaluation_id && (
         <>
           <p className="alert">
             The payment is held until a handler signs off, because the payout is
-            over $1,000.
+            over {money(limit)}.
           </p>
           <SignOff claimId={claim.claim_id} onSignedOff={onSignedOff} />
         </>

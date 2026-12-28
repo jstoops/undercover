@@ -12,6 +12,7 @@ StepKind = Literal["tool_call", "tool_result", "reply", "error"]
 RunStatus = Literal["running", "finished", "stopped"]
 RunKind = Literal["dispatch", "evaluation"]
 ClaimSet = Literal["evaluation", "held_out"]
+VersionStatus = Literal["testing", "kept", "rolled_back", "abandoned"]
 Agents = Annotated[int, Field(ge=1, le=25)]
 Benefit = Literal[
     "trip_cancellation",
@@ -114,8 +115,82 @@ class Payout(BaseModel):
     needs_sign_off: bool
 
 
-class Instructions(BaseModel):
-    claim: str
+class Settings(BaseModel):
+    approval_limit: float = Field(ge=0, le=1_000_000)
+    accuracy_floor: float = Field(ge=0, le=1)
+    grade_floor: float = Field(ge=0, le=3)
+    accuracy_noise: float = Field(ge=0, le=1)
+    grade_noise: float = Field(ge=0, le=3)
+    cost_noise: float = Field(ge=0, le=1)
+    seconds_noise: float = Field(ge=0, le=1)
+    accuracy_tolerance: float = Field(ge=0, le=1)
+    grade_tolerance: float = Field(ge=0, le=3)
+    cost_tolerance: float = Field(ge=0, le=10)
+    seconds_tolerance: float = Field(ge=0, le=10)
+    round_limit: float = Field(gt=0, le=100)
+    evaluation_agents: Agents
+
+
+class SettingChange(BaseModel):
+    name: str
+    before: float
+    value: float
+    changed_by: str
+    changed_at: str
+
+
+class PlatformSettings(BaseModel):
+    values: Settings
+    changes: list[SettingChange]
+
+
+class AllowedModel(BaseModel):
+    model: str
+    efforts: list[str]
+    price_in: float
+    price_out: float
+
+
+class ModelChoice(BaseModel):
+    model: str
+    effort: str
+
+
+class Configuration(ModelChoice):
+    version: int
+    instructions: str
+
+
+class VersionRecord(BaseModel):
+    version: int
+    based_on: int | None
+    reason: str
+    proposed_by: str
+    approved_by: str | None
+    created_at: str
+
+
+class Version(Configuration, VersionRecord):
+    status: VersionStatus
+
+
+class Recipe(VersionRecord):
+    recipe: str
+
+
+class DiffLine(BaseModel):
+    kind: Literal["added", "removed", "same"]
+    text: str
+
+
+class TextChange(BaseModel):
+    compared_with: int
+    lines: list[DiffLine]
+
+
+class ConfigurationChange(TextChange):
+    before: ModelChoice
+    after: ModelChoice
 
 
 class Item(BaseModel):
@@ -135,6 +210,7 @@ class Decision(BaseModel):
     payout: float
     reason: str
     policy_section: str
+    approval_limit: float
     decided_at: str
 
 
@@ -234,22 +310,9 @@ class AgentsInput(BaseModel):
     agents: Agents
 
 
-class RunInput(AgentsInput):
-    model: str = Field(min_length=1)
-    effort: str | None
-
-
-class ChosenClaims(BaseModel):
+class EvaluationRequest(AgentsInput):
     claim_set: ClaimSet
     tiny: bool
-
-
-class EvaluationRequest(ChosenClaims, AgentsInput):
-    pass
-
-
-class EvaluationInput(ChosenClaims, RunInput):
-    pass
 
 
 class RunClaim(ClaimSummary):
@@ -262,8 +325,9 @@ class RunFacts(BaseModel):
     run_id: int
     kind: RunKind
     agents: int
+    version: int
     model: str
-    effort: str | None
+    effort: str
     status: RunStatus
     started_at: str
     finished_at: str | None

@@ -2,10 +2,14 @@
 import type {
   ClaimSet,
   DecisionKind,
+  DiffLine,
   Evaluation,
   RunStatus,
+  Settings,
   Status,
+  VersionStatus,
 } from "./api";
+import type { Theme } from "./theme";
 
 export const STATUS_LABELS: Record<Status, string> = {
   waiting: "Waiting",
@@ -54,4 +58,40 @@ export const TOOL_LABELS: Partial<Record<string, string>> = {
   calculate_payout: "Worked out the payout",
   decide_claim: "Recorded the decision",
   pay_claim: "Paid the claim",
+};
+
+/** Where a version stands once it isn't the current one. */
+export const VERSION_LABELS: Record<VersionStatus, string> = {
+  testing: "Being tested",
+  kept: "Earlier version",
+  rolled_back: "Rolled back",
+  abandoned: "Not finished",
+};
+
+export const DIFF_LABELS: Record<DiffLine["kind"], string> = {
+  added: "Added",
+  removed: "Removed",
+  same: "Unchanged",
+};
+
+export const SETTING_LABELS: Record<keyof Settings, string> = {
+  approval_limit: "Approval limit",
+  accuracy_floor: "Lowest accuracy",
+  grade_floor: "Lowest grade",
+  accuracy_noise: "Noise in accuracy",
+  grade_noise: "Noise in the grade",
+  cost_noise: "Noise in cost per claim",
+  seconds_noise: "Noise in time per claim",
+  accuracy_tolerance: "Tolerance on accuracy",
+  grade_tolerance: "Tolerance on the grade",
+  cost_tolerance: "Tolerance on cost per claim",
+  seconds_tolerance: "Tolerance on time per claim",
+  round_limit: "Spending limit for a round",
+  evaluation_agents: "Claim agents at once",
+};
+
+export const THEME_LABELS: Record<Theme, string> = {
+  system: "Same as the computer",
+  light: "Light",
+  dark: "Dark",
 };

@@ -114,7 +114,7 @@ def test_a_second_start_is_refused_while_a_run_is_going(backend, busy):
     assert (answers[0].status_code, answers[0].json()) == (202, {"agents": 3})
     run = backend.get("/api/dispatches/current").json()
     assert (run["run_id"], run["agents"], run["status"]) == (1, 3, "finished")
-    assert (run["model"], run["effort"]) == ("stub", "low")
+    assert (run["version"], run["model"]) == (1, "openai/gpt-6-luna")
     assert app.post("/dispatches", json={"agents": 5}).status_code == 202
     assert backend.get("/api/dispatches/current").json()["agents"] == 5
 
@@ -133,7 +133,7 @@ def test_a_run_that_breaks_off_is_stopped_and_another_can_start(backend, monkeyp
 
 
 def test_a_run_left_running_is_stopped_when_the_service_starts(backend):
-    api.start_dispatch(3, "stub", "low")
+    api.start_dispatch(3)
     api.start_claim("CLM-1001", "the-thread")
     api.start_work("CLM-1001", 1)
     with TestClient(service.create_app(claim_agent(script()))):

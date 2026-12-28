@@ -1,11 +1,13 @@
 import { BrowserRouter, Route, Routes } from "react-router";
 import { ClaimPage } from "./ClaimPage";
+import { ConfigurationPage } from "./ConfigurationPage";
 import { EvaluationPage } from "./EvaluationPage";
-import { InstructionsPage } from "./InstructionsPage";
 import { Layout } from "./Layout";
 import { QueuePage } from "./QueuePage";
 import { ScoreboardPage } from "./ScoreboardPage";
 import { Session } from "./Session";
+import { SettingsPage } from "./SettingsPage";
+import { VersionPage } from "./VersionPage";
 
 export function AppRoutes() {
   return (
@@ -15,7 +17,9 @@ export function AppRoutes() {
         <Route path="claims/:claimId" element={<ClaimPage />} />
         <Route path="scoreboard" element={<ScoreboardPage />} />
         <Route path="scoreboard/:runId" element={<EvaluationPage />} />
-        <Route path="instructions" element={<InstructionsPage />} />
+        <Route path="configuration" element={<ConfigurationPage />} />
+        <Route path="configuration/:version" element={<VersionPage />} />
+        <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<p>There is no page here.</p>} />
       </Route>
     </Routes>

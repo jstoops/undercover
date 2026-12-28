@@ -10,15 +10,16 @@ from sqlalchemy import Connection, RowMapping, Select, func, insert, select, upd
 from backend import agent_service
 from backend.auth import SignedIn
 from backend.claims import claim_summaries, in_queue
+from backend.configuration import current_version
 from backend.db import Db, StatementDb, found, now
 from backend.models import (
     AgentsInput,
+    Configuration,
     Dispatch,
     DispatchSummary,
     HeldPayout,
     Run,
     RunClaim,
-    RunInput,
     RunKind,
     RunStatus,
     Status,
@@ -68,10 +69,20 @@ def load_run(db: Connection, run_id: int) -> Run:
     return Run.model_validate(run_facts(row, listed))
 
 
-def create_run(db: Connection, kind: RunKind, run: RunInput) -> int:
-    """Record a new run, in the caller's transaction, and return its id."""
-    values = {"kind": kind, "status": "running", "started_at": now()}
-    added = insert(runs).values(values | run.model_dump()).returning(runs.c.run_id)
+def create_run(
+    db: Connection, kind: RunKind, agents: int, version: Configuration, **more: Any
+) -> int:
+    """Record a new run of a version, in the caller's transaction; return its id."""
+    values = {
+        "kind": kind,
+        "status": "running",
+        "started_at": now(),
+        "agents": agents,
+        "version": version.version,
+        "model": version.model,
+        "effort": version.effort,
+    }
+    added = insert(runs).values(values | more).returning(runs.c.run_id)
     return db.execute(added).scalar_one()
 
 
@@ -120,8 +131,8 @@ def request_dispatch(asked: AgentsInput, _: SignedIn) -> AgentsInput:
 
 
 @router.post("/dispatches", operation_id="start_dispatch")
-def start_dispatch(run: RunInput, db: Db) -> Run:
-    """Start a dispatch on each claim in progress or waiting, oldest submitted first."""
+def start_dispatch(asked: AgentsInput, db: Db) -> Run:
+    """Start a dispatch of the current version on each claim still to be worked."""
     to_work = (
         select(claims.c.claim_id)
         .where(in_queue(), claims.c.status.in_(["in_progress", "waiting"]))
@@ -129,7 +140,7 @@ def start_dispatch(run: RunInput, db: Db) -> Run:
     )
     with db.begin():
         listed = [dict(row) for row in db.execute(to_work).mappings()]
-        run_id = create_run(db, "dispatch", run)
+        run_id = create_run(db, "dispatch", asked.agents, current_version(db))
         add_run_claims(db, run_id, listed)
         return load_run(db, run_id)
 

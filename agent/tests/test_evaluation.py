@@ -27,7 +27,10 @@ def evaluated(backend):
 def test_every_copy_is_worked_and_its_progress_cleared(backend, evaluated):
     saver, trace = evaluated
     [evaluation] = backend.get("/api/evaluations").json()
-    assert (evaluation["status"], evaluation["model"]) == ("finished", "stub")
+    assert (evaluation["status"], evaluation["model"]) == (
+        "finished",
+        "openai/gpt-6-luna",
+    )
     assert (evaluation["effort"], evaluation["agents"]) == ("low", 5)
     assert (evaluation["claim_count"], evaluation["decided_count"]) == (5, 4)
     assert evaluation["cost"] > 0
@@ -49,7 +52,7 @@ def test_a_held_claim_in_a_dispatch_keeps_its_progress(backend):
     actions = {f"CLM-{n}": [("decline", 0)] for n in range(1001, 1026)}
     actions["CLM-1003"] = [("approve", 3750)]
     claims = claim_agent(ClaimStub(actions=actions), saver)
-    dispatcher.work_run(api.start_dispatch(5, "stub", "low"), claims)
+    dispatcher.work_run(api.start_dispatch(5), claims)
     thread_id = api.get_claim("CLM-1003")["thread_id"]
     assert saver.get({"configurable": {"thread_id": thread_id}})
 

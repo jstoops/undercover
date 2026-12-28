@@ -71,10 +71,7 @@ def create_app(claims: harness.ClaimAgent) -> FastAPI:
         asked: DispatchInput, background: BackgroundTasks
     ) -> DispatchInput:
         """Start a dispatch of the queue, after answering."""
-        begin(
-            lambda: api.start_dispatch(asked.agents, claims.model, claims.effort),
-            background,
-        )
+        begin(lambda: api.start_dispatch(asked.agents), background)
         return asked
 
     @app.post("/evaluations", operation_id="begin_evaluation", status_code=202)
@@ -83,9 +80,7 @@ def create_app(claims: harness.ClaimAgent) -> FastAPI:
     ) -> EvaluationInput:
         """Start an evaluation on a labelled set of claims, after answering."""
         begin(
-            lambda: api.start_evaluation(
-                asked.agents, claims.model, claims.effort, asked.claim_set, asked.tiny
-            ),
+            lambda: api.start_evaluation(asked.agents, asked.claim_set, asked.tiny),
             background,
         )
         return asked
@@ -107,5 +102,5 @@ def serve(claims: harness.ClaimAgent) -> None:
 
 if __name__ == "__main__":
     load_dotenv(override=True)
-    with harness.open_claim_agent(harness.model()) as claims:
+    with harness.open_claim_agent() as claims:
         serve(claims)

@@ -18,5 +18,5 @@ def named_claim(argv: list[str]) -> str:
 if __name__ == "__main__":
     claim_id = named_claim(sys.argv[1:])
     load_dotenv(override=True)
-    with harness.open_claim_agent(harness.model()) as claims:
+    with harness.open_claim_agent() as claims:
         claims.run_claim(claim_id, None)

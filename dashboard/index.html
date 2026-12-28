@@ -14,9 +14,10 @@
       href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Roboto:wght@400;500&family=Saira+Extra+Condensed:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <!-- Held before the first paint, so the page never flashes the other theme. -->
+    <script type="module" blocking="render" src="/src/main.tsx"></script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -43,9 +43,9 @@ export function EvaluationFacts({
     <>
       <p className="run-meta">
         Started <span className="mono">{dateTime(evaluation.started_at)}</span>,
-        up to {evaluation.agents} at once, on{" "}
+        up to {evaluation.agents} at once, by version {evaluation.version} on{" "}
         <span className="mono">{evaluation.model}</span>. Reasoning effort:{" "}
-        {evaluation.effort ?? "None"}. Decided {evaluation.decided_count} of{" "}
+        {evaluation.effort}. Decided {evaluation.decided_count} of{" "}
         {evaluation.claim_count} claims.
       </p>
       <dl className="facts measures">

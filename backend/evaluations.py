@@ -12,13 +12,13 @@ from sqlalchemy import RowMapping, Select, Table, select
 from backend import agent_service
 from backend.auth import SignedIn
 from backend.claims import add_copies
+from backend.configuration import current_version
 from backend.db import Db, StatementDb, found
 from backend.models import (
     ClaimSet,
     EvaluatedClaim,
     Evaluation,
     EvaluationDetails,
-    EvaluationInput,
     EvaluationRequest,
     Run,
     Scores,
@@ -114,22 +114,29 @@ def request_evaluation(asked: EvaluationRequest, _: SignedIn) -> EvaluationReque
 
 
 @router.post("/evaluations", operation_id="start_evaluation")
-def start_evaluation(run: EvaluationInput, db: Db) -> Run:
+def start_evaluation(asked: EvaluationRequest, db: Db) -> Run:
     """Start an evaluation on its own copies of a labelled set, or its tiny claims."""
-    source = SOURCES[run.claim_set]
+    source = SOURCES[asked.claim_set]
     # The columns of a claim as submitted, so a copy never has a status or decision.
     record = [source.c[column.name] for column in held_out_claims.c]
     chosen = (
         select(*record)
         .join(handler_decisions, handler_decisions.c.claim_id == source.c.claim_id)
-        .where(handler_decisions.c.claim_set == run.claim_set)
+        .where(handler_decisions.c.claim_set == asked.claim_set)
         .order_by(source.c.submitted_on, source.c.claim_id)
     )
-    if run.tiny:
+    if asked.tiny:
         chosen = chosen.where(handler_decisions.c.tiny)
     with db.begin():
         originals = db.execute(chosen).mappings().all()
-        run_id = create_run(db, "evaluation", run)
+        run_id = create_run(
+            db,
+            "evaluation",
+            asked.agents,
+            current_version(db),
+            claim_set=asked.claim_set,
+            tiny=asked.tiny,
+        )
         copies = [
             {**original, "claim_id": copy_id(run_id, position)}
             for position, original in enumerate(originals, start=1)

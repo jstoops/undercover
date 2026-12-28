@@ -88,7 +88,7 @@ function RunDetails({ run }: Readonly<{ run: Dispatch }>) {
     <>
       <p className="run-meta">
         Started <span className="mono">{dateTime(run.started_at)}</span>, up to{" "}
-        {run.agents} at once
+        {run.agents} at once, by version {run.version} of the claim agent
       </p>
       <dl className="facts">
         <div>

@@ -42,6 +42,7 @@ export interface Decision {
   payout: number;
   reason: string;
   policy_section: string;
+  approval_limit: number;
   decided_at: string;
 }
 
@@ -132,8 +133,78 @@ export interface Step {
   created_at: string;
 }
 
-export interface Instructions {
-  claim: string;
+/** The platform's settings, by the names the API gives them. */
+export interface Settings {
+  approval_limit: number;
+  accuracy_floor: number;
+  grade_floor: number;
+  accuracy_noise: number;
+  grade_noise: number;
+  cost_noise: number;
+  seconds_noise: number;
+  accuracy_tolerance: number;
+  grade_tolerance: number;
+  cost_tolerance: number;
+  seconds_tolerance: number;
+  round_limit: number;
+  evaluation_agents: number;
+}
+
+export interface SettingChange {
+  name: keyof Settings;
+  before: number;
+  value: number;
+  changed_by: string;
+  changed_at: string;
+}
+
+export interface PlatformSettings {
+  values: Settings;
+  changes: SettingChange[];
+}
+
+export interface AllowedModel {
+  model: string;
+  efforts: string[];
+  price_in: number;
+  price_out: number;
+}
+
+export interface ModelChoice {
+  model: string;
+  effort: string;
+}
+
+export type VersionStatus = "testing" | "kept" | "rolled_back" | "abandoned";
+
+/** Who made a version of the configuration or of the recipe, and why. */
+export interface VersionRecord {
+  version: number;
+  based_on: number | null;
+  reason: string;
+  proposed_by: string;
+  approved_by: string | null;
+  created_at: string;
+}
+
+export interface Version extends VersionRecord, ModelChoice {
+  instructions: string;
+  status: VersionStatus;
+}
+
+export interface DiffLine {
+  kind: "added" | "removed" | "same";
+  text: string;
+}
+
+export interface TextChange {
+  compared_with: number;
+  lines: DiffLine[];
+}
+
+export interface ConfigurationChange extends TextChange {
+  before: ModelChoice;
+  after: ModelChoice;
 }
 
 export type RunStatus = "running" | "finished" | "stopped";
@@ -148,8 +219,9 @@ export interface RunClaim extends ClaimSummary {
 export interface RunFacts {
   run_id: number;
   agents: number;
+  version: number;
   model: string;
-  effort: string | null;
+  effort: string;
   status: RunStatus;
   started_at: string;
   finished_at: string | null;
@@ -222,7 +294,11 @@ export const paths = {
   requestEvaluation: "/api/agent/evaluations" as ApiPath<{ agents: number }>,
   requestDispatch: "/api/agent/dispatches" as ApiPath<{ agents: number }>,
   me: "/api/me" as ApiPath<Handler>,
-  instructions: "/api/instructions" as ApiPath<Instructions>,
+  settings: "/api/settings" as ApiPath<PlatformSettings>,
+  models: "/api/models" as ApiPath<AllowedModel[]>,
+  versions: "/api/versions" as ApiPath<Version[]>,
+  versionChange: (version: string) =>
+    `/api/versions/${version}/change` as ApiPath<ConfigurationChange | null>,
   currentDispatch: "/api/dispatches/current" as ApiPath<Dispatch | null>,
 };
 
@@ -250,9 +326,14 @@ export function getJson<T>(apiPath: ApiPath<T>): Promise<T> {
   return request(apiPath);
 }
 
-export function postJson<T>(apiPath: ApiPath<T>, body: unknown): Promise<T> {
+/** Send a handler's action: a POST for a new record, a PUT to change one. */
+export function sendJson<T>(
+  method: "POST" | "PUT",
+  apiPath: ApiPath<T>,
+  body: unknown,
+): Promise<T> {
   return request(apiPath, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });

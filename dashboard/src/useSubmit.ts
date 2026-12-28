@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { postJson, type ApiPath } from "./api";
+import { sendJson, type ApiPath } from "./api";
 
 interface Submission<T> {
   busy: boolean;
@@ -8,10 +8,11 @@ interface Submission<T> {
   submit: (body: unknown) => Promise<void>;
 }
 
-/** Post a form to the API, keeping its answer, or why it was refused. */
+/** Send a form to the API, keeping its answer, or why it was refused. */
 export function useSubmit<T>(
   path: ApiPath<T>,
   onDone: () => void,
+  method: "POST" | "PUT" = "POST",
 ): Submission<T> {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -22,7 +23,7 @@ export function useSubmit<T>(
     setError(undefined);
     setAnswer(undefined);
     try {
-      setAnswer(await postJson(path, body));
+      setAnswer(await sendJson(method, path, body));
       onDone();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));

@@ -33,7 +33,7 @@ it("lists the evaluations with their measures", async () => {
     claim_set: "held_out",
     tiny: true,
     model: "openrouter/free",
-    effort: null,
+    effort: "default",
   };
   stubApi({ "GET /api/evaluations": [running, stopped, evaluation] });
   renderAt("/scoreboard");
@@ -46,7 +46,7 @@ it("lists the evaluations with their measures", async () => {
   const second = within(screen.getByRole("region", { name: "Evaluation 5" }));
   expect(second.getByText("Stopped")).toBeDefined();
   expect(second.getByText("Held-out set, tiny claims")).toBeDefined();
-  expect(second.getByText(/Reasoning effort: None/)).toBeDefined();
+  expect(second.getByText(/Reasoning effort: default/)).toBeDefined();
   const third = within(screen.getByRole("region", { name: "Evaluation 4" }));
   expect(third.getByText("Evaluation set")).toBeDefined();
   expect(third.getByText(/Reasoning effort: low/)).toBeDefined();

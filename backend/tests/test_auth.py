@@ -12,6 +12,7 @@ from backend.tests.stubs import DANA, MARCUS, SUPABASE_URL, headers, sign_in, to
 # Every operation a handler takes in the dashboard. An operation missing from this
 # list fails the test below if it asks for a sign-in, and one on it if it doesn't.
 HANDLERS_ACTIONS = {
+    "change_settings",
     "get_signed_in_handler",
     "request_dispatch",
     "request_evaluation",

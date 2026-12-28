@@ -1,12 +1,16 @@
 import type {
+  AllowedModel,
   Claim,
   ClaimSummary,
+  ConfigurationChange,
   Customer,
   Dispatch,
   EvaluationDetails,
   Handler,
+  PlatformSettings,
   Policy,
   Step,
+  Version,
 } from "./api";
 
 export const claim: Claim = {
@@ -56,6 +60,7 @@ export const approvedClaim: Claim = {
     reason:
       "The delay was over the waiting period. The receipts total $420.00.",
     policy_section: "Section 3, Trip Delay",
+    approval_limit: 1000,
     decided_at: "2026-11-09T22:36:17+00:00",
   },
   payment: {
@@ -75,6 +80,7 @@ export const heldClaim: Claim = {
     payout: 1500,
     reason: "The hospital bill is covered.",
     policy_section: "Section 7, Emergency Medical",
+    approval_limit: 1000,
     decided_at: "2026-11-09T22:36:17+00:00",
   },
 };
@@ -269,6 +275,7 @@ export const queue: ClaimSummary[] = [
 export const dispatch: Dispatch = {
   run_id: 1,
   agents: 3,
+  version: 1,
   model: "openai/gpt-6-luna",
   effort: "low",
   status: "running",
@@ -290,6 +297,7 @@ const [undecided, , held] = dispatch.claims;
 export const evaluation: EvaluationDetails = {
   run_id: 4,
   agents: 25,
+  version: 1,
   model: "openai/gpt-6-luna",
   effort: "low",
   status: "finished",
@@ -337,3 +345,83 @@ export const evaluation: EvaluationDetails = {
     },
   ],
 };
+
+export const versions: Version[] = [
+  {
+    version: 3,
+    instructions: "# A claim\n\nBe quick.",
+    model: "openai/gpt-6-luna",
+    effort: "low",
+    based_on: 2,
+    reason: "Shorter instructions cost less.",
+    proposed_by: "The improver",
+    approved_by: "Dana Whitfield",
+    created_at: "2026-12-28T11:00:00.000+00:00",
+    status: "rolled_back",
+  },
+  {
+    version: 2,
+    instructions:
+      "# A claim\n\n## Your goal\n\nUse `get_claim`.\n\n- Read it.\n- Decide it.",
+    model: "openai/gpt-6-luna",
+    effort: "medium",
+    based_on: 1,
+    reason: "Refer when a document is missing.",
+    proposed_by: "The improver",
+    approved_by: "Dana Whitfield",
+    created_at: "2026-12-28T10:00:00.000+00:00",
+    status: "kept",
+  },
+  {
+    version: 1,
+    instructions: "# A claim",
+    model: "openai/gpt-6-luna",
+    effort: "low",
+    based_on: null,
+    reason: "The claim agent as it was before the improver.",
+    proposed_by: "UnderCover",
+    approved_by: null,
+    created_at: "2026-12-28T09:00:00.000+00:00",
+    status: "kept",
+  },
+];
+
+export const change: ConfigurationChange = {
+  compared_with: 1,
+  before: { model: "openai/gpt-6-luna", effort: "low" },
+  after: { model: "openai/gpt-6-luna", effort: "medium" },
+  lines: [
+    { kind: "same", text: "Decide the claim." },
+    { kind: "removed", text: "Approve it if you can." },
+    { kind: "added", text: "Refer it when a document is missing." },
+    { kind: "added", text: "Say which document." },
+  ],
+};
+
+export const settings: PlatformSettings = {
+  values: {
+    approval_limit: 1000,
+    accuracy_floor: 0.6,
+    grade_floor: 1,
+    accuracy_noise: 0.1,
+    grade_noise: 0.15,
+    cost_noise: 0.15,
+    seconds_noise: 0.15,
+    accuracy_tolerance: 0.1,
+    grade_tolerance: 0.15,
+    cost_tolerance: 1,
+    seconds_tolerance: 0.25,
+    round_limit: 0.5,
+    evaluation_agents: 25,
+  },
+  changes: [],
+};
+
+export const models: AllowedModel[] = [
+  {
+    model: "openai/gpt-6-luna",
+    efforts: ["none", "low", "medium"],
+    price_in: 0.1,
+    price_out: 0.5,
+  },
+];

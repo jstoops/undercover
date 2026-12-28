@@ -53,7 +53,7 @@ from agent import api, tools
 
 SCHEMA = "undercover"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openai/gpt-6-luna"
+DEFAULT_EFFORT = "default"
 DEFAULT_IGNORED_PROVIDERS = "wafer"
 MODEL_TIMEOUT = 120
 MODEL_RETRIES = 3
@@ -79,15 +79,14 @@ def ignored_providers() -> list[str]:
     return [name.strip() for name in names if name.strip()]
 
 
-def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
-    name = os.getenv("MODEL_NAME")
+def make_model(name: str, effort: str) -> ChatOpenAI:
+    """Return a model on OpenRouter at a reasoning effort, or at its own default."""
     ignore = ignored_providers()
     return ChatOpenAI(
-        model=name or DEFAULT_MODEL,
+        model=name,
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
-        reasoning_effort=None if name else "low",
+        reasoning_effort=None if effort == DEFAULT_EFFORT else effort,
         timeout=MODEL_TIMEOUT,
         extra_body={"provider": {"ignore": ignore}} if ignore else None,
     )
@@ -310,17 +309,17 @@ def failure(claim: api.Json, reason: str) -> str:
 
 @dataclass(frozen=True)
 class ClaimAgent:
-    """The claim agent: its graph, where it saves its progress, and what watches it.
+    """The claim agent: its model, where it saves its progress, and what watches it.
+
+    Each claim is worked by the version of the agent that its run uses.
 
     Each claim run gets a saver of its own, because a saver holds a lock around every
     read and write. Each claim has a lock, so a dispatch and a sign-off never work
     the same claim at once.
     """
 
-    graph: ClaimGraph
+    new_model: Callable[[str, str], BaseChatModel]
     new_saver: Callable[[], Saver]
-    model: str
-    effort: str | None
     callbacks: list[BaseCallbackHandler]
     locks: dict[str, Lock] = field(default_factory=dict)
 
@@ -399,10 +398,12 @@ class ClaimAgent:
             "callbacks": self.callbacks,
             "metadata": metadata,
         }
-        graph = self.graph.compile(checkpointer=self.new_saver())
+        version = api.get_version(run["version"]) if run else api.get_configuration()
+        model = self.new_model(version["model"], version["effort"])
+        graph = claim_graph(model).compile(checkpointer=self.new_saver())
         saved = graph.get_state(config)
         if saved.created_at is None:
-            given = first_input(claim)
+            given = first_input(claim, version["instructions"])
         else:
             given = Command(resume=claim["sign_off"]) if saved.interrupts else None
         # A clean context: under the dispatcher this would run as a child of its
@@ -410,12 +411,11 @@ class ClaimAgent:
         Context().run(graph.invoke, given, config, context=work, durability="sync")
 
 
-def first_input(claim: api.Json) -> ClaimState:
+def first_input(claim: api.Json, instructions: str) -> ClaimState:
     """Return what a new thread starts with: the instructions and the claim."""
-    instructions = SystemMessage(api.get_instructions()["claim"])
     request = HumanMessage(f"Please decide {claim['claim_id']}.")
     return {
-        "messages": [instructions, request],
+        "messages": [SystemMessage(instructions), request],
         "claim_id": claim["claim_id"],
         "status": claim["status"],
         "decision": None,
@@ -424,13 +424,11 @@ def first_input(claim: api.Json) -> ClaimState:
 
 
 @contextmanager
-def open_claim_agent(model: ChatOpenAI) -> Iterator[ClaimAgent]:
+def open_claim_agent() -> Iterator[ClaimAgent]:
     """Open the claim agent on Supabase and Langfuse, for either entry point."""
     with open_checkpoints() as pool:
         yield ClaimAgent(
-            graph=claim_graph(model),
+            new_model=make_model,
             new_saver=partial(PostgresSaver, pool),
-            model=model.model_name,
-            effort=model.reasoning_effort,
             callbacks=tracing(),
         )

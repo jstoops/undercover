@@ -37,8 +37,8 @@ def approved(client, claim_id, payout):
     return decide(client, claim_id, "approve", payout)
 
 
-def test_get_instructions(client):
-    claim = client.get("/api/instructions").json()["claim"]
+def test_the_claim_agents_instructions(client):
+    claim = client.get("/api/configuration").json()["instructions"]
     assert claim.startswith("# The UnderCover Agent: working a claim")
     assert "$1,000" in claim
     assert "`list_sections`" in claim
@@ -49,7 +49,7 @@ def test_get_instructions(client):
 
 
 def test_instructions_give_a_goal_not_a_script(client):
-    text = client.get("/api/instructions").json()["claim"]
+    text = client.get("/api/configuration").json()["instructions"]
     assert "## Your goal" in text
     assert not re.search(r"^\s*\d+\. ", text, re.MULTILINE)
 

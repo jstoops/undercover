@@ -6,7 +6,7 @@ import pytest
 from backend import agent_service
 from backend.db import DATA
 
-RUN = {"agents": 5, "model": "openai/gpt-6-luna", "effort": "low"}
+RUN = {"agents": 5}
 QUEUE, HELD_OUT = "evaluation", "held_out"
 FILES = {QUEUE: "decisions.json", HELD_OUT: "held_out_decisions.json"}
 
@@ -160,15 +160,18 @@ def test_the_measures_match_ones_worked_out_by_hand(client):
     assert sum(right for right, _ in marks.values()) == 20
 
 
-def test_an_evaluation_records_what_it_ran_with(client):
-    start(client, HELD_OUT, model="openrouter/free", effort=None)
+def test_an_evaluation_records_what_it_ran_with(client, monkeypatch):
+    monkeypatch.setenv("MODEL_NAME", "openrouter/free")
+    start(client, HELD_OUT)
+    monkeypatch.delenv("MODEL_NAME")
     client.post("/api/runs/stop")
     start(client, QUEUE, False)
     newest, stopped = client.get("/api/evaluations").json()
     assert (newest["run_id"], newest["claim_set"], newest["tiny"]) == (2, QUEUE, False)
     assert (newest["agents"], newest["effort"], newest["claim_count"]) == (5, "low", 25)
+    assert (newest["version"], newest["model"]) == (1, "openai/gpt-6-luna")
     assert (stopped["claim_set"], stopped["tiny"]) == (HELD_OUT, True)
-    assert (stopped["model"], stopped["effort"]) == ("openrouter/free", None)
+    assert (stopped["model"], stopped["effort"]) == ("openrouter/free", "default")
     assert (stopped["status"], stopped["decided_count"]) == ("stopped", 0)
     assert stopped["scores"]["straight_through"] == 0
 

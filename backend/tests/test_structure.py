@@ -28,6 +28,11 @@ def test_the_answer_key_has_one_reader():
     assert set(homes(r"evals/")) == {"seed.py"}
 
 
+def test_the_agents_version_holds_no_scores():
+    text = SOURCE["configuration.py"]
+    assert not re.search(r"scoring|evaluations|grade", text)
+
+
 def test_one_way_to_reach_the_database_and_the_agent():
     assert set(homes(r"create_engine\(")) == {"db.py"}
     assert set(homes(r"httpx\.Client\(")) == {"agent_service.py"}

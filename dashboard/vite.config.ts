@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => ({
   },
   test: {
     environment: "jsdom",
+    setupFiles: "src/setupTests.ts",
     env: {
       VITE_SUPABASE_URL: "https://project.supabase.test",
       VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",

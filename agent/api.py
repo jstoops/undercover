@@ -81,9 +81,14 @@ def read_section(document: Document, number: int) -> Json:
     return call("GET", f"/documents/{document}/sections/{number}")
 
 
-def get_instructions() -> dict[str, str]:
-    """The claim agent's instructions."""
-    return call("GET", "/instructions")
+def get_configuration() -> Json:
+    """The claim agent's current version: its instructions, model and effort."""
+    return call("GET", "/configuration")
+
+
+def get_version(version: int) -> Json:
+    """One version of the claim agent: its instructions, model and effort."""
+    return call("GET", f"/versions/{version}")
 
 
 def start_claim(claim_id: str, thread_id: str) -> Json:
@@ -150,20 +155,15 @@ def pay_claim(claim_id: str, amount: float) -> Json:
     return call("POST", f"/claims/{claim_id}/payment", {"amount": amount})
 
 
-def start_dispatch(agents: int, model: str, effort: str | None) -> Json:
+def start_dispatch(agents: int) -> Json:
     """Start a dispatch of the queue, and return it with the claims it works."""
-    chosen = {"agents": agents, "model": model, "effort": effort}
-    return call("POST", "/dispatches", chosen)
+    return call("POST", "/dispatches", {"agents": agents})
 
 
-def start_evaluation(
-    agents: int, model: str, effort: str | None, claim_set: str, tiny: bool
-) -> Json:
+def start_evaluation(agents: int, claim_set: str, tiny: bool) -> Json:
     """Start an evaluation, and return it with the copies it works."""
-    chosen = {"agents": agents, "model": model, "effort": effort}
-    return call(
-        "POST", "/evaluations", {**chosen, "claim_set": claim_set, "tiny": tiny}
-    )
+    chosen = {"agents": agents, "claim_set": claim_set, "tiny": tiny}
+    return call("POST", "/evaluations", chosen)
 
 
 def get_run(run_id: int) -> Json:

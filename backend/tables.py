@@ -93,6 +93,46 @@ handlers = Table(
     Column("can_approve_over_limit", Boolean, nullable=False),
 )
 
+setting_changes = Table(
+    "setting_changes",
+    metadata,
+    Column("change_id", Integer, primary_key=True),
+    Column("name", String, nullable=False),
+    Column("value", Float, nullable=False),
+    Column("handler_id", ForeignKey("handlers.handler_id")),
+    Column("changed_at", String, nullable=False),
+)
+
+
+def version_record() -> list[Column[Any]]:
+    """Make the columns that a version of the configuration and of the recipe share."""
+    return [
+        Column("version", Integer, primary_key=True),
+        Column("based_on", Integer),
+        Column("reason", String, nullable=False),
+        Column("proposed_by", String, nullable=False),
+        Column("approved_by", ForeignKey("handlers.handler_id")),
+        Column("created_at", String, nullable=False),
+    ]
+
+
+versions = Table(
+    "versions",
+    metadata,
+    *version_record(),
+    Column("instructions", String, nullable=False),
+    Column("model", String, nullable=False),
+    Column("effort", String, nullable=False),
+    Column("status", String, nullable=False),
+)
+
+recipes = Table(
+    "recipes",
+    metadata,
+    *version_record(),
+    Column("recipe", String, nullable=False),
+)
+
 decisions = Table(
     "decisions",
     metadata,
@@ -101,6 +141,7 @@ decisions = Table(
     Column("payout", MONEY, nullable=False),
     Column("reason", String, nullable=False),
     Column("policy_section", String, nullable=False),
+    Column("approval_limit", MONEY, nullable=False),
     Column("decided_at", String, nullable=False),
 )
 
@@ -142,8 +183,9 @@ runs = Table(
     Column("claim_set", String),
     Column("tiny", Boolean),
     Column("agents", Integer, nullable=False),
+    Column("version", ForeignKey("versions.version"), nullable=False),
     Column("model", String, nullable=False),
-    Column("effort", String),
+    Column("effort", String, nullable=False),
     Column("status", String, nullable=False),
     Column("started_at", String, nullable=False),
     Column("finished_at", String),

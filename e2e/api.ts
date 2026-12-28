@@ -101,7 +101,7 @@ export async function startDispatch(
   agents: number,
 ) {
   const started = await request.post("/api/dispatches", {
-    data: { agents, model: "openai/gpt-6-luna", effort: "low" },
+    data: { agents },
   });
   return ((await started.json()) as { run_id: number }).run_id;
 }
@@ -118,13 +118,7 @@ export async function startEvaluation(
   claimSet: string,
 ) {
   const started = await request.post("/api/evaluations", {
-    data: {
-      agents: 5,
-      model: "openai/gpt-6-luna",
-      effort: "low",
-      claim_set: claimSet,
-      tiny: true,
-    },
+    data: { agents: 5, claim_set: claimSet, tiny: true },
   });
   const { run_id } = (await started.json()) as { run_id: number };
   const evaluation = await request.get(`/api/evaluations/${String(run_id)}`);

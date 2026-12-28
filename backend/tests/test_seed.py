@@ -62,6 +62,7 @@ def test_seed_resets_the_database(database):
     with database.begin() as db:
         db.execute(update(claims).values(status="decided", failures=1))
         run = {"kind": "dispatch", "agents": 3, "model": "m", "status": "x"}
+        run |= {"version": 1, "effort": "low"}
         db.execute(insert(runs).values(started_at="y", **run))
     seed.seed(database)
     assert column(database, claims.c.status) == {"waiting"}

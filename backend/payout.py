@@ -4,29 +4,21 @@ The rules come from section 10 of the policy wording, the plan limits in
 data/plans.json and sections 6, 7 and 10 of the claims manual.
 """
 
-import json
 from math import ceil, inf
-from typing import Any
 
 from fastapi import APIRouter
 
-from backend.db import DATA, StatementDb
+from backend.db import StatementDb, read_json
 from backend.models import Benefit, Line, Payout, PayoutInput, PayoutStep, Policy
 from backend.records import get_policy
+from backend.settings import current_settings
 
-
-def load(name: str) -> dict[str, Any]:
-    """Read one of UnderCover's settings files in data/."""
-    return json.loads((DATA / name).read_text(encoding="utf-8"))
-
-
-COMPANY = load("company.json")
-PLAN_DATA = load("plans.json")
+COMPANY = read_json("company.json")
+PLAN_DATA = read_json("plans.json")
 PLANS = {plan["plan"]: plan for plan in PLAN_DATA["plans"]}
 ADD_ONS = {add_on["add_on"]: add_on for add_on in PLAN_DATA["add_ons"]}
 DEDUCTIBLE_BENEFITS = PLAN_DATA["deductible_applies_to"]
 
-APPROVAL_LIMIT: float = COMPANY["payout_approval_limit"]
 MEALS_PER_TRAVELER_PER_DAY: float = COMPANY["meal_allowance_without_receipts"]["amount"]
 ELECTRONICS_PLUS_LIMIT: float = ADD_ONS["electronics_plus"][
     "electronics_per_item_limit"
@@ -47,9 +39,9 @@ BENEFIT_MAXIMUM: dict[Benefit, str] = {
 router = APIRouter()
 
 
-def needs_sign_off(payout: float) -> bool:
+def needs_sign_off(payout: float, approval_limit: float) -> bool:
     """Say whether a payout is over the limit, so a handler must sign it off."""
-    return payout > APPROVAL_LIMIT
+    return payout > approval_limit
 
 
 def step(description: str, amount: float) -> PayoutStep:
@@ -91,7 +83,9 @@ def benefit_maximum(policy: Policy, benefit: Benefit) -> float:
     return maximum
 
 
-def work_out_payout(policy: Policy, claimed: PayoutInput) -> Payout:
+def work_out_payout(
+    policy: Policy, claimed: PayoutInput, approval_limit: float
+) -> Payout:
     """Work out a payout step by step, following section 10 of the policy wording."""
     calculation = [
         eligible_amount(line, policy) for line in claimed.lines if line.kind != "cash"
@@ -126,11 +120,14 @@ def work_out_payout(policy: Policy, claimed: PayoutInput) -> Payout:
 
     payout = round(total, 2)
     return Payout(
-        calculation=calculation, payout=payout, needs_sign_off=needs_sign_off(payout)
+        calculation=calculation,
+        payout=payout,
+        needs_sign_off=needs_sign_off(payout, approval_limit),
     )
 
 
 @router.post("/policies/{policy_id}/payout", operation_id="calculate_payout")
 def calculate_payout(policy_id: str, claimed: PayoutInput, db: StatementDb) -> Payout:
     """Work out the payout on an approved claim with UnderCover's payout rules."""
-    return work_out_payout(get_policy(policy_id, db), claimed)
+    limit = current_settings(db).approval_limit
+    return work_out_payout(get_policy(policy_id, db), claimed, limit)

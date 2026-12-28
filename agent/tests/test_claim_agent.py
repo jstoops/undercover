@@ -84,7 +84,7 @@ def test_the_system_prompt_is_the_instructions_alone(backend):
     work("CLM-1001", model)
     system = model.seen[0][0]
     assert isinstance(system, SystemMessage)
-    assert system.text == backend.get("/api/instructions").json()["claim"]
+    assert system.text == backend.get("/api/configuration").json()["instructions"]
     assert "## 10. How we work out your payment" not in system.text
     assert model.seen[0][1].text == "Please decide CLM-1001."
 

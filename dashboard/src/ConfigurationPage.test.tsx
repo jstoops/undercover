@@ -1,0 +1,80 @@
+import { cleanup, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { change, versions } from "./fixtures";
+import { renderAt, stubApi } from "./testing";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("shows the current version and every version, read only", async () => {
+  stubApi({ "GET /api/versions": versions });
+  renderAt("/configuration");
+  const current = within(
+    await screen.findByRole("region", { name: "Version 2" }),
+  );
+  expect(current.getByText("openai/gpt-6-luna at medium")).toBeDefined();
+  expect(
+    current.getByRole("heading", { name: "A claim", level: 3 }),
+  ).toBeDefined();
+  expect(
+    current.getByRole("heading", { name: "Your goal", level: 4 }),
+  ).toBeDefined();
+  expect(current.getByText("get_claim").tagName).toBe("CODE");
+  const rows = screen.getAllByRole("row").slice(1);
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringMatching(/^Version 3Rolled back/),
+    expect.stringMatching(/^Version 2Current.*approved by Dana Whitfield/),
+    expect.stringMatching(/^Version 1Earlier version/),
+  ]);
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("shows what a version changed, and the model before and after", async () => {
+  stubApi({
+    "GET /api/versions": versions,
+    "GET /api/versions/2/change": change,
+  });
+  renderAt("/configuration/2");
+  const changed = within(
+    await screen.findByRole("region", { name: "What it changed" }),
+  );
+  expect(await changed.findByText("openai/gpt-6-luna at medium")).toBeDefined();
+  expect(changed.getByText("2 added")).toBeDefined();
+  expect(changed.getByText("1 removed")).toBeDefined();
+  expect(changed.getByText(/compared with version 1/)).toBeDefined();
+  const lines = changed.getAllByRole("listitem");
+  expect(lines.map((line) => line.textContent.trim())).toEqual([
+    "Decide the claim.",
+    "−Removed: Approve it if you can.",
+    "+Added: Refer it when a document is missing.",
+    "+Added: Say which document.",
+  ]);
+  expect(screen.getByText("Current")).toBeDefined();
+  expect(screen.getByText("Refer when a document is missing.")).toBeDefined();
+});
+
+it("says that the first version changed nothing", async () => {
+  stubApi({
+    "GET /api/versions": versions,
+    "GET /api/versions/1/change": null,
+  });
+  renderAt("/configuration/1");
+  expect(await screen.findByText(/This is the first version/)).toBeDefined();
+  expect(screen.getByText("Not needed")).toBeDefined();
+});
+
+it("says when there is no such version, or nothing can be loaded", async () => {
+  stubApi({ "GET /api/versions": versions });
+  renderAt("/configuration/9");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "There is no such version",
+  );
+  cleanup();
+  stubApi({});
+  renderAt("/configuration");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "The configuration could not be loaded",
+  );
+});

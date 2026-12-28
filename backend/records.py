@@ -1,6 +1,4 @@
-"""The read-only records: policies, customers, documents and instructions."""
-
-from pathlib import Path
+"""The read-only records: policies, customers and documents."""
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
@@ -9,14 +7,11 @@ from backend.db import StatementDb, found
 from backend.documents import Document, contents, sections
 from backend.models import (
     Customer,
-    Instructions,
     Policy,
     Section,
     SectionSummary,
 )
 from backend.tables import customers, policies
-
-INSTRUCTIONS = Path(__file__).parent / "instructions" / "claim.md"
 
 router = APIRouter()
 
@@ -48,9 +43,3 @@ def read_section(document: Document, number: int) -> Section:
         if section.number == number:
             return section
     raise HTTPException(404, f"Section {number} of the {document} not found")
-
-
-@router.get("/instructions", operation_id="get_instructions")
-def get_instructions() -> Instructions:
-    """Read the UnderCover Agent's instructions for working a claim."""
-    return Instructions(claim=INSTRUCTIONS.read_text(encoding="utf-8"))
