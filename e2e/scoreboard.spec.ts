@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   askedOfAgent,
   decide,
-  finishRun,
+  finishEvaluation,
   startClaim,
   startEvaluation,
 } from "./api";
@@ -47,9 +47,10 @@ test("a handler starts an evaluation and sees how the agent scored", async ({
       claim.handler_payout,
     );
   }
-  await finishRun(request, runId);
+  await finishEvaluation(request, runId);
   await expect(card).toContainText("Finished");
   await expect(card).toContainText("Accuracy80%");
+  await expect(card).toContainText("Average grade1.90 of 3");
   await expect(card).toContainText("Cost of mistakes$1,500.00");
 
   await card.getByRole("link").click();
@@ -58,6 +59,7 @@ test("a handler starts an evaluation and sees how the agent scored", async ({
   const miss = page.getByRole("row").nth(1);
   await expect(miss).toContainText("Miss");
   await expect(miss).toContainText("Declined");
+  await expect(miss).toContainText("B1.90 of 3Same grounds 92%");
   await expect(miss).toContainText(missed.claim_id);
 
   await page.getByRole("link", { name: "Queue" }).click();

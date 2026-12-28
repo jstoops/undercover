@@ -563,6 +563,25 @@ td .mono {
 
 /* An evaluation's claims, with the misses marked. */
 
+.grade-A,
+.grade-B {
+  --badge-dot: var(--in-progress);
+  --badge-bg: var(--in-progress-bg);
+  --badge-ink: var(--in-progress-ink);
+}
+
+.grade-C {
+  --badge-dot: var(--smoke-tree);
+  --badge-bg: var(--sign-off-bg);
+  --badge-ink: var(--sign-off-ink);
+}
+
+.grade-F {
+  --badge-dot: var(--handler);
+  --badge-bg: var(--handler-bg);
+  --badge-ink: var(--handler-ink);
+}
+
 .version-current {
   --badge-dot: var(--smoke-tree);
   --badge-bg: var(--sign-off-bg);

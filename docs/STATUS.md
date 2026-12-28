@@ -24,6 +24,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 - Without `DATABASE_URL` in its environment, the backend uses a local SQLite file, which `uv run -m backend.seed` resets. An `undercover.db` from before durable state has the old tables, so reset it first. The tests work this way. The agent itself always needs Supabase, to save its progress.
 - `npm run check` runs every check, including the Playwright tests, which start their own backend (port 8001), dashboard (port 5174) and stand-in for the agent's service (port 8003) on a fresh SQLite database, so they never touch the queue in `npm run dev`.
 
+- The judge, Jev, grades each explanation as an evaluation finishes (`backend/judge.py`). A claim it can't grade in 15 seconds, or because OpenRouter refuses, stays "Not graded", and the evaluation finishes all the same. It isn't called when `MODEL_NAME` is set.
 - Handlers sign in with Supabase Auth. `.env` needs `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD`, from "Setting up for the product" at the end of `labs/week2day5.ipynb`.
 
 ## What's built

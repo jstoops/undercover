@@ -41,6 +41,12 @@ def mistake_cost(answer: Answer, expected: Answer) -> float:
     return answer.payout if answer.decision == "approve" else NEEDLESS_REFERRAL
 
 
+def average(values: Sequence[float | None]) -> float | None:
+    """Average the values there are, or return None when there are none."""
+    known = [value for value in values if value is not None]
+    return sum(known) / len(known) if known else None
+
+
 def run_scores(pairs: Sequence[tuple[Answer, Answer]]) -> dict[str, float]:
     """Score a run's answers, each paired with the handler's."""
     same = [answer.decision == expected.decision for answer, expected in pairs]

@@ -28,6 +28,11 @@ def test_the_answer_key_has_one_reader():
     assert set(homes(r"evals/")) == {"seed.py"}
 
 
+def test_the_judge_is_called_in_one_place():
+    assert set(homes(r"OpenRouter\(|decisions\.create")) == {"judge.py"}
+    assert set(homes(r"OPENROUTER")) == {"judge.py"}
+
+
 def test_the_agents_version_holds_no_scores():
     text = SOURCE["configuration.py"]
     assert not re.search(r"scoring|evaluations|grade", text)

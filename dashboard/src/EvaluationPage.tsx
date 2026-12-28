@@ -9,6 +9,7 @@ import {
 import { DecisionBadge, RunBadge, StatusBadge } from "./Badges";
 import { EvaluationFacts } from "./EvaluationFacts";
 import { duration, modelCost, money } from "./format";
+import { GradeView } from "./GradeView";
 import { claimsWorked } from "./labels";
 import { useApi } from "./useApi";
 
@@ -16,10 +17,12 @@ function Answer({
   decision,
   payout,
   reason,
+  section,
 }: Readonly<{
   decision: DecisionKind;
   payout: number | null;
   reason: string | null;
+  section: string | null;
 }>) {
   return (
     <>
@@ -30,6 +33,7 @@ function Answer({
         )}
       </span>
       <p className="reason">{reason}</p>
+      {section && <p className="secondary">{section}</p>}
     </>
   );
 }
@@ -71,6 +75,7 @@ function ClaimRow({
             decision={claim.decision}
             payout={claim.payout}
             reason={claim.reason}
+            section={claim.policy_section}
           />
         ) : (
           <StatusBadge status={claim.status} />
@@ -81,8 +86,10 @@ function ClaimRow({
           decision={claim.handler_decision}
           payout={claim.handler_payout}
           reason={claim.handler_reason}
+          section={claim.handler_reference}
         />
       </td>
+      <td>{scored && <GradeView grade={claim.grade} />}</td>
       <td className="number">{modelCost(claim.cost)}</td>
       <td className="number">{duration(claim.seconds)}</td>
     </tr>
@@ -116,6 +123,7 @@ function ClaimTable({
               <th scope="col">Result</th>
               <th scope="col">The agent</th>
               <th scope="col">The handler</th>
+              <th scope="col">Grade</th>
               <th scope="col" className="number">
                 Model cost
               </th>

@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import os from "node:os";
 import path from "node:path";
-import { AGENT_SERVICE, AUTH_SERVICE } from "./e2e/api";
+import { AGENT_SERVICE, AUTH_SERVICE, JUDGE } from "./e2e/api";
 import { DANA_SIGNED_IN } from "./e2e/handlers";
 
 // The end-to-end tests change claims, so they run on a backend and dashboard
@@ -33,6 +33,11 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
+      command: "node e2e/judge.ts",
+      url: JUDGE,
+      reuseExistingServer: false,
+    },
+    {
       command:
         "uv run -m backend.seed && uv run -m uvicorn backend.main:app --port 8001",
       url: "http://127.0.0.1:8001/api/health",
@@ -41,6 +46,8 @@ export default defineConfig({
         DATABASE_URL: "",
         UNDERCOVER_AGENT: AGENT_SERVICE,
         VITE_SUPABASE_URL: AUTH_SERVICE,
+        OPENROUTER_ORIGIN: JUDGE,
+        OPENROUTER_API_KEY: "e2e",
         MODEL_NAME: "",
       },
       reuseExistingServer: false,

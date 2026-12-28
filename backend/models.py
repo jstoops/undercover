@@ -12,6 +12,7 @@ StepKind = Literal["tool_call", "tool_result", "reply", "error"]
 RunStatus = Literal["running", "finished", "stopped"]
 RunKind = Literal["dispatch", "evaluation"]
 ClaimSet = Literal["evaluation", "held_out"]
+Letter = Literal["F", "C", "B", "A"]
 VersionStatus = Literal["testing", "kept", "rolled_back", "abandoned"]
 Agents = Annotated[int, Field(ge=1, le=25)]
 Benefit = Literal[
@@ -358,11 +359,20 @@ class Dispatch(Run):
     summary: DispatchSummary | None
 
 
+class Grade(BaseModel):
+    score: float
+    letter: Letter
+    same_grounds: float
+    same_section: float
+    cost: float
+
+
 class Scores(BaseModel):
     decision_accuracy: float
     accuracy: float
     cost_of_mistakes: float
     straight_through: float
+    grade: float | None
     cost_per_claim: float
     seconds_per_claim: float
 
@@ -372,15 +382,19 @@ class Evaluation(RunFacts):
     tiny: bool
     claim_count: int
     decided_count: int
+    judge_cost: float
     scores: Scores | None
 
 
 class EvaluatedClaim(RunClaim):
     copied_from: str
     reason: str | None
+    policy_section: str | None
     handler_decision: DecisionKind
     handler_payout: float
     handler_reason: str
+    handler_reference: str
+    grade: Grade | None
     right: bool
     mistake_cost: float
 

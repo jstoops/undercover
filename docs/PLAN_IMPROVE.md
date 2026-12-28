@@ -309,16 +309,16 @@ The service gains `POST /rounds`, `POST /rounds/{round_id}/approval` and `POST /
 
 **Success criteria**
 
-- [ ] pytest, on a stub endpoint: the state holds exactly the fields the brief names, each call has the 10-second timeout and no retries, and a 503 is tried once
-- [ ] pytest: probabilities of 0.40, 0.10, 0.20 and 0.30 for F, C, B and A give the letter F with a score of 1.4, not the C it would round to
-- [ ] pytest: an undecided claim gets an F with no call to the judge. An ungraded claim is left out of the average. An evaluation with no graded claims has no grade
-- [ ] pytest: a judge that never answers leaves its claims ungraded, and finishing takes under 20 seconds
-- [ ] pytest: the judge's cost is recorded apart from the claim agent's. With `MODEL_NAME` set the judge isn't called
-- [ ] pytest: a stopped evaluation isn't graded, and `finish_run` refuses an evaluation
-- [ ] Structure checks: the judge is called only in `judge.py`, and the handlers' decisions are still read only in `evaluations.py`
-- [ ] vitest and Playwright: the average grade, each claim's grade with its checks, and "Not graded"
-- [ ] If you agree to point 1 above: the lab's four explanations get grades in the lab's order, with the handler's own at B or better and another claim's at F
-- [ ] `npm run check` passes
+- [x] pytest, on a stub endpoint: the state holds exactly the fields the brief names, each call has the 10-second timeout and no retries, and a 503 is tried once
+- [x] pytest: probabilities of 0.40, 0.10, 0.20 and 0.30 for F, C, B and A give the letter F with a score of 1.4, not the C it would round to
+- [x] pytest: an undecided claim gets an F with no call to the judge. An ungraded claim is left out of the average. An evaluation with no graded claims has no grade
+- [x] pytest: a judge that never answers leaves its claims ungraded, and finishing takes under 20 seconds
+- [x] pytest: the judge's cost is recorded apart from the claim agent's. With `MODEL_NAME` set the judge isn't called
+- [x] pytest: a stopped evaluation isn't graded, and `finish_run` refuses an evaluation
+- [x] Structure checks: the judge is called only in `judge.py`, and the handlers' decisions are still read only in `evaluations.py`
+- [x] vitest and Playwright: the average grade, each claim's grade with its checks, and "Not graded"
+- [x] If you agree to point 1 above: the lab's four explanations get grades in the lab's order, with the handler's own at B or better and another claim's at F
+- [x] `npm run check` passes
 
 ## Phase 4: The improver's rounds
 

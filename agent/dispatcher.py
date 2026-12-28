@@ -83,4 +83,4 @@ def work_run(run: api.Json, claims: ClaimAgent) -> None:
     """Work every claim in a run, then record that the run finished."""
     config: RunnableConfig = {"max_concurrency": run["agents"]}
     build(claims).invoke({"run_id": run["run_id"]}, config)
-    api.finish_run(run["run_id"])
+    api.finish_run(run)

@@ -92,7 +92,7 @@ def busy(backend, monkeypatch):
     def work_run(run, claims):
         started.set()
         release.wait(10)
-        api.finish_run(run["run_id"])
+        api.finish_run(run)
 
     monkeypatch.setattr(dispatcher, "work_run", work_run)
     return TestClient(service.create_app(claim_agent(script()))), started, release

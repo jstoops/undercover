@@ -34,6 +34,7 @@ it("lists the evaluations with their measures", async () => {
     tiny: true,
     model: "openrouter/free",
     effort: "default",
+    scores: evaluation.scores && { ...evaluation.scores, grade: null },
   };
   stubApi({ "GET /api/evaluations": [running, stopped, evaluation] });
   renderAt("/scoreboard");
@@ -45,6 +46,7 @@ it("lists the evaluations with their measures", async () => {
   expect(first.queryByText("Accuracy")).toBeNull();
   const second = within(screen.getByRole("region", { name: "Evaluation 5" }));
   expect(second.getByText("Stopped")).toBeDefined();
+  expect(second.getByText("Not graded")).toBeDefined();
   expect(second.getByText("Held-out set, tiny claims")).toBeDefined();
   expect(second.getByText(/Reasoning effort: default/)).toBeDefined();
   const third = within(screen.getByRole("region", { name: "Evaluation 4" }));
@@ -54,6 +56,8 @@ it("lists the evaluations with their measures", async () => {
   expect(fact("Accuracy")).toBe("84%");
   expect(fact("Cost of mistakes")).toBe("$1,902.01");
   expect(fact("Straight through")).toBe("76%");
+  expect(fact("Average grade")).toBe("1.85 of 3");
+  expect(fact("Judge's cost")).toBe("$0.0004");
   expect(fact("Model cost per claim")).toBe("$0.0061");
   expect(fact("Time per claim")).toBe("38 s");
   expect(fact("Whole run")).toBe("1 min 10 s");
@@ -96,6 +100,9 @@ it("shows each claim beside the handler's decision, and the misses", async () =>
   const [right, miss] = rows().map((row) => row.textContent);
   expect(right).toContain("Right");
   expect(right).toContain("Copy of CLM-1003");
+  expect(right).toContain("Policy wording section 4");
+  expect(right).toContain("B1.85 of 3Same grounds 97%Same section 91%");
+  expect(miss).toContain("Not graded");
   expect(miss).toContain("Declined");
   expect(miss).toContain("The delay was too short.");
   expect(miss).toContain("Approved$420.00");

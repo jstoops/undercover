@@ -247,11 +247,26 @@ export interface Dispatch extends RunFacts {
 export const CLAIM_SETS = ["evaluation", "held_out"] as const;
 export type ClaimSet = (typeof CLAIM_SETS)[number];
 
+export type Letter = "F" | "C" | "B" | "A";
+
+/** The judge's grade for how the agent explained one decision. */
+export interface Grade {
+  score: number;
+  letter: Letter;
+  /** How likely it is that the agent gave the handler's grounds. */
+  same_grounds: number;
+  /** How likely it is that the agent named the handler's section. */
+  same_section: number;
+  cost: number;
+}
+
 export interface Scores {
   decision_accuracy: number;
   accuracy: number;
   cost_of_mistakes: number;
   straight_through: number;
+  /** The average grade, from 0 to 3, or null when no claim was graded. */
+  grade: number | null;
   cost_per_claim: number;
   seconds_per_claim: number;
 }
@@ -261,15 +276,19 @@ export interface Evaluation extends RunFacts {
   tiny: boolean;
   claim_count: number;
   decided_count: number;
+  judge_cost: number;
   scores: Scores | null;
 }
 
 export interface EvaluatedClaim extends RunClaim {
   copied_from: string;
+  policy_section: string | null;
   reason: string | null;
   handler_decision: DecisionKind;
   handler_payout: number;
   handler_reason: string;
+  handler_reference: string;
+  grade: Grade | null;
   right: boolean;
   mistake_cost: number;
 }

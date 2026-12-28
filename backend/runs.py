@@ -102,6 +102,14 @@ def end_run(db: Connection, run_id: int, status: RunStatus, finished_at: str) ->
     db.execute(update(runs).where(runs.c.run_id == run_id).values(ended))
 
 
+def require_running(db: Connection, run_id: int) -> Run:
+    """Read a run that is still going, or refuse to change it."""
+    run = load_run(db, run_id)
+    if run.status != "running":
+        raise HTTPException(409, f"Run {run_id} is {run.status}")
+    return run
+
+
 def summarize(listed: list[RunClaim]) -> DispatchSummary:
     """Say how a dispatch's claims stand now, from their records."""
     decided = Counter(claim.decision for claim in listed)
@@ -165,11 +173,10 @@ def get_run(run_id: int, db: StatementDb) -> Run:
 
 @router.post("/runs/{run_id}/finish", operation_id="finish_run")
 def finish_run(run_id: int, db: Db) -> Run:
-    """Record that a run worked all its claims and finished."""
+    """Record that a dispatch worked all its claims and finished."""
     with db.begin():
-        run = load_run(db, run_id)
-        if run.status != "running":
-            raise HTTPException(409, f"Run {run_id} is {run.status}")
+        if require_running(db, run_id).kind != "dispatch":
+            raise HTTPException(409, f"Run {run_id} is an evaluation, so it is graded")
         end_run(db, run_id, "finished", now())
         return load_run(db, run_id)
 

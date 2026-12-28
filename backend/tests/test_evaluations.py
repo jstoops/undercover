@@ -139,7 +139,7 @@ def test_the_measures_match_ones_worked_out_by_hand(client):
     running = details(client)
     assert (running["status"], running["scores"]) == ("running", None)
     assert running["decided_count"] == 24
-    client.post("/api/runs/1/finish")
+    client.post("/api/evaluations/1/finish")
     [listed] = client.get("/api/evaluations").json()
     scores = listed["scores"]
     assert scores["decision_accuracy"] == pytest.approx(21 / 25)

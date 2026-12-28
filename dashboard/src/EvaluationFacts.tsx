@@ -1,5 +1,12 @@
 import type { Evaluation, Scores } from "./api";
-import { dateTime, duration, modelCost, money, percent } from "./format";
+import {
+  dateTime,
+  duration,
+  gradeScore,
+  modelCost,
+  money,
+  percent,
+} from "./format";
 
 const MEASURES: { title: string; show: (scores: Scores) => string }[] = [
   {
@@ -14,6 +21,11 @@ const MEASURES: { title: string; show: (scores: Scores) => string }[] = [
   {
     title: "Straight through",
     show: (scores) => percent(scores.straight_through),
+  },
+  {
+    title: "Average grade",
+    show: ({ grade }) =>
+      grade === null ? "Not graded" : `${gradeScore(grade)} of 3`,
   },
   {
     title: "Model cost per claim",
@@ -53,6 +65,9 @@ export function EvaluationFacts({
           MEASURES.map(({ title, show }) => (
             <Fact key={title} title={title} value={show(scores)} />
           ))}
+        {scores && (
+          <Fact title="Judge's cost" value={modelCost(evaluation.judge_cost)} />
+        )}
         <Fact title="Whole run" value={duration(evaluation.seconds)} />
       </dl>
     </>

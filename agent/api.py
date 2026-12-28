@@ -171,9 +171,10 @@ def get_run(run_id: int) -> Json:
     return call("GET", f"/runs/{run_id}")
 
 
-def finish_run(run_id: int) -> None:
-    """Record that a run worked all its claims."""
-    call("POST", f"/runs/{run_id}/finish")
+def finish_run(run: Json) -> None:
+    """Record that a run worked all its claims. The backend grades an evaluation."""
+    part = "evaluations" if run["kind"] == "evaluation" else "runs"
+    call("POST", f"/{part}/{run['run_id']}/finish")
 
 
 def stop_runs() -> None:

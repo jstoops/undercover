@@ -4,6 +4,7 @@ import type {
   DecisionKind,
   DiffLine,
   Evaluation,
+  Letter,
   RunStatus,
   Settings,
   Status,
@@ -94,4 +95,12 @@ export const THEME_LABELS: Record<Theme, string> = {
   system: "Same as the computer",
   light: "Light",
   dark: "Dark",
+};
+
+/** What each of the judge's letters means, beside the handler's reason. */
+export const LETTER_LABELS: Record<Letter, string> = {
+  A: "The handler's grounds and section, clearly better expressed",
+  B: "The same grounds and section as the handler",
+  C: "Partly the same as the handler",
+  F: "Different grounds from the handler, or no decision",
 };

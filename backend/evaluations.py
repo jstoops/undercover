@@ -7,13 +7,14 @@ from itertools import groupby
 from typing import Any
 
 from fastapi import APIRouter
-from sqlalchemy import RowMapping, Select, Table, select
+from sqlalchemy import Connection, RowMapping, Select, Table, insert, select
 
-from backend import agent_service
+from backend import agent_service, judge
 from backend.auth import SignedIn
 from backend.claims import add_copies
 from backend.configuration import current_version
-from backend.db import Db, StatementDb, found
+from backend.db import Db, StatementDb, found, now
+from backend.judge import AgentsAnswer, HandlersAnswer
 from backend.models import (
     ClaimSet,
     EvaluatedClaim,
@@ -26,14 +27,25 @@ from backend.models import (
 from backend.runs import (
     add_run_claims,
     create_run,
+    end_run,
     load_run,
+    require_running,
     run_facts,
     select_run_claims,
 )
-from backend.scoring import UNDECIDED, Answer, is_right, mistake_cost, run_scores
+from backend.scoring import (
+    UNDECIDED,
+    Answer,
+    average,
+    is_right,
+    mistake_cost,
+    run_scores,
+)
+from backend.settings import only_model
 from backend.tables import (
     claims,
     decisions,
+    grades,
     handler_decisions,
     held_out_claims,
     run_claims,
@@ -63,7 +75,11 @@ def answers(claim: EvaluatedClaim) -> tuple[Answer, Answer]:
 
 def evaluated(row: RowMapping) -> EvaluatedClaim:
     """Read one claim of an evaluation, and mark the agent's answer."""
-    claim = EvaluatedClaim.model_validate({**row, "right": False, "mistake_cost": 0})
+    grade = None
+    if row["letter"]:
+        grade = {column.name: row[column] for column in grades.c}
+    unmarked = {"right": False, "mistake_cost": 0, "grade": grade}
+    claim = EvaluatedClaim.model_validate({**row, **unmarked})
     marks = {
         "right": is_right(*answers(claim)),
         "mistake_cost": mistake_cost(*answers(claim)),
@@ -75,6 +91,7 @@ def score(listed: list[EvaluatedClaim]) -> Scores:
     """Work out an evaluation's measures from its claims."""
     return Scores(
         **run_scores([answers(claim) for claim in listed]),
+        grade=average([claim.grade and claim.grade.score for claim in listed]),
         cost_per_claim=sum(claim.cost for claim in listed) / len(listed),
         seconds_per_claim=sum(claim.seconds for claim in listed) / len(listed),
     )
@@ -86,6 +103,7 @@ def details(row: RowMapping, listed: list[EvaluatedClaim]) -> dict[str, Any]:
         **run_facts(row, listed),
         "claim_count": len(listed),
         "decided_count": sum(claim.decision is not None for claim in listed),
+        "judge_cost": sum(claim.grade.cost for claim in listed if claim.grade),
         "scores": None if row["status"] == "running" else score(listed),
     }
 
@@ -98,10 +116,14 @@ def select_evaluated() -> Select[Any]:
         .add_columns(
             copied_from,
             decisions.c.reason,
+            decisions.c.policy_section,
             handler_decisions.c.decision.label("handler_decision"),
             handler_decisions.c.payout.label("handler_payout"),
             handler_decisions.c.reason.label("handler_reason"),
+            handler_decisions.c.reference.label("handler_reference"),
+            *grades.c,
         )
+        .outerjoin(grades, grades.c.claim_id == claims.c.claim_id)
         .join(handler_decisions, handler_decisions.c.claim_id == copied_from)
     )
 
@@ -150,6 +172,45 @@ def start_evaluation(asked: EvaluationRequest, db: Db) -> Run:
         return load_run(db, run_id)
 
 
+def load_evaluated(db: Connection, run_id: int) -> list[EvaluatedClaim]:
+    """Read an evaluation's claims, each beside the handler's decision."""
+    mine = select_evaluated().where(run_claims.c.run_id == run_id)
+    return [evaluated(claim) for claim in db.execute(mine).mappings()]
+
+
+def explanations(claim: EvaluatedClaim) -> tuple[AgentsAnswer | None, HandlersAnswer]:
+    """Pair how the agent explained its decision with how the handler did."""
+    handler = HandlersAnswer(
+        claim.handler_decision, claim.handler_reason, claim.handler_reference
+    )
+    if claim.decision is None:
+        return None, handler
+    agent = AgentsAnswer(claim.decision, claim.reason or "", claim.policy_section or "")
+    return agent, handler
+
+
+@router.post("/evaluations/{run_id}/finish", operation_id="finish_evaluation")
+def finish_evaluation(run_id: int, db: Db) -> Run:
+    """Record that an evaluation worked all its claims, and grade its explanations."""
+    with db.begin():
+        require_running(db, run_id)
+        listed = load_evaluated(db, run_id)
+    finished_at = now()
+    # The judge takes a few seconds, so no transaction is open while it works. The
+    # one model of a student on free models leaves the claims not graded.
+    judged = {claim.claim_id: explanations(claim) for claim in listed}
+    graded = {} if only_model() else judge.grade_claims(judged)
+    with db.begin():
+        require_running(db, run_id)
+        if graded:
+            rows = [
+                {"claim_id": c, **grade.model_dump()} for c, grade in graded.items()
+            ]
+            db.execute(insert(grades), rows)
+        end_run(db, run_id, "finished", finished_at)
+        return load_run(db, run_id)
+
+
 @router.get("/evaluations", operation_id="list_evaluations")
 def list_evaluations(db: StatementDb) -> list[Evaluation]:
     """List the evaluations, newest first, with their measures once they end."""
@@ -168,6 +229,4 @@ def list_evaluations(db: StatementDb) -> list[Evaluation]:
 def get_evaluation(run_id: int, db: StatementDb) -> EvaluationDetails:
     """Read an evaluation with each claim beside the handler's decision."""
     row = found(db, EVALUATIONS.where(runs.c.run_id == run_id), f"Evaluation {run_id}")
-    mine = select_evaluated().where(run_claims.c.run_id == run_id)
-    listed = [evaluated(claim) for claim in db.execute(mine).mappings()]
-    return EvaluationDetails.model_validate(details(row, listed))
+    return EvaluationDetails.model_validate(details(row, load_evaluated(db, run_id)))

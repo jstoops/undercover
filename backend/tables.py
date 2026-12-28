@@ -81,6 +81,7 @@ handler_decisions = Table(
     Column("decision", String, nullable=False),
     Column("payout", MONEY, nullable=False),
     Column("reason", String, nullable=False),
+    Column("reference", String, nullable=False),
 )
 
 handlers = Table(
@@ -198,6 +199,17 @@ run_claims = Table(
     Column("position", Integer, primary_key=True),
     Column("claim_id", ForeignKey("claims.claim_id"), nullable=False),
     Column("copied_from", String),
+)
+
+grades = Table(
+    "grades",
+    metadata,
+    Column("claim_id", ForeignKey("claims.claim_id"), primary_key=True),
+    Column("score", Float, nullable=False),
+    Column("letter", String, nullable=False),
+    Column("same_grounds", Float, nullable=False),
+    Column("same_section", Float, nullable=False),
+    Column("cost", Float, nullable=False),
 )
 
 work = Table(

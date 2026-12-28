@@ -13,6 +13,9 @@ export const AGENT_SERVICE = "http://127.0.0.1:8003";
 /** The stand-in for Supabase Auth, in e2e/auth-service.ts. */
 export const AUTH_SERVICE = "http://127.0.0.1:8004";
 
+/** The stand-in for the judge at OpenRouter, in e2e/judge.ts. */
+export const JUDGE = "http://127.0.0.1:8005";
+
 /** What the backend has asked the agent's service to do at a path. */
 export async function askedOfAgent(request: APIRequestContext, path: string) {
   const asked = (await (await request.get(AGENT_SERVICE)).json()) as {
@@ -124,6 +127,13 @@ export async function startEvaluation(
   const evaluation = await request.get(`/api/evaluations/${String(run_id)}`);
   const { claims } = (await evaluation.json()) as { claims: EvaluatedClaim[] };
   return { runId: run_id, claims };
+}
+
+export async function finishEvaluation(
+  request: APIRequestContext,
+  runId: number,
+) {
+  await ok(request.post(`/api/evaluations/${String(runId)}/finish`));
 }
 
 export async function finishRun(request: APIRequestContext, runId: number) {
