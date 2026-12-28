@@ -10,6 +10,9 @@ import {
 /** The stand-in for the agent's service, in e2e/agent-service.ts. */
 export const AGENT_SERVICE = "http://127.0.0.1:8003";
 
+/** The stand-in for Supabase Auth, in e2e/auth-service.ts. */
+export const AUTH_SERVICE = "http://127.0.0.1:8004";
+
 /** What the backend has asked the agent's service to do at a path. */
 export async function askedOfAgent(request: APIRequestContext, path: string) {
   const asked = (await (await request.get(AGENT_SERVICE)).json()) as {

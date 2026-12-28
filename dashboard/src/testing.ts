@@ -2,7 +2,10 @@ import { render } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
+import type { Handler } from "./api";
 import { AppRoutes } from "./App";
+import { dana } from "./fixtures";
+import { HandlerContext } from "./useHandler";
 
 /**
  * Answer fetch from a table of "METHOD /path" to JSON; anything else is a 404.
@@ -25,13 +28,17 @@ export function stubApi(
   return fetchMock;
 }
 
-/** Render the dashboard at a path. */
-export function renderAt(path: string) {
+/** Render the dashboard at a path, signed in as Dana or another handler. */
+export function renderAt(path: string, handler: Handler = dana) {
   return render(
     createElement(
       MemoryRouter,
       { initialEntries: [path] },
-      createElement(AppRoutes),
+      createElement(
+        HandlerContext,
+        { value: handler },
+        createElement(AppRoutes),
+      ),
     ),
   );
 }

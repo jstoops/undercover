@@ -25,7 +25,7 @@ def held(backend):
 
 
 def sign_off(backend):
-    return backend.post(f"/api/claims/{CLAIM}/sign-off", json={"handler_id": "HND-01"})
+    return backend.post(f"/api/claims/{CLAIM}/sign-off")
 
 
 def claim(backend, claim_id=CLAIM):

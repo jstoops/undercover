@@ -50,15 +50,6 @@ def test_get_customer_leaves_out_contact_details(client):
     }
 
 
-def test_list_handlers(client):
-    handlers = client.get("/api/handlers").json()
-    assert [h["name"] for h in handlers] == [
-        "Dana Whitfield",
-        "Marcus Oyelaran",
-        "Priya Raman",
-    ]
-
-
 @pytest.mark.parametrize(
     "path",
     ["/api/claims/CLM-9999", "/api/policies/POL-9999", "/api/customers/CUS-9999"],

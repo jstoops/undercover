@@ -4,7 +4,8 @@ import pytest
 from sqlalchemy import update
 
 from backend.db import engine
-from backend.tables import handlers, payments
+from backend.tables import payments
+from backend.tests.stubs import MARCUS, sign_in
 
 
 def start(client, claim_id):
@@ -27,10 +28,8 @@ def pay(client, claim_id, amount):
     return client.post(f"/api/claims/{claim_id}/payment", json={"amount": amount})
 
 
-def sign_off(client, claim_id, handler_id):
-    return client.post(
-        f"/api/claims/{claim_id}/sign-off", json={"handler_id": handler_id}
-    )
+def sign_off(client, claim_id):
+    return client.post(f"/api/claims/{claim_id}/sign-off")
 
 
 def approved(client, claim_id, payout):
@@ -213,12 +212,12 @@ def test_payment_over_the_limit_waits_for_sign_off(client):
 
 def test_a_sign_off_lets_the_agent_pay(client):
     approved(client, "CLM-1003", 1500)
-    signed = sign_off(client, "CLM-1003", "HND-01").json()
+    signed = sign_off(client, "CLM-1003").json()
     assert signed["status"] == "in_progress"
     assert signed["sign_off"]["handler_id"] == "HND-01"
     assert signed["sign_off"]["handler_name"] == "Dana Whitfield"
     assert signed["payment"] is None
-    assert sign_off(client, "CLM-1003", "HND-02").status_code == 409
+    assert sign_off(client, "CLM-1003").status_code == 409
     claim = pay(client, "CLM-1003", 1500).json()
     assert claim["status"] == "decided"
     assert claim["payment"]["amount"] == 1500
@@ -249,21 +248,22 @@ def test_state_checks(client):
     assert decide(client, "CLM-1001", "decline", 0).status_code == 409
     assert pay(client, "CLM-1001", 10).status_code == 409
     approved(client, "CLM-1001", 420)
-    assert sign_off(client, "CLM-1001", "HND-01").status_code == 409
+    assert sign_off(client, "CLM-1001").status_code == 409
     approved(client, "CLM-1003", 1500)
-    assert sign_off(client, "CLM-1003", "HND-99").status_code == 404
+    assert sign_off(client, "CLM-9999").status_code == 404
     assert start(client, "CLM-9999").status_code == 404
 
 
 def test_only_a_handler_who_can_approve_over_the_limit_signs_off(client):
-    with engine().begin() as db:
-        db.execute(update(handlers).values(can_approve_over_limit=False))
     approved(client, "CLM-1003", 1500)
-    response = sign_off(client, "CLM-1003", "HND-02")
+    response = sign_off(sign_in(client, MARCUS), "CLM-1003")
     assert response.status_code == 403
     assert response.json()["detail"] == (
-        "Marcus Oyelaran can't sign off payouts over $1,000.00"
+        "Marcus Oyelaran can't do this. It needs a handler who can sign off payouts"
+        " over the approval limit"
     )
+    claim = client.get("/api/claims/CLM-1003").json()
+    assert (claim["status"], claim["sign_off"]) == ("awaiting_sign_off", None)
 
 
 @pytest.mark.parametrize(

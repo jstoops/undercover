@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import Connection, RowMapping, Select, func, insert, select, update
 
 from backend import agent_service
+from backend.auth import SignedIn
 from backend.claims import claim_summaries, in_queue
 from backend.db import Db, StatementDb, found, now
 from backend.models import (
@@ -112,7 +113,7 @@ def summarize(listed: list[RunClaim]) -> DispatchSummary:
 
 
 @router.post("/agent/dispatches", operation_id="request_dispatch", status_code=202)
-def request_dispatch(asked: AgentsInput) -> AgentsInput:
+def request_dispatch(asked: AgentsInput, _: SignedIn) -> AgentsInput:
     """Ask the agent's service to start a dispatch with this many claim agents."""
     agent_service.start_dispatch(asked.agents)
     return asked

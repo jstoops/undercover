@@ -45,7 +45,7 @@ it("starts a dispatch with the number of claim agents chosen", async () => {
   expect((await screen.findByRole("status")).textContent).toBe(
     "The agent has been asked to start.",
   );
-  const [, sent] = fetched.mock.calls.find(([, init]) => init) ?? [];
+  const [, sent] = fetched.mock.calls.find(([, init]) => init?.method) ?? [];
   expect(sent?.body).toBe('{"agents":7}');
 });
 

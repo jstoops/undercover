@@ -152,7 +152,7 @@ def test_the_summary_comes_from_the_records(client):
         "in_progress": [kept[5]],
     }
     assert (len(waiting), kept[6] in waiting) == (19, True)
-    client.post(f"/api/claims/{kept[1]}/sign-off", json={"handler_id": "HND-01"})
+    client.post(f"/api/claims/{kept[1]}/sign-off")
     assert set(current(client)["summary"]["in_progress"]) == {kept[1], kept[5]}
     client.post(f"/api/claims/{kept[1]}/payment", json={"amount": 3750})
     after = current(client)["summary"]

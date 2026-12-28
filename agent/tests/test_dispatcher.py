@@ -172,7 +172,7 @@ def test_pays_what_was_signed_off_while_the_service_was_away(queue, backend):
     queue(1)
     agent = claim_agent(ClaimStub(actions={"CLM-1001": [("approve", 3750)]}))
     work_claim("CLM-1001", agent)
-    backend.post("/api/claims/CLM-1001/sign-off", json={"handler_id": "HND-01"})
+    backend.post("/api/claims/CLM-1001/sign-off")
     run = dispatch(agent)
     assert [c["claim_id"] for c in run["claims"]] == ["CLM-1001"]
     assert claim()["payment"]["signed_off_by"] == "HND-01"
@@ -193,7 +193,7 @@ def test_a_sign_off_waits_for_the_dispatch_to_let_go_and_pays_once(queue, backen
     queue(1)
     agent = claim_agent(ClaimStub(actions={"CLM-1001": [("approve", 3750)]}))
     work_claim("CLM-1001", agent)
-    backend.post("/api/claims/CLM-1001/sign-off", json={"handler_id": "HND-01"})
+    backend.post("/api/claims/CLM-1001/sign-off")
     resume = threading.Thread(target=agent.pay_signed_off, args=["CLM-1001"])
     with agent.lock("CLM-1001"):
         resume.start()

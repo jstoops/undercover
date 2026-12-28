@@ -101,7 +101,7 @@ def test_a_sign_off_counts_when_the_wait_for_it_was_never_saved(
         patched.setattr(harness, "interrupt", killed)
         with pytest.raises(KeyboardInterrupt):
             work_claim("CLM-1003", agent)
-    backend.post("/api/claims/CLM-1003/sign-off", json={"handler_id": "HND-01"})
+    backend.post("/api/claims/CLM-1003/sign-off")
     paid = work_claim("CLM-1003", claim_agent(script(), saver))
     assert paid == "CLM-1003: approve $3,750.00, paid"
 

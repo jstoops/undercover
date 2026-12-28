@@ -46,10 +46,6 @@ class PaymentInput(BaseModel):
     amount: float = Field(gt=0)
 
 
-class SignOffInput(BaseModel):
-    handler_id: str
-
-
 class StartInput(BaseModel):
     thread_id: str = Field(min_length=1)
 

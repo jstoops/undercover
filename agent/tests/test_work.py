@@ -64,7 +64,7 @@ def test_the_wait_for_a_sign_off_is_left_out(backend, monkeypatch):
     saver = InMemorySaver()
     work_claim(CLAIM, claim_agent(script(approve(3750)), saver))
     wait = timedelta(days=2)
-    backend.post(f"/api/claims/{CLAIM}/sign-off", json={"handler_id": "HND-01"})
+    backend.post(f"/api/claims/{CLAIM}/sign-off")
     work_claim(CLAIM, claim_agent(script(), saver))
     assert backend.get(f"/api/claims/{CLAIM}").json()["payment"]
     first, second = rows(work)

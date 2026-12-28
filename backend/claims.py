@@ -16,6 +16,7 @@ from sqlalchemy import (
 )
 
 from backend import agent_service
+from backend.auth import Senior
 from backend.db import Db, StatementDb, found, now
 from backend.models import (
     Claim,
@@ -23,7 +24,6 @@ from backend.models import (
     DecisionInput,
     FailureInput,
     PaymentInput,
-    SignOffInput,
     StartInput,
     Status,
     Step,
@@ -282,22 +282,11 @@ def pay_claim(claim_id: str, payment: PaymentInput, db: Db) -> Claim:
         return load_claim(db, claim_id)
 
 
-def require_signatory(db: Connection, handler_id: str) -> None:
-    """Refuse a handler who doesn't exist or can't approve over the limit."""
-    known = select(handlers).where(handlers.c.handler_id == handler_id)
-    handler = found(db, known, f"Handler {handler_id}")
-    if not handler["can_approve_over_limit"]:
-        raise HTTPException(
-            403,
-            f"{handler['name']} can't sign off payouts over {money(APPROVAL_LIMIT)}",
-        )
-
-
 @router.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
 def sign_off_claim(
-    claim_id: str, sign_off: SignOffInput, db: Db, background: BackgroundTasks
+    claim_id: str, handler: Senior, db: Db, background: BackgroundTasks
 ) -> Claim:
-    """Sign off an approval over $1,000 as a handler, so the agent can pay it."""
+    """Sign off a held payout as the signed-in handler, so the agent can pay it."""
     with db.begin():
         claim = lock_claim(db, claim_id)
         if claim.evaluation_id is not None:
@@ -305,8 +294,7 @@ def sign_off_claim(
                 409, f"Claim {claim_id} is an evaluation's copy, so it can't be signed"
             )
         require_status(claim, "awaiting_sign_off")
-        require_signatory(db, sign_off.handler_id)
-        signed = {"handler_id": sign_off.handler_id, "signed_off_at": now()}
+        signed = {"handler_id": handler.handler_id, "signed_off_at": now()}
         db.execute(insert(sign_offs).values(claim_id=claim_id, **signed))
         set_status(db, claim_id, "in_progress")
         claim = load_claim(db, claim_id)

@@ -10,9 +10,9 @@ import {
   approvedClaim,
   claim,
   customer,
-  handlers,
   heldClaim,
   lookupSteps,
+  marcus,
   paidClaim,
   policy,
   signedOffClaim,
@@ -28,7 +28,6 @@ afterEach(() => {
 const records = {
   "GET /api/policies/POL-2001": policy,
   "GET /api/customers/CUS-3001": customer,
-  "GET /api/handlers": handlers,
 };
 
 function region(name: string) {
@@ -269,19 +268,25 @@ it("lets a handler sign off a held payment", async () => {
     await screen.findByText(/The payment is held until a handler signs off/),
   ).toBeDefined();
   const button = screen.getByRole("button", { name: "Sign off" });
-  expect(button.hasAttribute("disabled")).toBe(true);
-  await screen.findByRole("option", { name: "Dana Whitfield" });
-  fireEvent.change(screen.getByLabelText("Handler"), {
-    target: { value: "HND-01" },
-  });
-  expect(button.hasAttribute("disabled")).toBe(false);
+  expect(screen.getByText("You sign it off as Dana Whitfield.")).toBeDefined();
   fireEvent.click(button);
   expect(await screen.findByText(/Signed off by Dana Whitfield/)).toBeDefined();
   expect(screen.getByText("The agent is paying this claim.")).toBeDefined();
   expect(region("The agent's decision").queryByText(/^Paid/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Sign off" })).toBeNull();
   const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
-  expect(post?.[1]?.body).toBe(JSON.stringify({ handler_id: "HND-01" }));
+  expect(post?.[1]?.body).toBe("{}");
+});
+
+it("tells a handler who can't sign off a held payment why", async () => {
+  stubApi({
+    ...records,
+    "GET /api/claims/CLM-1003": heldClaim,
+    "GET /api/claims/CLM-1003/steps": [],
+  });
+  renderAt("/claims/CLM-1003", marcus);
+  expect(await screen.findByText(/You can't sign it off/)).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Sign off" })).toBeNull();
 });
 
 it("shows a payment that was signed off", async () => {
@@ -304,11 +309,7 @@ it("says when a sign-off is refused", async () => {
     "GET /api/claims/CLM-1003/steps": [],
   });
   renderAt("/claims/CLM-1003");
-  await screen.findByRole("option", { name: "Dana Whitfield" });
-  fireEvent.change(screen.getByLabelText("Handler"), {
-    target: { value: "HND-01" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Sign off" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign off" }));
   await waitFor(() => {
     expect(screen.getByRole("alert").textContent).toBe(
       "No route for POST /api/claims/CLM-1003/sign-off",

@@ -134,20 +134,19 @@ export const customer: Customer = {
   ],
 };
 
-export const handlers: Handler[] = [
-  {
-    handler_id: "HND-01",
-    name: "Dana Whitfield",
-    role: "Senior Claims Handler",
-    can_approve_over_limit: true,
-  },
-  {
-    handler_id: "HND-02",
-    name: "Marcus Oyelaran",
-    role: "Claims Handler",
-    can_approve_over_limit: true,
-  },
-];
+export const dana: Handler = {
+  handler_id: "HND-01",
+  name: "Dana Whitfield",
+  role: "Senior Claims Handler",
+  can_approve_over_limit: true,
+};
+
+export const marcus: Handler = {
+  handler_id: "HND-02",
+  name: "Marcus Oyelaran",
+  role: "Claims Handler",
+  can_approve_over_limit: false,
+};
 
 function step(
   step_id: number,

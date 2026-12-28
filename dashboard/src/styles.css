@@ -200,6 +200,68 @@ a {
   color: #ffffff;
 }
 
+.signed-in {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.signed-in button {
+  padding: 0.2rem 0.75rem;
+  border: 1px solid #ffffffa6;
+  border-radius: var(--radius);
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.signed-in button:hover {
+  background: #00000026;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The sign-in form, in the middle of a page of its own. */
+
+.sign-in {
+  display: grid;
+  min-height: 100vh;
+  padding: 1rem;
+  place-items: center;
+}
+
+.sign-in .panel {
+  width: min(100%, 26rem);
+  padding: 2rem;
+}
+
+.sign-in-brand {
+  margin: 0;
+  color: var(--accent-ink);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.05rem;
+  text-transform: uppercase;
+}
+
+.form.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.form.stacked button {
+  margin-top: 0.75rem;
+}
+
 .content {
   padding: 2rem var(--gutter) 4rem;
 }
@@ -782,6 +844,7 @@ tfoot th {
 
 .form select,
 .form input,
+.button,
 .form button {
   padding: 0.4rem 0.9rem;
   border-radius: var(--radius);
@@ -795,6 +858,7 @@ tfoot th {
   color: var(--ink);
 }
 
+.button,
 .form button {
   border: 0;
   background: var(--accent-button);
@@ -805,6 +869,7 @@ tfoot th {
   cursor: pointer;
 }
 
+.button:disabled,
 .form button:disabled {
   opacity: 0.5;
   cursor: not-allowed;

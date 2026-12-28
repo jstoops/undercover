@@ -106,7 +106,7 @@ def test_a_dispatch_never_works_copies(client):
 def test_nobody_signs_off_a_copy(client):
     copy = start(client).json()["claims"][0]["claim_id"]
     decide(client, copy, "approve", 3750)
-    refused = client.post(f"/api/claims/{copy}/sign-off", json={"handler_id": "HND-01"})
+    refused = client.post(f"/api/claims/{copy}/sign-off")
     assert refused.status_code == 409
     assert "evaluation's copy" in refused.json()["detail"]
     assert client.get(f"/api/claims/{copy}").json()["status"] == "awaiting_sign_off"

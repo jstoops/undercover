@@ -10,6 +10,7 @@ from fastapi import APIRouter
 from sqlalchemy import RowMapping, Select, Table, select
 
 from backend import agent_service
+from backend.auth import SignedIn
 from backend.claims import add_copies
 from backend.db import Db, StatementDb, found
 from backend.models import (
@@ -106,7 +107,7 @@ def select_evaluated() -> Select[Any]:
 
 
 @router.post("/agent/evaluations", operation_id="request_evaluation", status_code=202)
-def request_evaluation(asked: EvaluationRequest) -> EvaluationRequest:
+def request_evaluation(asked: EvaluationRequest, _: SignedIn) -> EvaluationRequest:
     """Ask the agent's service to start an evaluation on a labelled set of claims."""
     agent_service.start_evaluation(asked.agents, asked.claim_set, asked.tiny)
     return asked

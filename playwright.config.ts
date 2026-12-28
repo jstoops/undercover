@@ -1,7 +1,8 @@
 import { defineConfig } from "@playwright/test";
 import os from "node:os";
 import path from "node:path";
-import { AGENT_SERVICE } from "./e2e/api";
+import { AGENT_SERVICE, AUTH_SERVICE } from "./e2e/api";
+import { DANA_SIGNED_IN } from "./e2e/handlers";
 
 // The end-to-end tests change claims, so they run on a backend and dashboard
 // of their own, with a freshly seeded database, apart from npm run dev.
@@ -12,10 +13,23 @@ export default defineConfig({
   outputDir: "e2e/test-results",
   reporter: "list",
   use: { baseURL: "http://localhost:5174" },
+  projects: [
+    { name: "sign in", testMatch: "sign-in.setup.ts" },
+    {
+      name: "dashboard",
+      dependencies: ["sign in"],
+      use: { storageState: DANA_SIGNED_IN },
+    },
+  ],
   webServer: [
     {
       command: "node e2e/agent-service.ts",
       url: AGENT_SERVICE,
+      reuseExistingServer: false,
+    },
+    {
+      command: "node e2e/auth-service.ts",
+      url: AUTH_SERVICE,
       reuseExistingServer: false,
     },
     {
@@ -26,13 +40,19 @@ export default defineConfig({
         UNDERCOVER_DB: database,
         DATABASE_URL: "",
         UNDERCOVER_AGENT: AGENT_SERVICE,
+        VITE_SUPABASE_URL: AUTH_SERVICE,
+        MODEL_NAME: "",
       },
       reuseExistingServer: false,
     },
     {
-      command: "npx vite dashboard --port 5174 --strictPort",
+      command: "npx vite dashboard --mode e2e --port 5174 --strictPort",
       url: "http://localhost:5174",
-      env: { UNDERCOVER_API: "http://127.0.0.1:8001" },
+      env: {
+        UNDERCOVER_API: "http://127.0.0.1:8001",
+        VITE_SUPABASE_URL: AUTH_SERVICE,
+        VITE_SUPABASE_PUBLISHABLE_KEY: "e2e",
+      },
       reuseExistingServer: false,
     },
   ],

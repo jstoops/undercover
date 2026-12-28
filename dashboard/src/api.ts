@@ -1,4 +1,5 @@
 /** The backend's API: the shapes it returns, its paths, and calls to it. */
+import { accessToken, signOut } from "./auth";
 
 export const STATUSES = [
   "waiting",
@@ -220,13 +221,18 @@ export const paths = {
     `/api/evaluations/${id}` as ApiPath<EvaluationDetails>,
   requestEvaluation: "/api/agent/evaluations" as ApiPath<{ agents: number }>,
   requestDispatch: "/api/agent/dispatches" as ApiPath<{ agents: number }>,
-  handlers: "/api/handlers" as ApiPath<Handler[]>,
+  me: "/api/me" as ApiPath<Handler>,
   instructions: "/api/instructions" as ApiPath<Instructions>,
   currentDispatch: "/api/dispatches/current" as ApiPath<Dispatch | null>,
 };
 
 async function request<T>(apiPath: ApiPath<T>, init?: RequestInit): Promise<T> {
-  const response = await fetch(apiPath, init);
+  const headers = new Headers(init?.headers);
+  const token = await accessToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(apiPath, { ...init, headers });
+  // A sign-in that is no longer valid goes back to the form, on the same page.
+  if (response.status === 401) await signOut();
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as {
       detail?: unknown;

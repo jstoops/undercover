@@ -1,6 +1,9 @@
 import { NavLink, Outlet } from "react-router";
+import { signOut } from "./auth";
+import { useHandler } from "./useHandler";
 
 export function Layout() {
+  const handler = useHandler();
   return (
     <>
       <header className="top-bar">
@@ -23,6 +26,15 @@ export function Layout() {
             </li>
           </ul>
         </nav>
+        <div className="signed-in">
+          <span>
+            <span className="visually-hidden">Signed in as </span>
+            {handler.name}
+          </span>
+          <button type="button" onClick={() => void signOut()}>
+            Sign out
+          </button>
+        </div>
       </header>
       <main className="content">
         <Outlet />

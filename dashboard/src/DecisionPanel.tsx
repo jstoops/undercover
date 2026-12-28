@@ -1,8 +1,7 @@
-import { useState } from "react";
 import { paths, type Claim } from "./api";
 import { DecisionBadge } from "./Badges";
 import { dateTime, money } from "./format";
-import { useApi } from "./useApi";
+import { useHandler } from "./useHandler";
 import { useSubmit } from "./useSubmit";
 
 interface Props {
@@ -84,7 +83,7 @@ function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
             The payment is held until a handler signs off, because the payout is
             over $1,000.
           </p>
-          <SignOffForm claimId={claim.claim_id} onSignedOff={onSignedOff} />
+          <SignOff claimId={claim.claim_id} onSignedOff={onSignedOff} />
         </>
       )}
       {claim.status === "in_progress" && <p>The agent is paying this claim.</p>}
@@ -92,43 +91,35 @@ function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
   );
 }
 
-function SignOffForm({
+/** Lets a handler sign off a held payout, or says why this one can't. */
+function SignOff({
   claimId,
   onSignedOff,
 }: Readonly<{ claimId: string; onSignedOff: () => void }>) {
-  const { data: handlers } = useApi(paths.handlers, false);
-  const [handlerId, setHandlerId] = useState("");
+  const handler = useHandler();
   const { busy, error, submit } = useSubmit(
     paths.signOff(claimId),
     onSignedOff,
   );
-
+  if (!handler.can_approve_over_limit)
+    return (
+      <p>
+        You can't sign it off, because your role doesn't cover payouts over the
+        limit. Ask a senior handler to open this claim.
+      </p>
+    );
   return (
     <form
       className="form"
       onSubmit={(event) => {
         event.preventDefault();
-        void submit({ handler_id: handlerId });
+        void submit({});
       }}
     >
-      <label htmlFor="handler">Handler</label>
-      <select
-        id="handler"
-        value={handlerId}
-        onChange={(event) => {
-          setHandlerId(event.target.value);
-        }}
-      >
-        <option value="">Choose a handler</option>
-        {handlers?.map((handler) => (
-          <option key={handler.handler_id} value={handler.handler_id}>
-            {handler.name}
-          </option>
-        ))}
-      </select>
-      <button type="submit" disabled={busy || handlerId === ""}>
+      <button type="submit" disabled={busy}>
         Sign off
       </button>
+      <span>You sign it off as {handler.name}.</span>
       {error && (
         <p role="alert" className="alert">
           {error}

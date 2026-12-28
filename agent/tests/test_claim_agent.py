@@ -33,8 +33,7 @@ def claim(backend, claim_id):
 
 
 def sign_off(backend, claim_id):
-    signed = {"handler_id": "HND-01"}
-    assert backend.post(f"/api/claims/{claim_id}/sign-off", json=signed).is_success
+    assert backend.post(f"/api/claims/{claim_id}/sign-off").is_success
 
 
 def approve(claim_id="CLM-1001", payout=420, **kwargs):

@@ -1,4 +1,4 @@
-"""The read-only records: policies, customers, handlers, documents and instructions."""
+"""The read-only records: policies, customers, documents and instructions."""
 
 from pathlib import Path
 
@@ -9,13 +9,12 @@ from backend.db import StatementDb, found
 from backend.documents import Document, contents, sections
 from backend.models import (
     Customer,
-    Handler,
     Instructions,
     Policy,
     Section,
     SectionSummary,
 )
-from backend.tables import customers, handlers, policies
+from backend.tables import customers, policies
 
 INSTRUCTIONS = Path(__file__).parent / "instructions" / "claim.md"
 
@@ -34,13 +33,6 @@ def get_customer(customer_id: str, db: StatementDb) -> Customer:
     """Read a customer's name, customer-since date and earlier claims."""
     query = select(customers).where(customers.c.customer_id == customer_id)
     return Customer.model_validate(dict(found(db, query, f"Customer {customer_id}")))
-
-
-@router.get("/handlers", operation_id="list_handlers")
-def list_handlers(db: StatementDb) -> list[Handler]:
-    """List the claims handlers."""
-    rows = db.execute(select(handlers).order_by(handlers.c.handler_id)).mappings()
-    return [Handler.model_validate(dict(row)) for row in rows]
 
 
 @router.get("/documents/{document}/sections", operation_id="list_sections")

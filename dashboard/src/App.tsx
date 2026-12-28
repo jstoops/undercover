@@ -5,6 +5,7 @@ import { InstructionsPage } from "./InstructionsPage";
 import { Layout } from "./Layout";
 import { QueuePage } from "./QueuePage";
 import { ScoreboardPage } from "./ScoreboardPage";
+import { Session } from "./Session";
 
 export function AppRoutes() {
   return (
@@ -24,7 +25,9 @@ export function AppRoutes() {
 export function App() {
   return (
     <BrowserRouter>
-      <AppRoutes />
+      <Session>
+        <AppRoutes />
+      </Session>
     </BrowserRouter>
   );
 }

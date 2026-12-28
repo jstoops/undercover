@@ -77,7 +77,7 @@ it("starts an evaluation on the claims chosen", async () => {
   set("Claim agents at once", "5");
   fireEvent.click(screen.getByRole("button", { name: "Start evaluation" }));
   expect(await screen.findByRole("status")).toBeDefined();
-  const [, sent] = fetched.mock.calls.find(([, init]) => init) ?? [];
+  const [, sent] = fetched.mock.calls.find(([, init]) => init?.method) ?? [];
   expect(sent?.body).toBe('{"claim_set":"held_out","tiny":true,"agents":5}');
 });
 

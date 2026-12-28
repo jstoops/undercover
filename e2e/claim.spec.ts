@@ -103,7 +103,6 @@ test("a handler signs off a held payment", async ({ page, request }) => {
   await expect(decision).toContainText(
     "The payment is held until a handler signs off",
   );
-  await page.getByLabel("Handler").selectOption({ label: "Dana Whitfield" });
   await page.getByRole("button", { name: "Sign off" }).click();
   await expect(page.locator(".claim-header")).toContainText("In progress");
   await expect(decision).toContainText("The agent is paying this claim");
