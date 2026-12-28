@@ -24,6 +24,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 - Without `DATABASE_URL` in its environment, the backend uses a local SQLite file, which `uv run -m backend.seed` resets. An `undercover.db` from before durable state has the old tables, so reset it first. The tests work this way. The agent itself always needs Supabase, to save its progress.
 - `npm run check` runs every check, including the Playwright tests, which start their own backend (port 8001), dashboard (port 5174) and stand-in for the agent's service (port 8003) on a fresh SQLite database, so they never touch the queue in `npm run dev`.
 
+- Every page has a `PageHeader` and a `PageState`. `dashboard/src/pages.test.tsx` checks it for each route, and `e2e/look.spec.ts` checks contrast, width and that nothing moves.
 - The Improvement page follows a round and takes the handler's answers. Its words for each stage are in `dashboard/src/labels.ts`, and its steps in `rounds.ts`.
 - The improver works in rounds (`backend/rounds.py`, `agent/improver.py`). Only `decide_proposal` turns a proposal into a version, from the text the handler saw. Our rule is `keep` in `backend/scoring.py`, and `backend/spending.py` says whether a round may start another claim or model call.
 - When OpenRouter refuses a call because our own limit there is used up, the work stops and the dashboard says why. Claims in hand stay in progress with no failure counted.

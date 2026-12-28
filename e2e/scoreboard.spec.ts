@@ -16,7 +16,7 @@ test("a handler starts an evaluation and sees how the agent scored", async ({
 }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Scoreboard" }).click();
-  await expect(page.getByText("No evaluations yet.")).toBeVisible();
+  await expect(page.getByText("No evaluations yet")).toBeVisible();
   await page.getByLabel("Claims").selectOption({ label: "Held-out set" });
   await page
     .getByLabel("How many")
@@ -59,7 +59,7 @@ test("a handler starts an evaluation and sees how the agent scored", async ({
   const miss = page.getByRole("row").nth(1);
   await expect(miss).toContainText("Miss");
   await expect(miss).toContainText("Declined");
-  await expect(miss).toContainText("B1.90 of 3Same grounds yes");
+  await expect(miss).toContainText("B1.90 of 3Same grounds: yes");
   await expect(miss).toContainText(missed.claim_id);
 
   await page.getByRole("link", { name: "Queue" }).click();

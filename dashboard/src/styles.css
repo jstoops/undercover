@@ -15,7 +15,7 @@
   --panel: light-dark(#ffffff, #000000);
   --ink: light-dark(#495057, #ffffffcc);
   --ink-strong: light-dark(#343a40, #ffffff);
-  --ink-soft: light-dark(#6c757d, #ffffff80);
+  --ink-soft: light-dark(#646d74, #ffffffa6);
   --accent-ink: light-dark(#9a4a2b, #eba78b);
   --rule: light-dark(#e9ecef, #ffffff1f);
   --hover: light-dark(#f1f3f5, #16191c);
@@ -117,7 +117,15 @@ a {
   font-size: 1rem;
 }
 
-h1.mono {
+/* A number stands on the same line as the words beside it. */
+td.number,
+dd.mono,
+td.mono,
+td > .mono {
+  line-height: 1.8rem;
+}
+
+h1 .mono {
   font-size: 3rem;
 }
 
@@ -159,8 +167,8 @@ h1.mono {
 .tagline {
   display: none;
   margin: 0;
-  font-family: var(--font-accent);
-  font-size: 0.95rem;
+  font-size: 1.2rem;
+  font-weight: 700;
 }
 
 .top-bar nav {
@@ -195,6 +203,7 @@ h1.mono {
 
 .signed-in {
   display: flex;
+  font-weight: 700;
   align-items: center;
   gap: 0.75rem;
 }
@@ -290,6 +299,11 @@ h1.mono {
   margin: 0.5rem 0 0;
 }
 
+/* It holds the space the page will need, so nothing jumps as it loads. */
+.page-state[aria-busy="true"] {
+  min-height: 60vh;
+}
+
 .page-state > :last-child {
   margin-bottom: 0;
 }
@@ -309,6 +323,11 @@ h1.mono {
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: 0 1px 3px #0000000f;
+}
+
+.panel > :last-child,
+.panel > :last-child > :last-child {
+  margin-bottom: 0;
 }
 
 .table-panel {
@@ -757,18 +776,6 @@ td .mono {
   font-weight: 600;
   letter-spacing: 0.05rem;
   text-transform: uppercase;
-}
-
-.claim-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  margin-bottom: 0.5rem;
-}
-
-.claim-header h1 {
-  margin: 0;
 }
 
 .claim-summary {
@@ -1287,6 +1294,7 @@ textarea {
 .stages .stage-current {
   background: var(--accent-button);
   color: #ffffff;
+  font-weight: 700;
 }
 
 .spending {

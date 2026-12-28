@@ -35,7 +35,7 @@ it("starts a dispatch with the number of claim agents chosen", async () => {
     "POST /api/agent/dispatches": { agents: 7 },
   });
   renderAt("/");
-  const agents = screen.getByLabelText<HTMLInputElement>(
+  const agents = await screen.findByLabelText<HTMLInputElement>(
     "Claim agents at once",
   );
   expect([agents.value, agents.min, agents.max]).toEqual(["3", "1", "25"]);

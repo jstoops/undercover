@@ -4,6 +4,8 @@ import { CLAIM_SETS, paths, type ClaimSet, type Evaluation } from "./api";
 import { RunBadge } from "./Badges";
 import { EvaluationFacts } from "./EvaluationFacts";
 import { CLAIM_SET_LABELS, claimsWorked } from "./labels";
+import { PageHeader } from "./PageHeader";
+import { Empty, PageState } from "./PageState";
 import { StartRun } from "./StartRun";
 import { useApi } from "./useApi";
 
@@ -71,19 +73,22 @@ export function ScoreboardPage() {
   const { data: evaluations, error, reload } = useApi(paths.evaluations);
   return (
     <section>
-      <h1>Scoreboard</h1>
-      <p className="lead">
-        How the agent's decisions compare with our handlers'. An evaluation
-        works copies of claims our handlers have decided, and leaves the queue
-        alone.
-      </p>
-      {error && (
-        <p role="alert" className="alert">
-          The scoreboard could not be loaded: {error}
-        </p>
+      <PageHeader
+        title="Scoreboard"
+        purpose="How the agent's decisions compare with our handlers'. An evaluation works copies of claims our handlers have decided, and leaves the queue alone."
+      />
+      <PageState
+        what="The scoreboard"
+        error={error}
+        loaded={evaluations !== undefined}
+      />
+      {evaluations && <StartEvaluation onStarted={reload} />}
+      {evaluations?.length === 0 && (
+        <Empty title="No evaluations yet">
+          Each evaluation shows here with how often the agent agreed with our
+          handlers. Start the first one above.
+        </Empty>
       )}
-      <StartEvaluation onStarted={reload} />
-      {evaluations?.length === 0 && <p>No evaluations yet.</p>}
       {evaluations?.map((evaluation) => (
         <EvaluationCard key={evaluation.run_id} evaluation={evaluation} />
       ))}

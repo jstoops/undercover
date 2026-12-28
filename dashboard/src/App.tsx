@@ -4,6 +4,7 @@ import { ConfigurationPage } from "./ConfigurationPage";
 import { EvaluationPage } from "./EvaluationPage";
 import { ImprovementPage } from "./ImprovementPage";
 import { Layout } from "./Layout";
+import { NotFoundPage } from "./NotFoundPage";
 import { QueuePage } from "./QueuePage";
 import { RecipePage } from "./RecipePage";
 import { ScoreboardPage } from "./ScoreboardPage";
@@ -24,7 +25,7 @@ export function AppRoutes() {
         <Route path="improvement" element={<ImprovementPage />} />
         <Route path="improvement/recipes/:version" element={<RecipePage />} />
         <Route path="settings" element={<SettingsPage />} />
-        <Route path="*" element={<p>There is no page here.</p>} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );

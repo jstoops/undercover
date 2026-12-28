@@ -385,12 +385,12 @@ The service gains `POST /rounds`, `POST /rounds/{round_id}/approval` and `POST /
 
 **Success criteria**
 
-- [ ] Every page uses `PageHeader` and `PageState`, checked by a vitest test over the routes
-- [ ] Playwright: no page scrolls sideways at 1280 by 720, and the queue's table doesn't move across three refreshes
-- [ ] Text and background contrast is at least 4.5 to 1 for body text and badges in both modes, measured in the browser
-- [ ] The existing end-to-end tests pass with no change to what they do, only to the names of things that were renamed
-- [ ] Screenshots of every page in both modes, checked against `docs/BRAND.md` and point 8
-- [ ] `npm run check` passes
+- [x] Every page uses `PageHeader` and `PageState`, checked by a vitest test over the routes
+- [x] Playwright: no page scrolls sideways at 1280 by 720, and the queue's table doesn't move across three refreshes
+- [x] Text and background contrast is at least 4.5 to 1 for body text and badges in both modes, measured in the browser
+- [x] The existing end-to-end tests pass with no change to what they do, only to the names of things that were renamed
+- [x] Screenshots of every page in both modes, checked against `docs/BRAND.md` and point 8
+- [x] `npm run check` passes
 
 ## Phase 7: The live runs and the handover
 

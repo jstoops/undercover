@@ -11,6 +11,8 @@ import { EvaluationFacts } from "./EvaluationFacts";
 import { duration, modelCost, money } from "./format";
 import { GradeView } from "./GradeView";
 import { claimsWorked } from "./labels";
+import { PageHeader } from "./PageHeader";
+import { PageState } from "./PageState";
 import { useApi } from "./useApi";
 
 function Answer({
@@ -152,18 +154,18 @@ export function EvaluationPage() {
   const { data: evaluation, error } = useApi(paths.evaluation(runId));
   return (
     <section>
-      <Link to="/scoreboard" className="back">
-        Back to the scoreboard
-      </Link>
-      <div className="claim-header">
-        <h1>Evaluation {runId}</h1>
+      <PageHeader
+        title={`Evaluation ${runId}`}
+        back={{ to: "/scoreboard", label: "Back to the scoreboard" }}
+        purpose="How the agent did on each claim, beside what our handler decided and why."
+      >
         {evaluation && <RunBadge status={evaluation.status} />}
-      </div>
-      {error && !evaluation && (
-        <p role="alert" className="alert">
-          This evaluation could not be loaded: {error}
-        </p>
-      )}
+      </PageHeader>
+      <PageState
+        what="This evaluation"
+        error={error}
+        loaded={evaluation !== undefined}
+      />
       {evaluation && (
         <>
           <p className="claim-summary">{claimsWorked(evaluation)}</p>

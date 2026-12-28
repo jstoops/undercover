@@ -97,20 +97,20 @@ test("a handler signs off a held payment", async ({ page, request }) => {
 
   await page.goto("/claims/CLM-1012");
   const decision = page.getByRole("region", { name: "The agent's decision" });
-  await expect(page.locator(".claim-header")).toContainText(
+  await expect(page.locator(".page-header")).toContainText(
     "Waiting for sign-off",
   );
   await expect(decision).toContainText(
     "The payment is held until a handler signs off",
   );
   await page.getByRole("button", { name: "Sign off" }).click();
-  await expect(page.locator(".claim-header")).toContainText("In progress");
+  await expect(page.locator(".page-header")).toContainText("In progress");
   await expect(decision).toContainText("The agent is paying this claim");
   await expect
     .poll(() => askedOfAgent(request, "/claims/CLM-1012/resume"))
     .toHaveLength(1);
   expect((await pay(request, "CLM-1012", 1500)).ok()).toBe(true);
-  await expect(page.locator(".claim-header")).toContainText("Decided");
+  await expect(page.locator(".page-header")).toContainText("Decided");
   await expect(decision).toContainText("Paid $1,500.00");
   await expect(decision).toContainText("Signed off by Dana Whitfield");
   await expect(page.getByRole("button", { name: "Sign off" })).toHaveCount(0);

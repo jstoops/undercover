@@ -20,10 +20,10 @@ export function GradeView({ grade }: Readonly<{ grade: Grade | null }>) {
       </span>
       <span className="mono nowrap">{gradeScore(grade.score)} of 3</span>
       <span className="secondary nowrap">
-        Same grounds {likely(grade.same_grounds)}
+        Same grounds: {likely(grade.same_grounds)}
       </span>
       <span className="secondary nowrap">
-        Same section {likely(grade.same_section)}
+        Same section: {likely(grade.same_section)}
       </span>
     </div>
   );

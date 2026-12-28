@@ -8,7 +8,6 @@ import {
 import { DecisionBadge, RunBadge, StatusBadge } from "./Badges";
 import { dateTime, duration, money, modelCost } from "./format";
 import { StartRun } from "./StartRun";
-import { useApi } from "./useApi";
 import { WhyStopped } from "./WhyStopped";
 
 function ClaimLink({ claimId }: Readonly<{ claimId: string }>) {
@@ -118,8 +117,11 @@ function RunDetails({ run }: Readonly<{ run: Dispatch }>) {
   );
 }
 
-export function RunPanel() {
-  const { data: run, reload } = useApi(paths.currentDispatch);
+/** The latest dispatch, or null before the first, and the form for the next. */
+export function RunPanel({
+  run,
+  reload,
+}: Readonly<{ run: Dispatch | null | undefined; reload: () => void }>) {
   return (
     <section className="panel run" aria-labelledby="run-heading">
       <div className="run-header">

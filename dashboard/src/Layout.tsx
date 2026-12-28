@@ -1,35 +1,51 @@
-import { NavLink, Outlet } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import { signOut } from "./auth";
 import { useHandler } from "./useHandler";
 
+const SECTIONS = [
+  { to: "/", label: "Queue" },
+  { to: "/scoreboard", label: "Scoreboard" },
+  { to: "/configuration", label: "Configuration" },
+  { to: "/improvement", label: "Improvement" },
+  { to: "/settings", label: "Settings" },
+];
+
+/** An evaluation's copies have six digits, where the queue's claims have four. */
+const COPY = /^\/claims\/CLM-\d{6,}$/;
+
+/** The section a page belongs to: a claim's is the queue, or the scoreboard. */
+function sectionOf(path: string) {
+  if (COPY.test(path)) return "/scoreboard";
+  if (path === "/" || path.startsWith("/claims/")) return "/";
+  return SECTIONS.slice(1).find(({ to }) => path.startsWith(to))?.to;
+}
+
 export function Layout() {
+  const current = sectionOf(useLocation().pathname);
   const handler = useHandler();
   return (
     <>
       <header className="top-bar">
-        <NavLink to="/" className="brand">
+        <Link to="/" className="brand">
           UnderCover
-        </NavLink>
+        </Link>
         <p className="tagline">Travel insurance claims</p>
         <nav aria-label="Main">
           <ul>
-            <li>
-              <NavLink to="/" end>
-                Queue
-              </NavLink>
-            </li>
-            <li>
-              <NavLink to="/scoreboard">Scoreboard</NavLink>
-            </li>
-            <li>
-              <NavLink to="/configuration">Configuration</NavLink>
-            </li>
-            <li>
-              <NavLink to="/improvement">Improvement</NavLink>
-            </li>
-            <li>
-              <NavLink to="/settings">Settings</NavLink>
-            </li>
+            {SECTIONS.map(({ to, label }) => {
+              const here = to === current;
+              return (
+                <li key={to}>
+                  <Link
+                    to={to}
+                    className={here ? "active" : undefined}
+                    aria-current={here ? "page" : undefined}
+                  >
+                    {label}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </nav>
         <div className="signed-in">

@@ -74,7 +74,7 @@ it("starts an evaluation on the claims chosen", async () => {
     "POST /api/agent/evaluations": { agents: 5 },
   });
   renderAt("/scoreboard");
-  expect(await screen.findByText("No evaluations yet.")).toBeDefined();
+  expect(await screen.findByText("No evaluations yet")).toBeDefined();
   const set = (label: string, value: string) => {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   };
@@ -103,7 +103,7 @@ it("shows each claim beside the handler's decision, and the misses", async () =>
   expect(right).toContain("Right");
   expect(right).toContain("Copy of CLM-1003");
   expect(right).toContain("Policy wording section 4");
-  expect(right).toContain("B1.85 of 3Same grounds yesSame section no");
+  expect(right).toContain("B1.85 of 3Same grounds: yesSame section: no");
   expect(miss).toContain("Not graded");
   expect(miss).toContain("Declined");
   expect(miss).toContain("The delay was too short.");

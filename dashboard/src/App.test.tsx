@@ -22,7 +22,7 @@ it("has links to each part, and marks where you are", () => {
 it("says when there is no page", () => {
   stubApi({});
   renderAt("/nowhere");
-  expect(screen.getByText("There is no page here.")).toBeDefined();
+  expect(screen.getByText(/There is no page here/)).toBeDefined();
 });
 
 it("shows a claim's id on its page", () => {
