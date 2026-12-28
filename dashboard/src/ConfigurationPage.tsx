@@ -1,17 +1,42 @@
 import { Link } from "react-router";
-import { paths, type Version } from "./api";
+import { paths, type Version, type VersionScores } from "./api";
 import { VersionBadge } from "./Badges";
 import { ModelName } from "./DiffView";
-import { dateTime } from "./format";
+import { dateTime, gradeScore, percent } from "./format";
 import { InstructionsText } from "./InstructionsText";
 import { PageHeader } from "./PageHeader";
 import { PageState } from "./PageState";
 import { useApi } from "./useApi";
 
+/** A version's average scores on the held-out set, once a round tested it. */
+function HeldOut({ scores }: Readonly<{ scores?: VersionScores }>) {
+  const held = scores?.held_out;
+  if (!held)
+    return (
+      <>
+        <td className="number">Not tested</td>
+        <td className="number">Not tested</td>
+      </>
+    );
+  return (
+    <>
+      <td className="number">{percent(held.accuracy)}</td>
+      <td className="number">
+        {held.grade === null ? "Not graded" : gradeScore(held.grade)}
+      </td>
+    </>
+  );
+}
+
 function VersionTable({
   versions,
   current,
-}: Readonly<{ versions: Version[]; current: Version }>) {
+  scores,
+}: Readonly<{
+  versions: Version[];
+  current: Version;
+  scores: VersionScores[];
+}>) {
   return (
     <section className="panel" aria-labelledby="versions-heading">
       <h2 id="versions-heading">Every version</h2>
@@ -24,6 +49,12 @@ function VersionTable({
               <th scope="col">Why it was made</th>
               <th scope="col">Model and effort</th>
               <th scope="col">Proposed and approved</th>
+              <th scope="col" className="number">
+                Held-out accuracy
+              </th>
+              <th scope="col" className="number">
+                Held-out grade, of 3
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -52,6 +83,9 @@ function VersionTable({
                     {dateTime(version.created_at)}
                   </span>
                 </td>
+                <HeldOut
+                  scores={scores.find((one) => one.version === version.version)}
+                />
               </tr>
             ))}
           </tbody>
@@ -78,6 +112,7 @@ function CurrentVersion({ version }: Readonly<{ version: Version }>) {
 
 export function ConfigurationPage() {
   const { data: versions, error } = useApi(paths.versions);
+  const { data: scores } = useApi(paths.scores);
   const current = versions?.find((version) => version.status === "kept");
   return (
     <section>
@@ -92,7 +127,11 @@ export function ConfigurationPage() {
       />
       {versions && current && (
         <>
-          <VersionTable versions={versions} current={current} />
+          <VersionTable
+            versions={versions}
+            current={current}
+            scores={scores ?? []}
+          />
           <CurrentVersion version={current} />
         </>
       )}

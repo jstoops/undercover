@@ -139,3 +139,48 @@ export async function finishEvaluation(
 export async function finishRun(request: APIRequestContext, runId: number) {
   await ok(request.post(`/api/runs/${String(runId)}/finish`));
 }
+
+/** Start a round for Dana, as the agent's service does once she asks for one. */
+export async function startRound(request: APIRequestContext) {
+  const started = await request.post("/api/rounds", {
+    data: { handler_id: "HND-01" },
+  });
+  return ((await started.json()) as { round_id: number }).round_id;
+}
+
+/** Propose instructions with one line more, as the improver does. */
+export async function propose(
+  request: APIRequestContext,
+  roundId: number,
+  line: string,
+) {
+  const { instructions, model, effort } = (await (
+    await request.get("/api/configuration")
+  ).json()) as { instructions: string; model: string; effort: string };
+  const proposed = await request.post(
+    `/api/rounds/${String(roundId)}/proposals`,
+    {
+      data: {
+        kind: "change",
+        instructions: `${instructions}\n${line}`,
+        model,
+        effort,
+        reason: `The agent needs to be told: ${line}`,
+      },
+    },
+  );
+  return ((await proposed.json()) as { proposal_id: number }).proposal_id;
+}
+
+/** Record Dana's answer to a proposal, as the agent's service does. */
+export async function answerProposal(
+  request: APIRequestContext,
+  roundId: number,
+  answer: { proposal_id: number; approved: boolean; reason: string | null },
+) {
+  await ok(
+    request.post(`/api/rounds/${String(roundId)}/decision`, {
+      data: { handler_id: "HND-01", ...answer },
+    }),
+  );
+}

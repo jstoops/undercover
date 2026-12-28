@@ -25,6 +25,9 @@ export function Layout() {
               <NavLink to="/configuration">Configuration</NavLink>
             </li>
             <li>
+              <NavLink to="/improvement">Improvement</NavLink>
+            </li>
+            <li>
               <NavLink to="/settings">Settings</NavLink>
             </li>
           </ul>

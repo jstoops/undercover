@@ -299,6 +299,82 @@ export interface EvaluationDetails extends Evaluation {
   claims: EvaluatedClaim[];
 }
 
+/** A version's average scores, over the evaluations its rounds ran. */
+export interface VersionScores {
+  version: number;
+  evaluation: Scores | null;
+  held_out: Scores | null;
+  held_out_runs: number;
+}
+
+export type Stage =
+  | "first_evaluations"
+  | "improving"
+  | "change_waiting"
+  | "evaluations"
+  | "recipe_waiting"
+  | "finished"
+  | "stopped";
+
+export type ProposalKind = "change" | "recipe";
+export type ProposalStatus = "waiting" | "approved" | "rejected" | "withdrawn";
+
+export interface Proposal {
+  proposal_id: number;
+  kind: ProposalKind;
+  reason: string;
+  proposed_at: string;
+  status: ProposalStatus;
+  decided_by: string | null;
+  decided_at: string | null;
+  /** Why a handler rejected it, or null. */
+  answer: string | null;
+}
+
+export interface WaitingProposal {
+  proposal_id: number;
+  kind: ProposalKind;
+  reason: string;
+  change: ConfigurationChange | TextChange;
+}
+
+export interface RoundCost {
+  improver: number;
+  evaluations: number;
+  judge: number;
+  total: number;
+}
+
+/** A round of improvement, with the settings as they were when it started. */
+export interface Round {
+  round_id: number;
+  stage: Stage;
+  /** Which of a version's three evaluations it is on, or null. */
+  evaluation: number | null;
+  recipe_version: number;
+  base_version: number;
+  settings: Settings;
+  version: number | null;
+  reason: string | null;
+  scores_before: Scores | null;
+  scores_after: Scores | null;
+  kept: boolean | null;
+  why: string | null;
+  proposals: Proposal[];
+  waiting: WaitingProposal | null;
+  evaluations: { run_id: number }[];
+  cost: RoundCost;
+  started_by: string;
+  started_at: string;
+  finished_at: string | null;
+  why_stopped: string | null;
+}
+
+/** A version of the recipe that the improver follows. */
+export interface Recipe extends VersionRecord {
+  recipe: string;
+}
+
 /** A path in the API, tagged with the type of its response. */
 export type ApiPath<T> = string & { readonly response?: T };
 
@@ -320,6 +396,18 @@ export const paths = {
   versions: "/api/versions" as ApiPath<Version[]>,
   versionChange: (version: string) =>
     `/api/versions/${version}/change` as ApiPath<ConfigurationChange | null>,
+  scores: "/api/scores" as ApiPath<VersionScores[]>,
+  recipes: "/api/recipes" as ApiPath<Recipe[]>,
+  recipeChange: (version: string) =>
+    `/api/recipes/${version}/change` as ApiPath<TextChange | null>,
+  rounds: "/api/rounds" as ApiPath<Round[]>,
+  requestRound: "/api/agent/rounds" as ApiPath<unknown>,
+  requestApproval: (id: number) =>
+    `/api/agent/rounds/${String(id)}/approval` as ApiPath<unknown>,
+  requestRejection: (id: number) =>
+    `/api/agent/rounds/${String(id)}/rejection` as ApiPath<unknown>,
+  stopRound: (id: number) =>
+    `/api/rounds/${String(id)}/stop` as ApiPath<unknown>,
   currentDispatch: "/api/dispatches/current" as ApiPath<Dispatch | null>,
 };
 

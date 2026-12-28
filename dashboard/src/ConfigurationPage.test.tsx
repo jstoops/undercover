@@ -1,6 +1,7 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { change, versions } from "./fixtures";
+import { scores } from "./roundFixtures";
 import { renderAt, stubApi } from "./testing";
 
 afterEach(() => {
@@ -9,7 +10,7 @@ afterEach(() => {
 });
 
 it("shows the current version and every version, read only", async () => {
-  stubApi({ "GET /api/versions": versions });
+  stubApi({ "GET /api/versions": versions, "GET /api/scores": scores });
   renderAt("/configuration");
   const current = within(
     await screen.findByRole("region", { name: "Version 2" }),
@@ -24,8 +25,10 @@ it("shows the current version and every version, read only", async () => {
   expect(current.getByText("get_claim").tagName).toBe("CODE");
   const rows = screen.getAllByRole("row").slice(1);
   expect(rows.map((row) => row.textContent)).toEqual([
-    expect.stringMatching(/^Version 3Rolled back/),
-    expect.stringMatching(/^Version 2Current.*approved by Dana Whitfield/),
+    expect.stringMatching(/^Version 3Rolled back.*64%Not graded$/),
+    expect.stringMatching(
+      /^Version 2Current.*approved by Dana Whitfield.*88%1\.90$/,
+    ),
     expect.stringMatching(/^Version 1Earlier version/),
   ]);
   expect(screen.queryByRole("textbox")).toBeNull();

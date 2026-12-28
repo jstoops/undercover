@@ -5,8 +5,11 @@ import type {
   DiffLine,
   Evaluation,
   Letter,
+  ProposalKind,
+  ProposalStatus,
   RunStatus,
   Settings,
+  Stage,
   Status,
   VersionStatus,
 } from "./api";
@@ -103,4 +106,26 @@ export const LETTER_LABELS: Record<Letter, string> = {
   B: "The same grounds and section as the handler",
   C: "Partly the same as the handler",
   F: "Different grounds from the handler, or no decision",
+};
+
+export const STAGE_LABELS: Record<Stage, string> = {
+  first_evaluations: "First evaluations",
+  improving: "The improver is working",
+  change_waiting: "A change waits for approval",
+  evaluations: "Evaluations",
+  recipe_waiting: "A recipe waits for approval",
+  finished: "Finished",
+  stopped: "Stopped",
+};
+
+export const PROPOSAL_LABELS: Record<ProposalKind, string> = {
+  change: "Change to the agent",
+  recipe: "Change to the recipe",
+};
+
+export const ANSWER_LABELS: Record<ProposalStatus, string> = {
+  waiting: "Waiting",
+  approved: "Approved",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
 };

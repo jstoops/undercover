@@ -1,41 +1,12 @@
 import { useParams } from "react-router";
-import { paths, type ConfigurationChange, type Version } from "./api";
+import { paths, type ConfigurationChange } from "./api";
 import { VersionBadge } from "./Badges";
 import { DiffView, ModelChange, ModelName } from "./DiffView";
-import { dateTime } from "./format";
 import { InstructionsText } from "./InstructionsText";
 import { PageHeader } from "./PageHeader";
 import { PageState } from "./PageState";
 import { useApi } from "./useApi";
-
-function Origin({ version }: Readonly<{ version: Version }>) {
-  return (
-    <section className="panel" aria-labelledby="origin-heading">
-      <h2 id="origin-heading">Why it was made</h2>
-      <blockquote className="quote">{version.reason}</blockquote>
-      <dl className="facts">
-        <div>
-          <dt>Proposed by</dt>
-          <dd>{version.proposed_by}</dd>
-        </div>
-        <div>
-          <dt>Approved by</dt>
-          <dd>{version.approved_by ?? "Not needed"}</dd>
-        </div>
-        <div>
-          <dt>Made</dt>
-          <dd className="mono">{dateTime(version.created_at)}</dd>
-        </div>
-        <div>
-          <dt>Model and effort</dt>
-          <dd>
-            <ModelName choice={version} />
-          </dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
+import { VersionOrigin } from "./VersionOrigin";
 
 function Change({
   change,
@@ -85,7 +56,14 @@ export function VersionPage() {
       />
       {version && (
         <>
-          <Origin version={version} />
+          <VersionOrigin record={version}>
+            <div>
+              <dt>Model and effort</dt>
+              <dd>
+                <ModelName choice={version} />
+              </dd>
+            </div>
+          </VersionOrigin>
           <Change change={change} />
           <section className="panel" aria-labelledby="text-heading">
             <h2 id="text-heading">Its instructions in full</h2>

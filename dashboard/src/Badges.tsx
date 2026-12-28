@@ -1,10 +1,17 @@
-import type { DecisionKind, RunStatus, Status, VersionStatus } from "./api";
+import type {
+  DecisionKind,
+  Round,
+  RunStatus,
+  Status,
+  VersionStatus,
+} from "./api";
 import {
   DECISION_LABELS,
   RUN_LABELS,
   STATUS_LABELS,
   VERSION_LABELS,
 } from "./labels";
+import { stageText } from "./rounds";
 
 export function StatusBadge({ status }: Readonly<{ status: Status }>) {
   return (
@@ -34,6 +41,24 @@ export function VersionBadge({
   return (
     <span className={`badge version-${current ? "current" : status}`}>
       {current ? "Current" : VERSION_LABELS[status]}
+    </span>
+  );
+}
+
+/** Where a round has got to. */
+export function StageBadge({ round }: Readonly<{ round: Round }>) {
+  return (
+    <span className={`badge stage-badge-${round.stage}`}>
+      {stageText(round)}
+    </span>
+  );
+}
+
+/** Whether our rule kept the version a round tried. */
+export function VerdictBadge({ kept }: Readonly<{ kept: boolean }>) {
+  return (
+    <span className={`badge version-${kept ? "current" : "rolled_back"}`}>
+      {kept ? "Kept" : "Rolled back"}
     </span>
   );
 }

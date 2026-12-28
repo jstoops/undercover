@@ -11,7 +11,9 @@ it("has links to each part, and marks where you are", () => {
   stubApi({});
   renderAt("/configuration");
   const nav = screen.getByRole("navigation", { name: "Main" });
-  expect(nav.textContent).toBe("QueueScoreboardConfigurationSettings");
+  expect(nav.textContent).toBe(
+    "QueueScoreboardConfigurationImprovementSettings",
+  );
   expect(screen.getByRole("link", { name: "Configuration" }).className).toBe(
     "active",
   );

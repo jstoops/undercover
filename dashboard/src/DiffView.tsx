@@ -63,7 +63,7 @@ export function ModelChange({
 }: Readonly<{ before: ModelChoice; after: ModelChoice }>) {
   const same = before.model === after.model && before.effort === after.effort;
   return (
-    <dl className="facts">
+    <dl className="facts wide">
       <div>
         <dt>Model and effort before</dt>
         <dd>

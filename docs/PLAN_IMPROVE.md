@@ -368,12 +368,12 @@ The service gains `POST /rounds`, `POST /rounds/{round_id}/approval` and `POST /
 
 **Success criteria**
 
-- [ ] vitest: every stage, including 1, 2 and 3 of 3 for both sets of evaluations; the proposal and its diff; the dialogs before starting, approving and stopping; a rejection that needs a reason; a refusal shown to the handler; the chart's values as text for a screen reader; and the empty state
-- [ ] vitest: Marcus sees the round, and why he can't act on it
-- [ ] Playwright: Dana starts a round and the stand-in is asked. The test plays the round and its proposal through the API, and the page shows it without a reload. Dana approves it and the stand-in receives the approval with her handler id
-- [ ] Playwright: Dana rejects a proposal, and the stand-in receives the reason
-- [ ] Playwright MCP browser, on SQLite with stub models: a whole round shows each stage as it happens, in light and dark mode, with no console errors
-- [ ] `npm run check` passes
+- [x] vitest: every stage, including 1, 2 and 3 of 3 for both sets of evaluations; the proposal and its diff; the dialogs before starting, approving and stopping; a rejection that needs a reason; a refusal shown to the handler; the chart's values as text for a screen reader; and the empty state
+- [x] vitest: Marcus sees the round, and why he can't act on it
+- [x] Playwright: Dana starts a round and the stand-in is asked. The test plays the round and its proposal through the API, and the page shows it without a reload. Dana approves it and the stand-in receives the approval with her handler id
+- [x] Playwright: Dana rejects a proposal, and the stand-in receives the reason
+- [x] Playwright MCP browser, on SQLite with stub models: a whole round shows each stage as it happens, in light and dark mode, with no console errors
+- [x] `npm run check` passes
 
 ## Phase 6: The look of the whole dashboard
 
