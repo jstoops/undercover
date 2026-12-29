@@ -43,7 +43,7 @@ test("the configuration page shows the claim agent's instructions", async ({
     }),
   ).toBeVisible();
   await expect(current).not.toContainText("#");
-  await expect(current).toContainText("openai/gpt-6-luna at low");
+  await expect(current).toContainText("openai/gpt-6-luna at none");
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await page.getByRole("link", { name: "Version 1" }).click();
   await expect(page.getByText("This is the first version")).toBeVisible();

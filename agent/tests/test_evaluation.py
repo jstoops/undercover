@@ -31,7 +31,7 @@ def test_every_copy_is_worked_and_its_progress_cleared(backend, evaluated):
         "finished",
         "openai/gpt-6-luna",
     )
-    assert (evaluation["effort"], evaluation["agents"]) == ("low", 5)
+    assert (evaluation["effort"], evaluation["agents"]) == ("none", 5)
     assert (evaluation["claim_count"], evaluation["decided_count"]) == (5, 4)
     assert evaluation["cost"] > 0
     statuses = {copy: api.get_claim(copy)["status"] for copy in COPIES}

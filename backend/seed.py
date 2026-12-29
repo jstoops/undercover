@@ -25,7 +25,7 @@ DECISIONS: dict[str, ClaimSet] = {
 
 
 INSTRUCTIONS = Path(__file__).parent / "instructions"
-FIRST_MODEL = {"model": "openai/gpt-6-luna", "effort": "low"}
+FIRST_MODEL = {"model": "openai/gpt-6-luna", "effort": "none"}
 
 
 def load(name: str) -> list[dict[str, Any]]:

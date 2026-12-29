@@ -169,7 +169,11 @@ def test_an_evaluation_records_what_it_ran_with(client, monkeypatch):
     start(client, QUEUE, False)
     newest, stopped = client.get("/api/evaluations").json()
     assert (newest["run_id"], newest["claim_set"], newest["tiny"]) == (2, QUEUE, False)
-    assert (newest["agents"], newest["effort"], newest["claim_count"]) == (5, "low", 25)
+    assert (newest["agents"], newest["effort"], newest["claim_count"]) == (
+        5,
+        "none",
+        25,
+    )
     assert (newest["version"], newest["model"]) == (1, "openai/gpt-6-luna")
     assert (stopped["claim_set"], stopped["tiny"]) == (HELD_OUT, True)
     assert (stopped["model"], stopped["effort"]) == ("openrouter/free", "default")

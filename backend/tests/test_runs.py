@@ -52,7 +52,7 @@ def test_a_dispatch_lists_its_claims_oldest_first(client):
     start_claim(client, "CLM-1003")
     run = start_run(client).json()
     ran_with = {"agents": 3, "version": 1, "model": "openai/gpt-6-luna"}
-    assert run | ran_with | {"effort": "low"} == run
+    assert run | ran_with | {"effort": "none"} == run
     assert (run["run_id"], run["kind"], run["status"]) == (1, "dispatch", "running")
     assert (run["started_at"], run["finished_at"]) == (run["started_at"], None)
     assert run["cost"] == 0

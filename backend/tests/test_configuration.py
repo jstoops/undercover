@@ -36,7 +36,7 @@ def test_version_1_is_the_claim_agent_as_it_was(client):
         "version": 1,
         "instructions": text("claim.md"),
         "model": "openai/gpt-6-luna",
-        "effort": "low",
+        "effort": "none",
     }
     assert client.get("/api/versions/1").json() == current
     [listed] = client.get("/api/versions").json()
