@@ -49,7 +49,7 @@ def add_first_versions(db: Connection) -> None:
     first = {"version": 1, "proposed_by": "UnderCover", "created_at": now()}
     agent = {
         "instructions": (INSTRUCTIONS / "claim.md").read_text(encoding="utf-8"),
-        "reason": "The claim agent as it was before the improver.",
+        "reason": "The claim agent before the improver, now at no reasoning effort.",
         "status": "kept",
         **FIRST_MODEL,
     }
