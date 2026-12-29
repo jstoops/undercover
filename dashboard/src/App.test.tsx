@@ -7,13 +7,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("has links to the queue and the instructions", () => {
+it("has links to each part, and marks where you are", () => {
   stubApi({});
-  renderAt("/instructions");
+  renderAt("/configuration");
   const nav = screen.getByRole("navigation", { name: "Main" });
-  expect(nav.textContent).toContain("Queue");
-  expect(nav.textContent).toContain("Instructions");
-  expect(screen.getByRole("link", { name: "Instructions" }).className).toBe(
+  expect(nav.textContent).toBe(
+    "QueueScoreboardConfigurationImprovementSettings",
+  );
+  expect(screen.getByRole("link", { name: "Configuration" }).className).toBe(
     "active",
   );
 });
@@ -21,7 +22,7 @@ it("has links to the queue and the instructions", () => {
 it("says when there is no page", () => {
   stubApi({});
   renderAt("/nowhere");
-  expect(screen.getByText("There is no page here.")).toBeDefined();
+  expect(screen.getByText(/There is no page here/)).toBeDefined();
 });
 
 it("shows a claim's id on its page", () => {

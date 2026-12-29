@@ -1,73 +1,103 @@
 """Reset the database from UnderCover's records in data/: uv run -m backend.seed"""
 
-import json
-from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from backend.db import DATA, SCHEMA, connect, database_path
+from sqlalchemy import Connection, Engine, MetaData, Table, insert
+from sqlalchemy.schema import CreateSchema
+
+from backend import tables
+from backend.db import SCHEMA, engine, now, read_json
+from backend.models import ClaimSet
+
+RECORDS = {
+    "customers": tables.customers,
+    "policies": tables.policies,
+    "claims": tables.claims,
+    "handlers": tables.handlers,
+    "evals/held_out_claims": tables.held_out_claims,
+}
+# The handlers' decisions, which only evaluations.py reads, by the set they are for.
+DECISIONS: dict[str, ClaimSet] = {
+    "evals/decisions": "evaluation",
+    "evals/held_out_decisions": "held_out",
+}
+
+
+INSTRUCTIONS = Path(__file__).parent / "instructions"
+FIRST_MODEL = {"model": "openai/gpt-6-luna", "effort": "none"}
 
 
 def load(name: str) -> list[dict[str, Any]]:
     """Read one of the JSON records in data/."""
-    return json.loads((DATA / name).read_text(encoding="utf-8"))
+    return read_json(f"{name}.json")
 
 
-def as_json(record: dict[str, Any], *fields: str) -> dict[str, Any]:
-    """Return a record with the named fields stored as JSON text."""
-    return record | {name: json.dumps(record[name]) for name in fields}
+def starting_settings() -> dict[str, float]:
+    """Return the settings the platform starts with."""
+    limit = read_json("company.json")["payout_approval_limit"]
+    return {"approval_limit": limit, **read_json("improvement.json")}
 
 
-def seed(path: Path) -> dict[str, int]:
-    """Recreate the database with every claim waiting, and return what was loaded."""
-    customers = load("customers.json")
-    policies = load("policies.json")
-    claims = load("claims.json")
-    handlers = load("handlers.json")
-    with closing(connect(path)) as db:
-        db.executescript(SCHEMA)
-        db.executemany(
-            "INSERT INTO customers (customer_id, name, customer_since, previous_claims)"
-            " VALUES (:customer_id, :name, :customer_since, :previous_claims)",
-            [as_json(c, "previous_claims") for c in customers],
-        )
-        db.executemany(
-            "INSERT INTO policies (policy_id, customer_id, plan, add_ons, purchased_on,"
-            " sold_through, trip, travelers, status)"
-            " VALUES (:policy_id, :customer_id, :plan, :add_ons, :purchased_on,"
-            " :sold_through, :trip, :travelers, :status)",
-            [as_json(p, "add_ons", "trip", "travelers") for p in policies],
-        )
-        db.executemany(
-            "INSERT INTO claims (claim_id, policy_id, customer_id, claim_type,"
-            " submitted_on, incident_date, incident_location, summary, story, items,"
-            " amount_claimed, documents, status, failures)"
-            " VALUES (:claim_id, :policy_id, :customer_id, :claim_type,"
-            " :submitted_on, :incident_date, :incident_location, :summary, :story,"
-            " :items, :amount_claimed, :documents, 'waiting', 0)",
-            [as_json(c, "items", "documents") for c in claims],
-        )
-        db.executemany(
-            "INSERT INTO handlers (handler_id, name, role, can_approve_over_limit)"
-            " VALUES (:handler_id, :name, :role, :can_approve_over_limit)",
-            handlers,
-        )
-        db.commit()
-    return {
-        "claims": len(claims),
-        "policies": len(policies),
-        "customers": len(customers),
-        "handlers": len(handlers),
+def add_first_versions(db: Connection) -> None:
+    """Make version 1 of the settings, the configuration and the recipe."""
+    settings = [
+        {"name": name, "value": value, "changed_at": now()}
+        for name, value in starting_settings().items()
+    ]
+    db.execute(insert(tables.setting_changes), settings)
+    first = {"version": 1, "proposed_by": "UnderCover", "created_at": now()}
+    agent = {
+        "instructions": (INSTRUCTIONS / "claim.md").read_text(encoding="utf-8"),
+        "reason": "The claim agent before the improver, now at no reasoning effort.",
+        "status": "kept",
+        **FIRST_MODEL,
     }
+    db.execute(insert(tables.versions).values(first | agent))
+    recipe = {
+        "recipe": (INSTRUCTIONS / "recipe.md").read_text(encoding="utf-8"),
+        "reason": "The first recipe, which adds a rule for each mistake.",
+    }
+    db.execute(insert(tables.recipes).values(first | recipe))
+
+
+def insert_records(db: Connection, table: Table, records: list[dict[str, Any]]) -> int:
+    """Insert the columns we keep from some records, and return how many there were."""
+    # A claim's status and failures start at the table's defaults.
+    wanted = [column.name for column in table.c if column.default is None]
+    db.execute(insert(table), [{k: r[k] for k in wanted if k in r} for r in records])
+    return len(records)
+
+
+def seed(database: Engine) -> dict[str, int]:
+    """Recreate our tables with every claim waiting, and return what was loaded."""
+    counts = {}
+    with database.begin() as db:
+        if database.dialect.name == "postgresql":
+            db.execute(CreateSchema(SCHEMA, if_not_exists=True))
+        # The old to-do lists refer to the runs, and aren't among our tables now.
+        Table("todos", MetaData()).drop(db, checkfirst=True)
+        tables.metadata.drop_all(db)
+        tables.metadata.create_all(db)
+        for name, table in RECORDS.items():
+            counts[name] = insert_records(db, table, load(name))
+        for name, claim_set in DECISIONS.items():
+            rows = [record | {"claim_set": claim_set} for record in load(name)]
+            counts[name] = insert_records(db, tables.handler_decisions, rows)
+        add_first_versions(db)
+    return counts
 
 
 def main() -> None:
     """Seed the database and say what was loaded."""
-    path = database_path()
-    counts = seed(path)
+    database = engine()
+    counts = seed(database)
     print(
-        f"Seeded {path} with {counts['claims']} claims, {counts['policies']} policies, "
-        f"{counts['customers']} customers and {counts['handlers']} handlers"
+        f"Seeded {database.url} with {counts['claims']} claims,"
+        f" {counts['policies']} policies, {counts['customers']} customers"
+        f" and {counts['handlers']} handlers, and for evaluations"
+        f" {counts['evals/held_out_claims']} held-out claims and"
+        f" {sum(counts[name] for name in DECISIONS)} handlers' decisions"
     )
 
 

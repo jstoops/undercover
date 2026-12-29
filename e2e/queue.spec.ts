@@ -26,7 +26,7 @@ test("the queue shows every claim", async ({ page }) => {
 
 test("a claim opens from the queue", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "CLM-1001" }).click();
+  await page.getByRole("table").getByRole("link", { name: "CLM-1001" }).click();
   await expect(page).toHaveURL(/\/claims\/CLM-1001$/);
   await expect(page.getByRole("heading", { name: "CLM-1001" })).toBeVisible();
 });
@@ -43,7 +43,7 @@ test("a claim that fails twice is left for a handler", async ({
   await expect(page.getByRole("row", { name: /CLM-1008/ })).toContainText(
     "Left for a handler",
   );
-  await page.getByRole("link", { name: "CLM-1008" }).click();
+  await page.getByRole("table").getByRole("link", { name: "CLM-1008" }).click();
   const steps = page.getByRole("list", { name: "Steps" }).getByRole("listitem");
   await expect(steps).toHaveText([
     /Failed: The model provider timed out/,

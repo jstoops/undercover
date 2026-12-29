@@ -4,22 +4,45 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from sqlalchemy import inspect
 
-from backend import claims, records, runs
-from backend.db import database_path
+from backend import (
+    auth,
+    claims,
+    configuration,
+    evaluations,
+    payout,
+    records,
+    rounds,
+    runs,
+    settings,
+    work,
+)
+from backend.db import engine
 from backend.seed import seed
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Seed the database on startup when it doesn't exist yet."""
-    if not database_path().exists():
-        seed(database_path())
+    """Seed the database on startup when it has no claims table yet."""
+    if not inspect(engine()).has_table("claims"):
+        seed(engine())
     yield
 
 
 app = FastAPI(title="UnderCover", lifespan=lifespan)
-for part in (claims, records, runs):
+for part in (
+    auth,
+    claims,
+    configuration,
+    evaluations,
+    payout,
+    records,
+    rounds,
+    runs,
+    settings,
+    work,
+):
     app.include_router(part.router, prefix="/api")
 
 

@@ -3,72 +3,63 @@
 :root {
   color-scheme: light dark;
 
+  /* Each color is written once, for light and for dark. */
+
   --smoke-tree: #bd5d38;
   --dark-grayish-blue: #6c757d;
   --very-dark-grayish-blue: #343a40;
   --pelorous: #17a2b8;
   --bright-red: #dc3545;
 
-  --page: #f8f9fa;
-  --panel: #ffffff;
-  --ink: #495057;
-  --ink-strong: #343a40;
-  --ink-soft: #6c757d;
-  --accent-ink: #9a4a2b;
-  --rule: #e9ecef;
-  --hover: #f1f3f5;
-  --alert-bg: #fbe5e7;
-  --alert-ink: #a71d2a;
-  --accent-button: #9a4a2b;
+  --page: light-dark(#f8f9fa, #343a40);
+  --panel: light-dark(#ffffff, #000000);
+  --ink: light-dark(#495057, #ffffffcc);
+  --ink-strong: light-dark(#343a40, #ffffff);
+  --ink-soft: light-dark(#646d74, #ffffffa6);
+  --accent-ink: light-dark(#9a4a2b, #eba78b);
+  --rule: light-dark(#e9ecef, #ffffff1f);
+  --hover: light-dark(#f1f3f5, #16191c);
+  --alert-bg: light-dark(#fbe5e7, #3b0d12);
+  --alert-ink: light-dark(#a71d2a, #f3a3ab);
+  --accent-button: light-dark(#9a4a2b, #bd5d38);
 
   --waiting: var(--dark-grayish-blue);
-  --waiting-bg: #e9ebec;
-  --waiting-ink: #495057;
+  --waiting-bg: light-dark(#e9ebec, #2a2e31);
+  --waiting-ink: light-dark(#495057, #ced4da);
   --in-progress: var(--pelorous);
-  --in-progress-bg: #dcf1f4;
-  --in-progress-ink: #0e6270;
+  --in-progress-bg: light-dark(#dcf1f4, #07343b);
+  --in-progress-ink: light-dark(#0e6270, #7fd3e0);
   --sign-off: var(--smoke-tree);
-  --sign-off-bg: #f5e6e0;
-  --sign-off-ink: #8a3d20;
-  --decided: var(--very-dark-grayish-blue);
-  --decided-bg: #e0e1e2;
-  --decided-ink: #343a40;
+  --sign-off-bg: light-dark(#f5e6e0, #3d1f13);
+  --sign-off-ink: light-dark(#8a3d20, #f0b39b);
+  --decided: light-dark(var(--very-dark-grayish-blue), #ced4da);
+  --decided-bg: light-dark(#e0e1e2, #495057);
+  --decided-ink: light-dark(#343a40, #e9ecef);
   --handler: var(--bright-red);
-  --handler-bg: #fbe5e7;
-  --handler-ink: #a71d2a;
+  --handler-bg: light-dark(#fbe5e7, #3b0d12);
+  --handler-ink: light-dark(#a71d2a, #f3a3ab);
+
+  /* The chart's two series, dark enough or light enough to see on a panel. */
+  --chart-kept: light-dark(#bd5d38, #d9744d);
+  --chart-dropped: light-dark(#6c757d, #8a949d);
 
   --font-body: "Saira Extra Condensed", system-ui, sans-serif;
   --font-accent: "Roboto", system-ui, sans-serif;
   --font-mono: "Courier Prime", ui-monospace, monospace;
   --radius: 0.75rem;
+
+  /* The space at each side, which grows to keep the page within 100rem. */
+  --gutter: max(clamp(1rem, 3vw, 3rem), calc((100% - 100rem) / 2));
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #343a40;
-    --panel: #000000;
-    --ink: #ffffffcc;
-    --ink-strong: #ffffff;
-    --ink-soft: #ffffff80;
-    --accent-ink: #eba78b;
-    --rule: #ffffff1f;
-    --hover: #16191c;
-    --alert-bg: #3b0d12;
-    --alert-ink: #f3a3ab;
-    --accent-button: #bd5d38;
+/* The Settings page can choose one of them, in place of the computer's. */
 
-    --waiting-bg: #2a2e31;
-    --waiting-ink: #ced4da;
-    --in-progress-bg: #07343b;
-    --in-progress-ink: #7fd3e0;
-    --sign-off-bg: #3d1f13;
-    --sign-off-ink: #f0b39b;
-    --decided: #ced4da;
-    --decided-bg: #495057;
-    --decided-ink: #e9ecef;
-    --handler-bg: #3b0d12;
-    --handler-ink: #f3a3ab;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 *,
@@ -123,6 +114,19 @@ a {
 
 .mono {
   font-family: var(--font-mono);
+  font-size: 1rem;
+}
+
+/* A number stands on the same line as the words beside it. */
+td.number,
+dd.mono,
+td.mono,
+td > .mono {
+  line-height: 1.8rem;
+}
+
+h1 .mono {
+  font-size: 3rem;
 }
 
 .lead {
@@ -138,14 +142,14 @@ a {
   color: var(--alert-ink);
 }
 
-/* The frame: a Smoke Tree side nav, which becomes a top bar on narrow screens. */
+/* The frame: a Smoke Tree bar across the top, in line with the page below it. */
 
-.side-nav {
+.top-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1.5rem;
-  padding: 0.75rem 1rem;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem var(--gutter);
   background: var(--smoke-tree);
   color: #ffffff;
 }
@@ -155,6 +159,7 @@ a {
   font-size: 2rem;
   font-weight: 800;
   letter-spacing: 0.05rem;
+  line-height: 1.2;
   text-decoration: none;
   text-transform: uppercase;
 }
@@ -162,11 +167,15 @@ a {
 .tagline {
   display: none;
   margin: 0;
-  font-family: var(--font-accent);
-  font-size: 0.95rem;
+  font-size: 1.2rem;
+  font-weight: 700;
 }
 
-.side-nav ul {
+.top-bar nav {
+  margin-left: auto;
+}
+
+.top-bar ul {
   display: flex;
   gap: 0.25rem;
   margin: 0;
@@ -174,9 +183,9 @@ a {
   list-style: none;
 }
 
-.side-nav ul a {
+.top-bar ul a {
   display: block;
-  padding: 0.3rem 0.9rem;
+  padding: 0.3rem 0.6rem;
   border-radius: var(--radius);
   color: #ffffffd9;
   font-size: 1.25rem;
@@ -186,50 +195,124 @@ a {
   text-transform: uppercase;
 }
 
-.side-nav ul a:hover,
-.side-nav ul a.active {
+.top-bar ul a:hover,
+.top-bar ul a.active {
   background: #00000026;
   color: #ffffff;
 }
 
-.content {
-  max-width: 80rem;
-  padding: 2rem 1rem 4rem;
+.signed-in {
+  display: flex;
+  font-weight: 700;
+  align-items: center;
+  gap: 0.75rem;
 }
 
-@media (min-width: 992px) {
-  .layout {
-    padding-left: 17rem;
-  }
+.signed-in button {
+  padding: 0.2rem 0.75rem;
+  border: 1px solid #ffffffa6;
+  border-radius: var(--radius);
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
 
-  .side-nav {
-    position: fixed;
-    inset: 0 auto 0 0;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    justify-content: center;
-    width: 17rem;
-    padding: 2rem 1rem;
-    text-align: center;
-  }
+.signed-in button:hover {
+  background: #00000026;
+}
 
-  .brand {
-    font-size: 2.5rem;
-  }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
+/* The sign-in form, in the middle of a page of its own. */
+
+.sign-in {
+  display: grid;
+  min-height: 100vh;
+  padding: 1rem;
+  place-items: center;
+}
+
+.sign-in .panel {
+  width: min(100%, 26rem);
+  padding: 2rem;
+}
+
+.sign-in-brand {
+  margin: 0;
+  color: var(--accent-ink);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.05rem;
+  text-transform: uppercase;
+}
+
+.form.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.form.stacked button {
+  margin-top: 0.75rem;
+}
+
+.content {
+  padding: 2rem var(--gutter) 4rem;
+}
+
+@media (min-width: 768px) {
   .tagline {
     display: block;
-    margin-bottom: 1.5rem;
   }
 
-  .side-nav ul {
-    flex-direction: column;
-    width: 100%;
+  .top-bar ul a {
+    padding: 0.3rem 0.9rem;
   }
+}
 
-  .content {
-    padding: 4rem 3rem;
-  }
+/* The top of each page. */
+
+.page-header {
+  margin-bottom: 1.5rem;
+}
+
+.page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.page-title h1 {
+  margin: 0;
+}
+
+.page-header .lead {
+  margin: 0.5rem 0 0;
+}
+
+/* It holds the space the page will need, so nothing jumps as it loads. */
+.page-state[aria-busy="true"] {
+  min-height: 60vh;
+}
+
+.page-state > :last-child {
+  margin-bottom: 0;
+}
+
+.notice {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  background: var(--in-progress-bg);
+  color: var(--in-progress-ink);
 }
 
 /* Panels: rounded, with no outline. */
@@ -240,6 +323,11 @@ a {
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: 0 1px 3px #0000000f;
+}
+
+.panel > :last-child,
+.panel > :last-child > :last-child {
+  margin-bottom: 0;
 }
 
 .table-panel {
@@ -268,7 +356,7 @@ th {
   white-space: nowrap;
 }
 
-tbody tr + tr td {
+tbody tr + tr > * {
   border-top: 1px solid var(--rule);
 }
 
@@ -279,6 +367,14 @@ tbody tr:hover td {
 .number {
   text-align: right;
   white-space: nowrap;
+}
+
+th.wrap {
+  white-space: normal;
+}
+
+td.why {
+  min-width: 24rem;
 }
 
 td.number,
@@ -368,6 +464,15 @@ td .mono {
   --badge-ink: var(--handler-ink);
 }
 
+/* A decision is quieter than where the claim stands: a dot and a word. */
+.decision-approve,
+.decision-decline,
+.decision-refer {
+  padding: 0;
+  background: none;
+  color: var(--ink-strong);
+}
+
 .decision-approve {
   --badge-dot: var(--smoke-tree);
   --badge-bg: var(--sign-off-bg);
@@ -444,7 +549,7 @@ td .mono {
   line-height: 1.2;
 }
 
-/* The current run and its to-do list. */
+/* The latest dispatch and its claims. */
 
 .run-header {
   display: flex;
@@ -454,7 +559,8 @@ td .mono {
   margin-bottom: 0.5rem;
 }
 
-.run-header h2 {
+.run-header h2,
+.panel .run-header h3 {
   margin: 0;
 }
 
@@ -462,43 +568,159 @@ td .mono {
   color: var(--ink-soft);
 }
 
-.todos {
-  margin: 0 0 1rem;
-  padding: 0;
-  list-style: none;
+.form + .run-meta {
+  margin-top: 1.25rem;
 }
 
-.todo {
+.form [role="status"] {
+  margin: 0;
+}
+
+.run .facts {
+  margin-bottom: 1rem;
+}
+
+.run-summary {
+  margin-top: 1.25rem;
+}
+
+.run-summary h3 {
+  margin-top: 0;
+}
+
+.run-summary .facts {
+  margin-bottom: 0;
+}
+
+.claim-links {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  padding: 0.35rem 0;
+  gap: 0 1rem;
 }
 
-.todo + .todo {
-  border-top: 1px solid var(--rule);
+/* The labels set the widths, so the measures line up from card to card. */
+.facts.measures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 0;
 }
 
-.todo .badge {
-  flex-shrink: 0;
-  min-width: 7.5rem;
+.panel h2 a {
+  color: inherit;
 }
 
-.todo-pending {
+/* An evaluation's claims, with the misses marked. */
+
+.grade-A,
+.grade-B {
+  --badge-dot: var(--in-progress);
+  --badge-bg: var(--in-progress-bg);
+  --badge-ink: var(--in-progress-ink);
+}
+
+.grade-C {
+  --badge-dot: var(--smoke-tree);
+  --badge-bg: var(--sign-off-bg);
+  --badge-ink: var(--sign-off-ink);
+}
+
+.grade-F {
+  --badge-dot: var(--handler);
+  --badge-bg: var(--handler-bg);
+  --badge-ink: var(--handler-ink);
+}
+
+.version-current {
+  --badge-dot: var(--smoke-tree);
+  --badge-bg: var(--sign-off-bg);
+  --badge-ink: var(--sign-off-ink);
+}
+
+.version-kept {
   --badge-dot: var(--waiting);
   --badge-bg: var(--waiting-bg);
   --badge-ink: var(--waiting-ink);
 }
 
-.todo-in_progress,
+.version-testing {
+  --badge-dot: var(--in-progress);
+  --badge-bg: var(--in-progress-bg);
+  --badge-ink: var(--in-progress-ink);
+}
+
+.version-rolled_back,
+.version-abandoned {
+  --badge-dot: var(--handler);
+  --badge-bg: var(--handler-bg);
+  --badge-ink: var(--handler-ink);
+}
+
+.result-right {
+  --badge-dot: var(--decided);
+  --badge-bg: var(--decided-bg);
+  --badge-ink: var(--decided-ink);
+}
+
+.result-miss {
+  --badge-dot: var(--handler);
+  --badge-bg: var(--handler-bg);
+  --badge-ink: var(--handler-ink);
+}
+
+.evaluated {
+  min-width: 62rem;
+}
+
+.evaluated .miss td {
+  background: var(--hover);
+}
+
+.reason {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-accent);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.toggle {
+  margin-bottom: 1rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.toggle[aria-pressed="true"] {
+  background: var(--handler-bg);
+  color: var(--handler-ink);
+}
+
+.run-claims {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: 0.35rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-claims li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
 .run-running {
   --badge-dot: var(--in-progress);
   --badge-bg: var(--in-progress-bg);
   --badge-ink: var(--in-progress-ink);
 }
 
-.todo-completed,
 .run-finished {
   --badge-dot: var(--decided);
   --badge-bg: var(--decided-bg);
@@ -511,24 +733,59 @@ td .mono {
   --badge-ink: var(--handler-ink);
 }
 
-.run-summary h3 {
+/* The instructions, with their Markdown shown as headings, lists and code. */
+
+.instructions {
+  font-family: var(--font-accent);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.instructions > * {
+  max-width: 60rem;
+}
+
+.instructions h3,
+.instructions h4,
+.instructions h5 {
+  margin: 1.5rem 0 0.5rem;
+  color: var(--ink-strong);
+  font-family: var(--font-body);
+}
+
+.instructions h3 {
+  font-size: 1.6rem;
+}
+
+.instructions h4 {
+  font-size: 1.3rem;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.instructions ul {
+  margin: 0 0 1rem;
+  padding-left: 1.5rem;
+}
+
+.instructions li + li {
+  margin-top: 0.4rem;
+}
+
+.instructions code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  background: var(--page);
+  color: var(--ink-strong);
+  font-family: var(--font-mono);
+}
+
+.instructions > :first-child {
   margin-top: 0;
 }
 
-.run-summary p {
-  margin: 0;
-  font-family: var(--font-accent);
-  font-size: 1rem;
-  white-space: pre-wrap;
-}
-
-/* The instructions, shown exactly as the agent reads them. */
-
-.instructions {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 1rem;
-  white-space: pre-wrap;
+.instructions > :last-child {
+  margin-bottom: 0;
 }
 
 /* The claim page. */
@@ -539,18 +796,6 @@ td .mono {
   font-weight: 600;
   letter-spacing: 0.05rem;
   text-transform: uppercase;
-}
-
-.claim-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  margin-bottom: 0.5rem;
-}
-
-.claim-header h1 {
-  margin: 0;
 }
 
 .claim-summary {
@@ -571,12 +816,16 @@ td .mono {
   min-width: 0;
 }
 
+.claim-side .facts {
+  grid-template-columns: 1fr;
+}
+
 .claim-main {
   grid-area: main;
   min-width: 0;
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 992px) {
   .claim-grid {
     grid-template-areas: "main side";
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -596,6 +845,10 @@ td .mono {
   grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   gap: 0.75rem 1.5rem;
   margin: 0 0 1.25rem;
+}
+
+.facts.wide {
+  grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
 }
 
 .facts dt {
@@ -654,7 +907,7 @@ tfoot th {
   font-size: 0.95rem;
 }
 
-/* The decision, the payment and sign-off. */
+/* The decision, the payment, and the forms to sign off and to start a run. */
 
 .decision-line {
   display: flex;
@@ -681,33 +934,37 @@ tfoot th {
   font-weight: 400;
 }
 
-.sign-off {
+.form {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
 }
 
-.sign-off label {
+.form label {
   font-weight: 600;
   letter-spacing: 0.05rem;
   text-transform: uppercase;
 }
 
-.sign-off select,
-.sign-off button {
+.form select,
+.form input,
+.button,
+.form button {
   padding: 0.4rem 0.9rem;
   border-radius: var(--radius);
   font: inherit;
 }
 
-.sign-off select {
+.form select,
+.form input {
   border: 1px solid var(--ink-soft);
   background: var(--panel);
   color: var(--ink);
 }
 
-.sign-off button {
+.button,
+.form button {
   border: 0;
   background: var(--accent-button);
   color: #ffffff;
@@ -717,12 +974,18 @@ tfoot th {
   cursor: pointer;
 }
 
-.sign-off button:disabled {
+.button.quiet {
+  background: var(--waiting-bg);
+  color: var(--waiting-ink);
+}
+
+.button:disabled,
+.form button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.sign-off .alert {
+.form .alert {
   flex-basis: 100%;
   margin: 0;
 }
@@ -818,4 +1081,433 @@ tfoot th {
   margin: 0.25rem 0 0;
   font-family: var(--font-accent);
   font-size: 1rem;
+}
+
+/* What a version or a recipe changed, line by line. */
+
+.diff {
+  margin: 0;
+}
+
+.diff figcaption {
+  margin-bottom: 0.5rem;
+}
+
+.diff-count {
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.diff ol {
+  margin: 0;
+  padding: 0.5rem 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--page);
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  list-style: none;
+}
+
+.diff .diff-fold ol {
+  padding: 0;
+  border-radius: 0;
+}
+
+.diff-fold summary {
+  padding: 0.15rem 0.75rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.diff-line {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  min-height: 1.5em;
+  padding-right: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.diff-sign {
+  font-weight: 700;
+  text-align: center;
+}
+
+.diff-added {
+  background: var(--in-progress-bg);
+  color: var(--in-progress-ink);
+}
+
+.diff-removed {
+  background: var(--handler-bg);
+  color: var(--handler-ink);
+}
+
+/* The settings. */
+
+.setting {
+  display: grid;
+  gap: 0.25rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.setting dt {
+  color: var(--ink-strong);
+  font-weight: 600;
+}
+
+.setting dd {
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .setting {
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+}
+
+.panel dl {
+  margin-top: 0;
+}
+
+.hint {
+  margin: 0.25rem 0 0;
+  color: var(--ink-soft);
+}
+
+.setting-input input {
+  width: 8rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 0.4rem;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  text-align: right;
+}
+
+.unit {
+  color: var(--ink-soft);
+}
+
+.rule-table {
+  max-width: 44rem;
+}
+
+.save-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.choices input {
+  margin-right: 0.5rem;
+  accent-color: var(--accent-button);
+}
+
+/* The dialog that asks before an action. */
+
+.dialog {
+  width: min(36rem, calc(100vw - 2rem));
+  padding: 1.75rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1rem 3rem #00000059;
+}
+
+.dialog::backdrop {
+  background: #00000080;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+textarea {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 0.4rem;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font-accent);
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.field-label {
+  display: block;
+  margin: 0 0 0.35rem;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.05rem;
+  text-transform: uppercase;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.button.danger {
+  background: var(--handler-bg);
+  color: var(--handler-ink);
+}
+
+.push {
+  margin-left: auto;
+}
+
+/* A round of improvement: its steps, its spending and what it tried. */
+
+.stage-badge-first_evaluations,
+.stage-badge-improving,
+.stage-badge-evaluations {
+  --badge-dot: var(--in-progress);
+  --badge-bg: var(--in-progress-bg);
+  --badge-ink: var(--in-progress-ink);
+}
+
+.stage-badge-change_waiting,
+.stage-badge-recipe_waiting {
+  --badge-dot: var(--sign-off);
+  --badge-bg: var(--sign-off-bg);
+  --badge-ink: var(--sign-off-ink);
+}
+
+.stage-badge-finished {
+  --badge-dot: var(--decided);
+  --badge-bg: var(--decided-bg);
+  --badge-ink: var(--decided-ink);
+}
+
+.stage-badge-stopped {
+  --badge-dot: var(--handler);
+  --badge-bg: var(--handler-bg);
+  --badge-ink: var(--handler-ink);
+}
+
+.stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 1rem 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.stages li {
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.4rem;
+  background: var(--page);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stages .stage-done {
+  background: var(--decided-bg);
+  color: var(--decided-ink);
+}
+
+.stages .stage-current {
+  background: var(--accent-button);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.spending {
+  max-width: 30rem;
+}
+
+.spending p {
+  margin: 0;
+}
+
+.spending meter {
+  width: 100%;
+  height: 0.6rem;
+  border: 0;
+  border-radius: 999px;
+  appearance: none;
+  background: var(--waiting-bg);
+}
+
+.spending meter::-webkit-meter-bar {
+  border: 0;
+  border-radius: 999px;
+  background: var(--waiting-bg);
+}
+
+.spending meter::-webkit-meter-optimum-value {
+  border-radius: 999px;
+  background: var(--smoke-tree);
+}
+
+.spending meter::-moz-meter-bar {
+  border-radius: 999px;
+  background: var(--smoke-tree);
+}
+
+.proposal {
+  margin-top: 1.5rem;
+}
+
+.outcome {
+  display: grid;
+  gap: 0 2rem;
+}
+
+.outcome > * {
+  min-width: 0;
+}
+
+@media (min-width: 992px) {
+  .outcome {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* A row's name stands level with its values. */
+.score-table tbody > tr > *,
+.rule-table tbody > tr > * {
+  vertical-align: middle;
+}
+
+.score-table tbody th,
+.rule-table tbody th {
+  color: var(--ink);
+  font-size: 1.2rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.outcome h3 {
+  margin-top: 0.5rem;
+}
+
+caption {
+  padding: 0.25rem 0.75rem;
+  color: var(--ink-strong);
+  font-weight: 600;
+  text-align: left;
+}
+
+.answers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The scores of each version tried. */
+
+.charts {
+  display: grid;
+  gap: 1rem 2rem;
+}
+
+@media (min-width: 992px) {
+  .charts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart figcaption {
+  color: var(--ink-strong);
+  font-weight: 600;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-grid {
+  stroke: var(--rule);
+}
+
+.chart-floor {
+  stroke: var(--ink-soft);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5;
+}
+
+.chart-axis,
+.chart-value {
+  fill: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+}
+
+/* A value keeps clear of the line it may cross. */
+.chart-value {
+  fill: var(--ink-strong);
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 6px;
+}
+
+.chart-kept,
+.chart-dropped {
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+
+.chart-kept {
+  fill: var(--chart-kept);
+}
+
+.chart-dropped {
+  fill: var(--panel);
+  stroke: var(--chart-dropped);
+  stroke-width: 3;
+}
+
+.chart-key {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.chart-key span::before {
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: var(--key);
+  content: "";
+}
+
+.key-kept {
+  --key: var(--chart-kept);
+}
+
+.key-dropped {
+  --key: transparent;
+}
+
+.chart-key .key-dropped::before {
+  box-shadow: inset 0 0 0 3px var(--chart-dropped);
 }

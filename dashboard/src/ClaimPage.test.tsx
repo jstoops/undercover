@@ -10,9 +10,10 @@ import {
   approvedClaim,
   claim,
   customer,
-  handlers,
   heldClaim,
   lookupSteps,
+  marcus,
+  paidClaim,
   policy,
   signedOffClaim,
   steps,
@@ -27,7 +28,6 @@ afterEach(() => {
 const records = {
   "GET /api/policies/POL-2001": policy,
   "GET /api/customers/CUS-3001": customer,
-  "GET /api/handlers": handlers,
 };
 
 function region(name: string) {
@@ -128,7 +128,7 @@ it("shows the decision and the payment", async () => {
   const decision = within(
     await screen.findByRole("region", { name: "The agent's decision" }),
   );
-  expect(decision.getByText("Approve")).toBeDefined();
+  expect(decision.getByText("Approved")).toBeDefined();
   expect(
     decision.getByText("$420.00", { selector: ".payout-large" }),
   ).toBeDefined();
@@ -138,14 +138,20 @@ it("shows the decision and the payment", async () => {
   expect(decision.queryByRole("button")).toBeNull();
 });
 
-it("says when an approval hasn't been paid", async () => {
+it("says when an approval is being paid", async () => {
   stubApi({
     ...records,
-    "GET /api/claims/CLM-1001": { ...approvedClaim, payment: null },
+    "GET /api/claims/CLM-1001": {
+      ...approvedClaim,
+      status: "in_progress",
+      payment: null,
+    },
     "GET /api/claims/CLM-1001/steps": [],
   });
   renderAt("/claims/CLM-1001");
-  expect(await screen.findByText("Not paid yet.")).toBeDefined();
+  expect(
+    await screen.findByText("The agent is paying this claim."),
+  ).toBeDefined();
 });
 
 it("shows a decline without a payout or a payment", async () => {
@@ -162,9 +168,9 @@ it("shows a decline without a payout or a payment", async () => {
     "GET /api/claims/CLM-1001/steps": [],
   });
   renderAt("/claims/CLM-1001");
-  expect(await screen.findByText("Decline")).toBeDefined();
+  expect(await screen.findByText("Declined")).toBeDefined();
   expect(region("The agent's decision").queryByText(/^Paid/)).toBeNull();
-  expect(screen.queryByText("Not paid yet.")).toBeNull();
+  expect(screen.queryByText("The agent is paying this claim.")).toBeNull();
 });
 
 it("shows the agent's steps in plain words", async () => {
@@ -182,7 +188,7 @@ it("shows the agent's steps in plain words", async () => {
   expect(list.getByText("Read the policy")).toBeDefined();
   expect(list.getByText("Read the customer's claim history")).toBeDefined();
   expect(list.getByText("Recorded the decision")).toBeDefined();
-  expect(list.getByText("Asked to pay")).toBeDefined();
+  expect(list.getByText("Paid the claim")).toBeDefined();
   expect(
     list.getByText("Refused: The payment is held until a handler signs off"),
   ).toBeDefined();
@@ -261,21 +267,39 @@ it("lets a handler sign off a held payment", async () => {
   expect(
     await screen.findByText(/The payment is held until a handler signs off/),
   ).toBeDefined();
-  const button = screen.getByRole("button", { name: "Sign off and pay" });
-  expect(button.hasAttribute("disabled")).toBe(true);
-  await screen.findByRole("option", { name: "Dana Whitfield" });
-  fireEvent.change(screen.getByLabelText("Handler"), {
-    target: { value: "HND-01" },
-  });
-  expect(button.hasAttribute("disabled")).toBe(false);
+  const button = screen.getByRole("button", { name: "Sign off" });
+  expect(screen.getByText("You sign it off as Dana Whitfield.")).toBeDefined();
   fireEvent.click(button);
+  expect(await screen.findByText(/Signed off by Dana Whitfield/)).toBeDefined();
+  expect(screen.getByText("The agent is paying this claim.")).toBeDefined();
+  expect(region("The agent's decision").queryByText(/^Paid/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign off" })).toBeNull();
+  const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+  expect(post?.[1]?.body).toBe("{}");
+});
+
+it("tells a handler who can't sign off a held payment why", async () => {
+  stubApi({
+    ...records,
+    "GET /api/claims/CLM-1003": heldClaim,
+    "GET /api/claims/CLM-1003/steps": [],
+  });
+  renderAt("/claims/CLM-1003", marcus);
+  expect(await screen.findByText(/You can't sign it off/)).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Sign off" })).toBeNull();
+});
+
+it("shows a payment that was signed off", async () => {
+  stubApi({
+    ...records,
+    "GET /api/claims/CLM-1003": paidClaim,
+    "GET /api/claims/CLM-1003/steps": [],
+  });
+  renderAt("/claims/CLM-1003");
   expect(await screen.findByText(/Signed off by Dana Whitfield/)).toBeDefined();
   expect(
     region("The agent's decision").getByText(/^Paid/).textContent,
   ).toContain("$1,500.00");
-  expect(screen.queryByRole("button", { name: "Sign off and pay" })).toBeNull();
-  const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
-  expect(post?.[1]?.body).toBe(JSON.stringify({ handler_id: "HND-01" }));
 });
 
 it("says when a sign-off is refused", async () => {
@@ -285,11 +309,7 @@ it("says when a sign-off is refused", async () => {
     "GET /api/claims/CLM-1003/steps": [],
   });
   renderAt("/claims/CLM-1003");
-  await screen.findByRole("option", { name: "Dana Whitfield" });
-  fireEvent.change(screen.getByLabelText("Handler"), {
-    target: { value: "HND-01" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Sign off and pay" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign off" }));
   await waitFor(() => {
     expect(screen.getByRole("alert").textContent).toBe(
       "No route for POST /api/claims/CLM-1003/sign-off",

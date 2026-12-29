@@ -1,4 +1,5 @@
 /** The backend's API: the shapes it returns, its paths, and calls to it. */
+import { accessToken, signOut } from "./auth";
 
 export const STATUSES = [
   "waiting",
@@ -41,6 +42,7 @@ export interface Decision {
   payout: number;
   reason: string;
   policy_section: string;
+  approval_limit: number;
   decided_at: string;
 }
 
@@ -53,6 +55,8 @@ export interface SignOff {
 export interface Payment {
   amount: number;
   paid_at: string;
+  signed_off_by: string | null;
+  signed_off_at: string | null;
 }
 
 export interface Claim {
@@ -71,6 +75,8 @@ export interface Claim {
   documents: ClaimDocument[];
   status: Status;
   failures: number;
+  thread_id: string | null;
+  evaluation_id: number | null;
   decision: Decision | null;
   sign_off: SignOff | null;
   payment: Payment | null;
@@ -127,28 +133,246 @@ export interface Step {
   created_at: string;
 }
 
-export interface Instructions {
-  queue: string;
-  claim: string;
+/** The platform's settings, by the names the API gives them. */
+export interface Settings {
+  approval_limit: number;
+  accuracy_floor: number;
+  grade_floor: number;
+  accuracy_noise: number;
+  grade_noise: number;
+  cost_noise: number;
+  seconds_noise: number;
+  accuracy_tolerance: number;
+  grade_tolerance: number;
+  cost_tolerance: number;
+  seconds_tolerance: number;
+  round_limit: number;
+  evaluation_agents: number;
+}
+
+export interface SettingChange {
+  name: keyof Settings;
+  before: number;
+  value: number;
+  changed_by: string;
+  changed_at: string;
+}
+
+export interface PlatformSettings {
+  values: Settings;
+  changes: SettingChange[];
+}
+
+export interface AllowedModel {
+  model: string;
+  efforts: string[];
+  price_in: number;
+  price_out: number;
+}
+
+export interface ModelChoice {
+  model: string;
+  effort: string;
+}
+
+export type VersionStatus = "testing" | "kept" | "rolled_back" | "abandoned";
+
+/** Who made a version of the configuration or of the recipe, and why. */
+export interface VersionRecord {
+  version: number;
+  based_on: number | null;
+  reason: string;
+  proposed_by: string;
+  approved_by: string | null;
+  created_at: string;
+}
+
+export interface Version extends VersionRecord, ModelChoice {
+  instructions: string;
+  status: VersionStatus;
+}
+
+export interface DiffLine {
+  kind: "added" | "removed" | "same";
+  text: string;
+}
+
+export interface TextChange {
+  compared_with: number;
+  lines: DiffLine[];
+}
+
+export interface ConfigurationChange extends TextChange {
+  before: ModelChoice;
+  after: ModelChoice;
 }
 
 export type RunStatus = "running" | "finished" | "stopped";
-export type TodoStatus = "pending" | "in_progress" | "completed";
 
-export interface Todo {
-  position: number;
-  content: string;
-  status: TodoStatus;
+/** A claim in a run, with the time and cost of that run's work on it. */
+export interface RunClaim extends ClaimSummary {
+  started_at: string | null;
+  seconds: number;
+  cost: number;
 }
 
-export interface Run {
+export interface RunFacts {
   run_id: number;
-  cap: number;
+  agents: number;
+  version: number;
+  model: string;
+  effort: string;
   status: RunStatus;
   started_at: string;
   finished_at: string | null;
-  summary: string | null;
-  todos: Todo[];
+  /** Why it stopped before its claims did, or null. */
+  why_stopped: string | null;
+  seconds: number;
+  cost: number;
+}
+
+export interface DispatchSummary {
+  approved: number;
+  declined: number;
+  referred: number;
+  awaiting_sign_off: { claim_id: string; payout: number }[];
+  left_for_handler: string[];
+  in_progress: string[];
+  waiting: string[];
+}
+
+export interface Dispatch extends RunFacts {
+  claims: RunClaim[];
+  summary: DispatchSummary | null;
+}
+
+export const CLAIM_SETS = ["evaluation", "held_out"] as const;
+export type ClaimSet = (typeof CLAIM_SETS)[number];
+
+export type Letter = "F" | "C" | "B" | "A";
+
+/** The judge's grade for how the agent explained one decision. */
+export interface Grade {
+  score: number;
+  letter: Letter;
+  /** How likely it is that the agent gave the handler's grounds. */
+  same_grounds: number;
+  /** How likely it is that the agent named the handler's section. */
+  same_section: number;
+  cost: number;
+}
+
+export interface Scores {
+  decision_accuracy: number;
+  accuracy: number;
+  cost_of_mistakes: number;
+  straight_through: number;
+  /** The average grade, from 0 to 3, or null when no claim was graded. */
+  grade: number | null;
+  cost_per_claim: number;
+  seconds_per_claim: number;
+}
+
+export interface Evaluation extends RunFacts {
+  claim_set: ClaimSet;
+  tiny: boolean;
+  claim_count: number;
+  decided_count: number;
+  judge_cost: number;
+  scores: Scores | null;
+}
+
+export interface EvaluatedClaim extends RunClaim {
+  copied_from: string;
+  policy_section: string | null;
+  reason: string | null;
+  handler_decision: DecisionKind;
+  handler_payout: number;
+  handler_reason: string;
+  handler_reference: string;
+  grade: Grade | null;
+  right: boolean;
+  mistake_cost: number;
+}
+
+export interface EvaluationDetails extends Evaluation {
+  claims: EvaluatedClaim[];
+}
+
+/** A version's average scores, over the evaluations its rounds ran. */
+export interface VersionScores {
+  version: number;
+  evaluation: Scores | null;
+  held_out: Scores | null;
+  held_out_runs: number;
+}
+
+export type Stage =
+  | "first_evaluations"
+  | "improving"
+  | "change_waiting"
+  | "evaluations"
+  | "recipe_waiting"
+  | "finished"
+  | "stopped";
+
+export type ProposalKind = "change" | "recipe";
+export type ProposalStatus = "waiting" | "approved" | "rejected" | "withdrawn";
+
+export interface Proposal {
+  proposal_id: number;
+  kind: ProposalKind;
+  reason: string;
+  proposed_at: string;
+  status: ProposalStatus;
+  decided_by: string | null;
+  decided_at: string | null;
+  /** Why a handler rejected it, or null. */
+  answer: string | null;
+}
+
+export interface WaitingProposal {
+  proposal_id: number;
+  kind: ProposalKind;
+  reason: string;
+  change: ConfigurationChange | TextChange;
+}
+
+export interface RoundCost {
+  improver: number;
+  evaluations: number;
+  judge: number;
+  total: number;
+}
+
+/** A round of improvement, with the settings as they were when it started. */
+export interface Round {
+  round_id: number;
+  stage: Stage;
+  /** Which of a version's three evaluations it is on, or null. */
+  evaluation: number | null;
+  recipe_version: number;
+  base_version: number;
+  settings: Settings;
+  version: number | null;
+  reason: string | null;
+  scores_before: Scores | null;
+  scores_after: Scores | null;
+  kept: boolean | null;
+  why: string | null;
+  proposals: Proposal[];
+  waiting: WaitingProposal | null;
+  evaluations: { run_id: number }[];
+  cost: RoundCost;
+  started_by: string;
+  started_at: string;
+  finished_at: string | null;
+  why_stopped: string | null;
+}
+
+/** A version of the recipe that the improver follows. */
+export interface Recipe extends VersionRecord {
+  recipe: string;
 }
 
 /** A path in the API, tagged with the type of its response. */
@@ -161,13 +385,39 @@ export const paths = {
   signOff: (id: string) => `/api/claims/${id}/sign-off` as ApiPath<Claim>,
   policy: (id: string) => `/api/policies/${id}` as ApiPath<Policy>,
   customer: (id: string) => `/api/customers/${id}` as ApiPath<Customer>,
-  handlers: "/api/handlers" as ApiPath<Handler[]>,
-  instructions: "/api/instructions" as ApiPath<Instructions>,
-  currentRun: "/api/runs/current" as ApiPath<Run | null>,
+  evaluations: "/api/evaluations" as ApiPath<Evaluation[]>,
+  evaluation: (id: string) =>
+    `/api/evaluations/${id}` as ApiPath<EvaluationDetails>,
+  requestEvaluation: "/api/agent/evaluations" as ApiPath<{ agents: number }>,
+  requestDispatch: "/api/agent/dispatches" as ApiPath<{ agents: number }>,
+  me: "/api/me" as ApiPath<Handler>,
+  settings: "/api/settings" as ApiPath<PlatformSettings>,
+  models: "/api/models" as ApiPath<AllowedModel[]>,
+  versions: "/api/versions" as ApiPath<Version[]>,
+  versionChange: (version: string) =>
+    `/api/versions/${version}/change` as ApiPath<ConfigurationChange | null>,
+  scores: "/api/scores" as ApiPath<VersionScores[]>,
+  recipes: "/api/recipes" as ApiPath<Recipe[]>,
+  recipeChange: (version: string) =>
+    `/api/recipes/${version}/change` as ApiPath<TextChange | null>,
+  rounds: "/api/rounds" as ApiPath<Round[]>,
+  requestRound: "/api/agent/rounds" as ApiPath<unknown>,
+  requestApproval: (id: number) =>
+    `/api/agent/rounds/${String(id)}/approval` as ApiPath<unknown>,
+  requestRejection: (id: number) =>
+    `/api/agent/rounds/${String(id)}/rejection` as ApiPath<unknown>,
+  stopRound: (id: number) =>
+    `/api/rounds/${String(id)}/stop` as ApiPath<unknown>,
+  currentDispatch: "/api/dispatches/current" as ApiPath<Dispatch | null>,
 };
 
 async function request<T>(apiPath: ApiPath<T>, init?: RequestInit): Promise<T> {
-  const response = await fetch(apiPath, init);
+  const headers = new Headers(init?.headers);
+  const token = await accessToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(apiPath, { ...init, headers });
+  // A sign-in that is no longer valid goes back to the form, on the same page.
+  if (response.status === 401) await signOut();
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as {
       detail?: unknown;
@@ -185,9 +435,14 @@ export function getJson<T>(apiPath: ApiPath<T>): Promise<T> {
   return request(apiPath);
 }
 
-export function postJson<T>(apiPath: ApiPath<T>, body: unknown): Promise<T> {
+/** Send a handler's action: a POST for a new record, a PUT to change one. */
+export function sendJson<T>(
+  method: "POST" | "PUT",
+  apiPath: ApiPath<T>,
+  body: unknown,
+): Promise<T> {
   return request(apiPath, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });

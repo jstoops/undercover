@@ -1,8 +1,8 @@
 """The shapes of the API's requests and responses."""
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 Status = Literal[
     "waiting", "in_progress", "awaiting_sign_off", "decided", "left_for_handler"
@@ -10,7 +10,33 @@ Status = Literal[
 DecisionKind = Literal["approve", "decline", "refer"]
 StepKind = Literal["tool_call", "tool_result", "reply", "error"]
 RunStatus = Literal["running", "finished", "stopped"]
-TodoStatus = Literal["pending", "in_progress", "completed"]
+RunKind = Literal["dispatch", "evaluation"]
+ClaimSet = Literal["evaluation", "held_out"]
+Letter = Literal["F", "C", "B", "A"]
+Stage = Literal[
+    "first_evaluations",
+    "improving",
+    "change_waiting",
+    "evaluations",
+    "recipe_waiting",
+    "finished",
+    "stopped",
+]
+ProposalStatus = Literal["waiting", "approved", "rejected", "withdrawn"]
+VersionStatus = Literal["testing", "kept", "rolled_back", "abandoned"]
+Agents = Annotated[int, Field(ge=1, le=25)]
+Benefit = Literal[
+    "trip_cancellation",
+    "trip_interruption",
+    "trip_delay",
+    "baggage_delay",
+    "baggage",
+    "passport",
+    "emergency_medical",
+]
+LineKind = Literal[
+    "item", "electronics", "cash", "expense", "hotel", "meals_without_receipts"
+]
 
 
 class DecisionInput(BaseModel):
@@ -32,8 +58,8 @@ class PaymentInput(BaseModel):
     amount: float = Field(gt=0)
 
 
-class SignOffInput(BaseModel):
-    handler_id: str
+class StartInput(BaseModel):
+    thread_id: str = Field(min_length=1)
 
 
 class FailureInput(BaseModel):
@@ -54,9 +80,128 @@ class Step(StepInput):
     created_at: str
 
 
-class Instructions(BaseModel):
-    queue: str
-    claim: str
+class WorkInput(BaseModel):
+    run_id: int | None
+
+
+class ModelCallInput(BaseModel):
+    tokens_in: int = Field(ge=0)
+    tokens_out: int = Field(ge=0)
+    cost: float = Field(ge=0)
+    steps: list[StepInput]
+
+
+class Work(BaseModel):
+    work_id: int
+    claim_id: str
+    run_id: int | None
+    started_at: str
+    finished_at: str | None
+    seconds: float | None
+
+
+class Line(BaseModel):
+    description: str
+    amount: float = Field(ge=0)
+    quantity: int = Field(ge=1)
+    kind: LineKind
+    nights: int = Field(ge=0)
+    hours: float = Field(ge=0)
+
+
+class PayoutInput(BaseModel):
+    benefit: Benefit
+    lines: list[Line]
+    paid_by_others: float = Field(ge=0)
+
+
+class PayoutStep(BaseModel):
+    step: str
+    amount: float
+
+
+class Payout(BaseModel):
+    calculation: list[PayoutStep]
+    payout: float
+    needs_sign_off: bool
+
+
+class Settings(BaseModel):
+    approval_limit: float = Field(ge=0, le=1_000_000)
+    accuracy_floor: float = Field(ge=0, le=1)
+    grade_floor: float = Field(ge=0, le=3)
+    accuracy_noise: float = Field(ge=0, le=1)
+    grade_noise: float = Field(ge=0, le=3)
+    cost_noise: float = Field(ge=0, le=1)
+    seconds_noise: float = Field(ge=0, le=1)
+    accuracy_tolerance: float = Field(ge=0, le=1)
+    grade_tolerance: float = Field(ge=0, le=3)
+    cost_tolerance: float = Field(ge=0, le=10)
+    seconds_tolerance: float = Field(ge=0, le=10)
+    round_limit: float = Field(gt=0, le=100)
+    evaluation_agents: Agents
+
+
+class SettingChange(BaseModel):
+    name: str
+    before: float
+    value: float
+    changed_by: str
+    changed_at: str
+
+
+class PlatformSettings(BaseModel):
+    values: Settings
+    changes: list[SettingChange]
+
+
+class AllowedModel(BaseModel):
+    model: str
+    efforts: list[str]
+    price_in: float
+    price_out: float
+
+
+class ModelChoice(BaseModel):
+    model: str
+    effort: str
+
+
+class Configuration(ModelChoice):
+    version: int
+    instructions: str
+
+
+class VersionRecord(BaseModel):
+    version: int
+    based_on: int | None
+    reason: str
+    proposed_by: str
+    approved_by: str | None
+    created_at: str
+
+
+class Version(Configuration, VersionRecord):
+    status: VersionStatus
+
+
+class Recipe(VersionRecord):
+    recipe: str
+
+
+class DiffLine(BaseModel):
+    kind: Literal["added", "removed", "same"]
+    text: str
+
+
+class TextChange(BaseModel):
+    compared_with: int
+    lines: list[DiffLine]
+
+
+class ConfigurationChange(TextChange):
+    before: ModelChoice
+    after: ModelChoice
 
 
 class Item(BaseModel):
@@ -76,6 +221,7 @@ class Decision(BaseModel):
     payout: float
     reason: str
     policy_section: str
+    approval_limit: float
     decided_at: str
 
 
@@ -88,6 +234,8 @@ class SignOff(BaseModel):
 class Payment(BaseModel):
     amount: float
     paid_at: str
+    signed_off_by: str | None
+    signed_off_at: str | None
 
 
 class ClaimSummary(BaseModel):
@@ -119,6 +267,8 @@ class Claim(BaseModel):
     documents: list[ClaimDocument]
     status: Status
     failures: int
+    thread_id: str | None
+    evaluation_id: int | None
     decision: Decision | None
     sign_off: SignOff | None
     payment: Payment | None
@@ -167,38 +317,290 @@ class Handler(BaseModel):
     can_approve_over_limit: bool
 
 
-class RunInput(BaseModel):
-    cap: int = Field(ge=1)
+class AgentsInput(BaseModel):
+    agents: Agents
 
 
-class TodoInput(BaseModel):
-    content: str
-    status: TodoStatus
+class EvaluationRequest(AgentsInput):
+    claim_set: ClaimSet
+    tiny: bool
 
 
-class TodosInput(BaseModel):
-    todos: list[TodoInput]
+class RunClaim(ClaimSummary):
+    started_at: str | None
+    cost: float
+    seconds: float
 
 
-class FinishInput(BaseModel):
-    outcome: Literal["finished", "stopped"]
-    summary: str
+class StopInput(BaseModel):
+    why: str = Field(min_length=1)
 
 
-class Todo(BaseModel):
-    position: int
-    content: str
-    status: TodoStatus
-
-
-class Run(BaseModel):
+class RunFacts(BaseModel):
     run_id: int
-    cap: int
+    round_id: int | None
+    kind: RunKind
+    agents: int
+    version: int
+    model: str
+    effort: str
     status: RunStatus
     started_at: str
     finished_at: str | None
-    summary: str | None
-    todos: list[Todo]
+    why_stopped: str | None
+    seconds: float
+    cost: float
+
+
+class Run(RunFacts):
+    claims: list[RunClaim]
+
+
+class HeldPayout(BaseModel):
+    claim_id: str
+    payout: float
+
+
+class DispatchSummary(BaseModel):
+    approved: int
+    declined: int
+    referred: int
+    awaiting_sign_off: list[HeldPayout]
+    left_for_handler: list[str]
+    in_progress: list[str]
+    waiting: list[str]
+
+
+class Dispatch(Run):
+    summary: DispatchSummary | None
+
+
+class Grade(BaseModel):
+    score: float
+    letter: Letter
+    same_grounds: float
+    same_section: float
+    cost: float
+
+
+class Scores(BaseModel):
+    decision_accuracy: float
+    accuracy: float
+    cost_of_mistakes: float
+    straight_through: float
+    grade: float | None
+    cost_per_claim: float
+    seconds_per_claim: float
+
+
+class Evaluation(RunFacts):
+    claim_set: ClaimSet
+    tiny: bool
+    claim_count: int
+    decided_count: int
+    judge_cost: float
+    scores: Scores | None
+
+
+class EvaluatedClaim(RunClaim):
+    copied_from: str
+    reason: str | None
+    policy_section: str | None
+    handler_decision: DecisionKind
+    handler_payout: float
+    handler_reason: str
+    handler_reference: str
+    grade: Grade | None
+    right: bool
+    mistake_cost: float
+
+
+class EvaluationDetails(Evaluation):
+    claims: list[EvaluatedClaim]
+
+
+class VersionScores(BaseModel):
+    version: int
+    evaluation: Scores | None
+    held_out: Scores | None
+    held_out_runs: int
+
+
+class RoundCost(BaseModel):
+    improver: float
+    evaluations: float
+    judge: float
+
+    @computed_field
+    @property
+    def total(self) -> float:
+        return self.improver + self.evaluations + self.judge
+
+
+class ChangeProposal(ModelChoice):
+    kind: Literal["change"]
+    instructions: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+class RecipeProposal(BaseModel):
+    kind: Literal["recipe"]
+    recipe: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+ProposalInput = Annotated[ChangeProposal | RecipeProposal, Field(discriminator="kind")]
+
+
+class Proposal(BaseModel):
+    proposal_id: int
+    kind: Literal["change", "recipe"]
+    reason: str
+    proposed_at: str
+    status: ProposalStatus
+    decided_by: str | None
+    decided_at: str | None
+    answer: str | None
+
+
+class WaitingProposal(BaseModel):
+    proposal_id: int
+    kind: Literal["change", "recipe"]
+    reason: str
+    change: ConfigurationChange | TextChange
+
+
+class RoundEvaluation(BaseModel):
+    run_id: int
+    version: int
+    claim_set: ClaimSet
+    status: RunStatus
+
+
+class Round(BaseModel):
+    round_id: int
+    stage: Stage
+    evaluation: int | None
+    recipe_version: int
+    base_version: int
+    settings: Settings
+    version: int | None
+    reason: str | None
+    scores_before: Scores | None
+    scores_after: Scores | None
+    kept: bool | None
+    why: str | None
+    proposals: list[Proposal]
+    waiting: WaitingProposal | None
+    evaluations: list[RoundEvaluation]
+    cost: RoundCost
+    started_by: str
+    started_at: str
+    finished_at: str | None
+    why_stopped: str | None
+
+
+class RoundInput(BaseModel):
+    handler_id: str
+
+
+class ApprovalInput(BaseModel):
+    proposal_id: int
+
+
+class RejectionInput(ApprovalInput):
+    reason: str = Field(min_length=1)
+
+
+class ProposalDecision(RoundInput, ApprovalInput):
+    approved: bool
+    reason: str | None
+
+
+class RoundStarted(BaseModel):
+    round_id: int
+
+
+class RoundBrief(ModelChoice):
+    round_id: int
+    thread_id: str
+    may_go_on: bool
+    instructions: str
+    models: list[AllowedModel]
+    version: int | None
+
+
+class ImproverCallInput(BaseModel):
+    tokens_in: int = Field(ge=0)
+    tokens_out: int = Field(ge=0)
+    cost: float = Field(ge=0)
+
+
+class AgentsSide(BaseModel):
+    decision: DecisionKind | None
+    payout: float | None
+    reason: str | None
+    section: str | None
+
+
+class HandlersSide(BaseModel):
+    decision: DecisionKind
+    payout: float
+    reason: str
+    reference: str
+
+
+class ReviewedClaim(BaseModel):
+    claim_id: str
+    summary: str
+    agent: AgentsSide
+    handler: HandlersSide
+    judge: Grade | None
+
+
+class ReviewedClaims(BaseModel):
+    wrong: list[ReviewedClaim]
+    explained_least_well: list[ReviewedClaim]
+
+
+class SetScores(BaseModel):
+    evaluation: Scores | None
+    held_out: Scores | None
+
+
+class Verdict(BaseModel):
+    version: int
+    kept: bool
+    why: str
+    current_version: int
+    held_out_before: Scores | None
+    held_out_after: Scores | None
+    evaluation_after: Scores | None
+
+
+class EarlierRound(BaseModel):
+    round_id: int
+    recipe_version: int
+    version: int | None
+    model: str | None
+    effort: str | None
+    reason: str | None
+    kept: bool | None
+    why: str | None
+    held_out_before: Scores | None
+    held_out_after: Scores | None
+    rejections: list[str]
+
+
+class Results(BaseModel):
+    current_version: Configuration
+    scores: SetScores
+    evaluation_set: ReviewedClaims
+    earlier_rounds: list[EarlierRound]
+    settings: Settings
+    rule: str
+    spending_left: float
+    models_allowed: list[AllowedModel]
 
 
 class SectionSummary(BaseModel):

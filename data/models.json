@@ -1,0 +1,20 @@
+[
+  {
+    "model": "openai/gpt-6-luna",
+    "efforts": ["none", "low", "medium"],
+    "price_in": 0.1,
+    "price_out": 0.5
+  },
+  {
+    "model": "google/gemini-3.5-flash-lite",
+    "efforts": ["minimal", "low"],
+    "price_in": 0.3,
+    "price_out": 2.5
+  },
+  {
+    "model": "deepseek/deepseek-v4.1-flash",
+    "efforts": ["low"],
+    "price_in": 0.05,
+    "price_out": 0.24
+  }
+]

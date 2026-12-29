@@ -14,27 +14,41 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
 7. **One home for each job.** Each module has one job, which its docstring names. A path, a URL, a constant or a rule is written once, in its home, and everything else uses it from there. If a change would mean editing the same string in two places, move it to its home first.
 8. **One way to do each thing.** One way to call the backend, one way to answer 404, one way to change a claim's status. When you find a second way, fold it into the first in the same change.
 9. **Organize by job, not by feature.** Split code by what it does, such as calling the API, the tools and the harness, not by which feature uses it, such as one module per agent. A module named `main` or `utils` that collects whatever is shared is a sign the split is wrong.
-10. **No module reaches into another's internals.** A module uses another's public functions, never its client, its constants or its helpers.
+10. **No module reaches into another's internals.** A module uses another's public functions, never its client, its constants or its helpers. The dispatcher touches the claim agent in one place, `run_claim`, so the agent can move without the dispatcher changing. The dashboard touches Supabase's client only in `auth.ts`.
 11. **Use the framework's own way first.** Before writing plumbing, read the docs for the version in `uv.lock` or `package-lock.json`, and use what the framework already has.
 12. **No test seams in the product.** No parameter that only tests use, and no `value or default()`. Choose dependencies, such as the model, once at the entry point and pass them in, and tests pass stubs the same way.
+13. **The answer key stays with the scoring.** Only `backend/evaluations.py` reads the handlers' decisions, and only `backend/seed.py` loads them. No claim operation returns them, and nothing the claim agent reads tells it that a claim is an evaluation's copy, or holds a score. The improver reads the evaluation set's decisions through a client of its own, `agent/improver_api.py`. Of the held-out set it gets the scores alone.
 
 ## The parts
 
-- **The API is called from one module in each part that calls it:** `agent/api.py`, `dashboard/src/api.ts` and `e2e/api.ts`. Nothing else names a path or makes a request.
+- **The API is called from one module in each part that calls it:** `agent/api.py`, `dashboard/src/api.ts` and `e2e/api.ts`. Nothing else names a path or makes a request. The one exception is `agent/improver_api.py`, which names the improver's paths and calls them through `agent/api.py`, so the claim agent has no way to a score.
 - **The agent:**
   - `api.py`: every call to the backend.
-  - `tools.py`: every tool, for both agents.
-  - `harness.py`: the model, the middleware, and building and running the agents.
+  - `tools.py`: every tool of the claim agent.
+  - `harness.py`: the model, the claim agent's graph, and building and running it on a claim.
+  - `dispatcher.py`: working a run's claims, up to N at once, with no model.
+  - `improver.py`: the improver, its tools and its middleware.
+  - `improver_api.py`: the improver's calls to the backend.
+  - `service.py`: the agent's web service, which the backend calls.
   - `__main__.py`: the command.
-- **LangChain 1.x:**
-  - Tools read a run's state through `create_agent(..., context_schema=...)` and a `runtime: ToolRuntime[...]` argument, never through closures.
-  - Errors and retries go to middleware (`ToolErrorMiddleware`, `ToolRetryMiddleware`, `ModelRetryMiddleware`).
-  - Watching what an agent does is a middleware hook, not code that picks through its stream.
+- **The claim agent's graph (LangGraph 1.x):**
+  - A node does one job, and may run again after a restart. Whatever it changes must be safe to repeat, and nothing goes before an `interrupt()` that isn't.
+  - Edges choose the way from the state alone. The state's facts about a claim come from the backend, never from the model's words.
+- **The dispatcher (LangGraph 1.x):**
+  - It has no model and saves nothing: each claim saves its own progress, on its own thread.
+  - Retries go to the worker's `RetryPolicy`, and its `error_handler` keeps one claim's error from stopping the others.
+- **The improver (LangChain 1.x `create_agent`):**
+  - It only ever proposes. Only `decide_proposal` in `backend/rounds.py` makes a version, from the text a handler saw and approved.
+  - What it is allowed to do is in the backend and its middleware, never only in its instructions or its recipe.
+  - Its tools say what the backend answered. A tool that proposes waits for a handler through `HumanInTheLoopMiddleware`.
+- **LangChain 1.x:** use its own errors, retries and `ToolNode` before writing any.
 - **The backend:**
-  - `main.py` only puts the app together, with one router for each part: `claims.py`, `runs.py` and `records.py`.
-  - The rules for working a claim live in `claims.py`, and every change to a claim's status goes through `set_status`.
-  - Every `INSERT` names its columns.
-- **The dashboard:** `api.ts` holds the API's types, paths and calls, and `labels.ts` holds every word shown for a code the API returns.
+  - `main.py` only puts the app together, with one router for each part: `claims.py`, `runs.py`, `evaluations.py`, `records.py`, `payout.py`, `work.py`, `configuration.py`, `settings.py`, `rounds.py` and `auth.py`. `scoring.py` holds the measures and our rule as plain functions, `spending.py` a round's costs, and `judge.py` the only call to the judge.
+  - An action a handler takes gets the handler from the token, through `auth.py`, never from the request.
+  - A round's stage is worked out from its records each time it is read, never saved.
+  - The rules for working a claim live in `claims.py`, and every change to a claim's status goes through `set_status`. Each change locks the claim, checks it and writes in one transaction.
+  - Queries are SQLAlchemy Core on the tables in `tables.py`, never SQL text, so each works on SQLite and Postgres.
+- **The dashboard:** `api.ts` holds the API's types, paths and calls, `labels.ts` holds every word shown for a code the API returns, and `auth.ts` the sign-in. Every page starts with `PageHeader` and shows `PageState` until it has loaded, and an action that changes the agent or a setting asks first through `ConfirmDialog`.
 
 ## Agent instructions
 
@@ -47,7 +61,9 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
 
 Some of these rules are checked on every commit. Add a check when a review finds a new kind of problem that a check could catch.
 
-- `agent/tests/test_structure.py`: an HTTP client and the API's paths only in `api.py`, tools only in `tools.py`, agents and the model only in `harness.py`.
-- `backend/tests/test_structure.py`: a claim's status changes in one place, and every `INSERT` names its columns.
+- `agent/tests/test_structure.py`: an HTTP client only in `api.py`, the API's paths only there and in `improver_api.py`, tools only in `tools.py` and `improver.py`, the claim agent's graph, the checkpointer and the model only in `harness.py`, the web service only in `service.py`, the dispatcher using nothing of the harness but `run_claim`, the sign-off limit nowhere in the agent, and the answer key, the scores and the improver's client nowhere the claim agent can reach.
+- `backend/tests/test_structure.py`: a claim's status changes in one place, the engine is made only in `db.py`, the handlers' decisions are read only in `evaluations.py`, and there is no SQL text.
 - `test_instructions_give_a_goal_not_a_script` in `backend/tests/test_workflow.py`: each set of instructions has a goal and no numbered steps.
 - The ESLint rule in `eslint.config.js`: no API path outside `dashboard/src/api.ts` and `e2e/api.ts`.
+- `dashboard/src/pages.test.tsx`: every route has a page header that says what it is for, and says what to do when it can't load.
+- `e2e/look.spec.ts`: in light and dark mode, no page scrolls sideways and its text can be read, and the queue stays still as it refreshes.

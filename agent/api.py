@@ -9,9 +9,27 @@ TIMEOUT = 30
 
 Document = Literal["policy-wording", "claims-manual"]
 DecisionKind = Literal["approve", "decline", "refer"]
+Benefit = Literal[
+    "trip_cancellation",
+    "trip_interruption",
+    "trip_delay",
+    "baggage_delay",
+    "baggage",
+    "passport",
+    "emergency_medical",
+]
+LineKind = Literal[
+    "item", "electronics", "cash", "expense", "hotel", "meals_without_receipts"
+]
 Json = dict[str, Any]
 
-client = httpx.Client(base_url=BASE_URL, timeout=TIMEOUT)
+# The service may start before the backend, so a refused connection is tried again.
+# The backend closes an idle connection after 5 seconds, so we let go of it first.
+client = httpx.Client(
+    base_url=BASE_URL,
+    timeout=TIMEOUT,
+    transport=httpx.HTTPTransport(retries=3, limits=httpx.Limits(keepalive_expiry=2)),
+)
 
 
 class Refused(Exception):
@@ -30,16 +48,6 @@ def call(method: str, path: str, body: Json | None = None) -> Any:
     return response.raise_for_status().json()
 
 
-def list_claims() -> list[Json]:
-    """The claims queue, with each claim's status and decision."""
-    return call("GET", "/claims")
-
-
-def waiting_claims() -> list[Json]:
-    """The claims waiting in the queue, in order."""
-    return [claim for claim in list_claims() if claim["status"] == "waiting"]
-
-
 def get_claim(claim_id: str) -> Json:
     """A claim in full, with its decision, sign-off and payment."""
     return call("GET", f"/claims/{claim_id}")
@@ -48,6 +56,14 @@ def get_claim(claim_id: str) -> Json:
 def get_policy(policy_id: str) -> Json:
     """A policy: its plan, add-ons, purchase date, trip and travelers."""
     return call("GET", f"/policies/{policy_id}")
+
+
+def calculate_payout(
+    policy_id: str, benefit: Benefit, lines: list[Json], paid_by_others: float
+) -> Json:
+    """The payout on an approved claim, with the calculation behind it."""
+    claimed = {"benefit": benefit, "lines": lines, "paid_by_others": paid_by_others}
+    return call("POST", f"/policies/{policy_id}/payout", claimed)
 
 
 def get_customer(customer_id: str) -> Json:
@@ -65,20 +81,47 @@ def read_section(document: Document, number: int) -> Json:
     return call("GET", f"/documents/{document}/sections/{number}")
 
 
-def get_instructions() -> dict[str, str]:
-    """The agent's instructions: for running the queue and for working a claim."""
-    return call("GET", "/instructions")
+def get_configuration() -> Json:
+    """The claim agent's current version: its instructions, model and effort."""
+    return call("GET", "/configuration")
 
 
-def start_claim(claim_id: str) -> Json:
-    """Mark a waiting claim as in progress."""
-    return call("POST", f"/claims/{claim_id}/start")
+def get_version(version: int) -> Json:
+    """One version of the claim agent: its instructions, model and effort."""
+    return call("GET", f"/versions/{version}")
 
 
-def add_step(claim_id: str, thread_id: str, kind: str, name: str, content: str) -> None:
+def start_claim(claim_id: str, thread_id: str) -> Json:
+    """Mark a waiting claim as in progress, on the thread that holds this try."""
+    return call("POST", f"/claims/{claim_id}/start", {"thread_id": thread_id})
+
+
+def step(thread_id: str, kind: str, name: str, content: str) -> Json:
+    """One step the agent took, as the backend records it."""
+    return {"thread_id": thread_id, "kind": kind, "name": name, "content": content}
+
+
+def add_step(claim_id: str, step: Json) -> None:
     """Record one step the agent took on a claim."""
-    step = {"thread_id": thread_id, "kind": kind, "name": name, "content": content}
     call("POST", f"/claims/{claim_id}/steps", step)
+
+
+def start_work(claim_id: str, run_id: int | None) -> int:
+    """Start a stretch of work on a claim, in a run or none, and return its id."""
+    return call("POST", f"/claims/{claim_id}/work", {"run_id": run_id})["work_id"]
+
+
+def add_model_call(
+    work_id: int, tokens_in: int, tokens_out: int, cost: float, steps: list[Json]
+) -> None:
+    """Record a model call's tokens and cost, with the steps of its reply."""
+    used = {"tokens_in": tokens_in, "tokens_out": tokens_out, "cost": cost}
+    call("POST", f"/work/{work_id}/model-calls", {**used, "steps": steps})
+
+
+def finish_work(work_id: int) -> None:
+    """End a stretch of work on a claim."""
+    call("POST", f"/work/{work_id}/finish")
 
 
 def fail_claim(claim_id: str, thread_id: str, reason: str) -> Json:
@@ -112,16 +155,28 @@ def pay_claim(claim_id: str, amount: float) -> Json:
     return call("POST", f"/claims/{claim_id}/payment", {"amount": amount})
 
 
-def start_run(cap: int) -> int:
-    """Start a run of the queue and return its id."""
-    return call("POST", "/runs", {"cap": cap})["run_id"]
+def start_dispatch(agents: int) -> Json:
+    """Start a dispatch of the queue, and return it with the claims it works."""
+    return call("POST", "/dispatches", {"agents": agents})
 
 
-def save_todos(run_id: int, todos: list[Any]) -> None:
-    """Save a run's to-do list as it now stands."""
-    call("PUT", f"/runs/{run_id}/todos", {"todos": todos})
+def start_evaluation(agents: int, claim_set: str, tiny: bool) -> Json:
+    """Start an evaluation, and return it with the copies it works."""
+    chosen = {"agents": agents, "claim_set": claim_set, "tiny": tiny}
+    return call("POST", "/evaluations", chosen)
 
 
-def finish_run(run_id: int, outcome: str, summary: str) -> None:
-    """Record how a run ended, finished or stopped, and its summary."""
-    call("POST", f"/runs/{run_id}/finish", {"outcome": outcome, "summary": summary})
+def get_run(run_id: int) -> Json:
+    """A run with its claims, in the order to work them."""
+    return call("GET", f"/runs/{run_id}")
+
+
+def finish_run(run: Json) -> None:
+    """Record that a run worked all its claims. The backend grades an evaluation."""
+    part = "evaluations" if run["kind"] == "evaluation" else "runs"
+    call("POST", f"/{part}/{run['run_id']}/finish")
+
+
+def stop_runs(why: str) -> None:
+    """Mark any run still running as stopped, and say why."""
+    call("POST", "/runs/stop", {"why": why})

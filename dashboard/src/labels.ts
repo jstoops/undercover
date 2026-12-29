@@ -1,5 +1,19 @@
 /** The words the dashboard shows for the codes the API returns. */
-import type { DecisionKind, RunStatus, Status, TodoStatus } from "./api";
+import type {
+  ClaimSet,
+  DecisionKind,
+  DiffLine,
+  Evaluation,
+  Letter,
+  ProposalKind,
+  ProposalStatus,
+  RunStatus,
+  Settings,
+  Stage,
+  Status,
+  VersionStatus,
+} from "./api";
+import type { Theme } from "./theme";
 
 export const STATUS_LABELS: Record<Status, string> = {
   waiting: "Waiting",
@@ -10,21 +24,26 @@ export const STATUS_LABELS: Record<Status, string> = {
 };
 
 export const DECISION_LABELS: Record<DecisionKind, string> = {
-  approve: "Approve",
-  decline: "Decline",
-  refer: "Refer",
+  approve: "Approved",
+  decline: "Declined",
+  refer: "Referred",
 };
+
+export const CLAIM_SET_LABELS: Record<ClaimSet, string> = {
+  evaluation: "Evaluation set",
+  held_out: "Held-out set",
+};
+
+/** What an evaluation worked, such as "Held-out set, tiny claims". */
+export function claimsWorked(evaluation: Evaluation): string {
+  const set = CLAIM_SET_LABELS[evaluation.claim_set];
+  return evaluation.tiny ? `${set}, tiny claims` : set;
+}
 
 export const RUN_LABELS: Record<RunStatus, string> = {
   running: "Running",
   finished: "Finished",
   stopped: "Stopped",
-};
-
-export const TODO_LABELS: Record<TodoStatus, string> = {
-  pending: "To do",
-  in_progress: "In progress",
-  completed: "Done",
 };
 
 /** The documents the agent looks up, by the name a step gives them. */
@@ -40,6 +59,73 @@ export const TOOL_LABELS: Partial<Record<string, string>> = {
   get_customer: "Read the customer's claim history",
   list_sections: "Looked up the contents",
   read_section: "Read a section",
+  calculate_payout: "Worked out the payout",
   decide_claim: "Recorded the decision",
-  pay_claim: "Asked to pay",
+  pay_claim: "Paid the claim",
+};
+
+/** Where a version stands once it isn't the current one. */
+export const VERSION_LABELS: Record<VersionStatus, string> = {
+  testing: "Being tested",
+  kept: "Earlier version",
+  rolled_back: "Rolled back",
+  abandoned: "Not finished",
+};
+
+export const DIFF_LABELS: Record<DiffLine["kind"], string> = {
+  added: "Added",
+  removed: "Removed",
+  same: "Unchanged",
+};
+
+export const SETTING_LABELS: Record<keyof Settings, string> = {
+  approval_limit: "Approval limit",
+  accuracy_floor: "Lowest accuracy",
+  grade_floor: "Lowest grade",
+  accuracy_noise: "Noise in accuracy",
+  grade_noise: "Noise in the grade",
+  cost_noise: "Noise in cost per claim",
+  seconds_noise: "Noise in time per claim",
+  accuracy_tolerance: "Tolerance on accuracy",
+  grade_tolerance: "Tolerance on the grade",
+  cost_tolerance: "Tolerance on cost per claim",
+  seconds_tolerance: "Tolerance on time per claim",
+  round_limit: "Spending limit for a round",
+  evaluation_agents: "Claim agents at once",
+};
+
+export const THEME_LABELS: Record<Theme, string> = {
+  system: "Same as the computer",
+  light: "Light",
+  dark: "Dark",
+};
+
+/** What each of the judge's letters means, beside the handler's reason. */
+export const LETTER_LABELS: Record<Letter, string> = {
+  A: "The handler's grounds and section, clearly better expressed",
+  B: "The same grounds and section as the handler",
+  C: "Partly the same as the handler",
+  F: "Different grounds from the handler, or no decision",
+};
+
+export const STAGE_LABELS: Record<Stage, string> = {
+  first_evaluations: "First evaluations",
+  improving: "The improver is working",
+  change_waiting: "A change waits for approval",
+  evaluations: "Evaluations",
+  recipe_waiting: "A recipe waits for approval",
+  finished: "Finished",
+  stopped: "Stopped",
+};
+
+export const PROPOSAL_LABELS: Record<ProposalKind, string> = {
+  change: "Change to the agent",
+  recipe: "Change to the recipe",
+};
+
+export const ANSWER_LABELS: Record<ProposalStatus, string> = {
+  waiting: "Waiting",
+  approved: "Approved",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
 };

@@ -1,8 +1,8 @@
-import { useState, type SyntheticEvent } from "react";
-import { paths, postJson, type Claim } from "./api";
+import { paths, type Claim } from "./api";
 import { DecisionBadge } from "./Badges";
 import { dateTime, money } from "./format";
-import { useApi } from "./useApi";
+import { useHandler } from "./useHandler";
+import { useSubmit } from "./useSubmit";
 
 interface Props {
   claim: Claim;
@@ -57,6 +57,7 @@ export function DecisionPanel({ claim, onSignedOff }: Readonly<Props>) {
 
 function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
   const { payment, sign_off: signOff } = claim;
+  const limit = claim.decision?.approval_limit ?? 0;
   return (
     <>
       {signOff && (
@@ -71,70 +72,55 @@ function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
           <span className="mono">{dateTime(payment.paid_at)}</span>.
         </p>
       )}
-      {claim.status === "awaiting_sign_off" && (
+      {claim.status === "awaiting_sign_off" && claim.evaluation_id && (
+        <p>
+          A payout over {money(limit)} needs a handler's sign-off, so the
+          agent's work on this copy ends here.
+        </p>
+      )}
+      {claim.status === "awaiting_sign_off" && !claim.evaluation_id && (
         <>
           <p className="alert">
             The payment is held until a handler signs off, because the payout is
-            over $1,000.
+            over {money(limit)}.
           </p>
-          <SignOffForm claimId={claim.claim_id} onSignedOff={onSignedOff} />
+          <SignOff claimId={claim.claim_id} onSignedOff={onSignedOff} />
         </>
       )}
-      {claim.status === "decided" &&
-        claim.decision?.decision === "approve" &&
-        !payment && <p>Not paid yet.</p>}
+      {claim.status === "in_progress" && <p>The agent is paying this claim.</p>}
     </>
   );
 }
 
-function SignOffForm({
+/** Lets a handler sign off a held payout, or says why this one can't. */
+function SignOff({
   claimId,
   onSignedOff,
 }: Readonly<{ claimId: string; onSignedOff: () => void }>) {
-  const { data: handlers } = useApi(paths.handlers, false);
-  const [handlerId, setHandlerId] = useState("");
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-
-  async function signOff(event: SyntheticEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(undefined);
-    try {
-      await postJson(paths.signOff(claimId), { handler_id: handlerId });
-      onSignedOff();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const handler = useHandler();
+  const { busy, error, submit } = useSubmit(
+    paths.signOff(claimId),
+    onSignedOff,
+  );
+  if (!handler.can_approve_over_limit)
+    return (
+      <p>
+        You can't sign it off, because your role doesn't cover payouts over the
+        limit. Ask a senior handler to open this claim.
+      </p>
+    );
   return (
     <form
-      className="sign-off"
+      className="form"
       onSubmit={(event) => {
-        void signOff(event);
+        event.preventDefault();
+        void submit({});
       }}
     >
-      <label htmlFor="handler">Handler</label>
-      <select
-        id="handler"
-        value={handlerId}
-        onChange={(event) => {
-          setHandlerId(event.target.value);
-        }}
-      >
-        <option value="">Choose a handler</option>
-        {handlers?.map((handler) => (
-          <option key={handler.handler_id} value={handler.handler_id}>
-            {handler.name}
-          </option>
-        ))}
-      </select>
-      <button type="submit" disabled={busy || handlerId === ""}>
-        Sign off and pay
+      <button type="submit" disabled={busy}>
+        Sign off
       </button>
+      <span>You sign it off as {handler.name}.</span>
       {error && (
         <p role="alert" className="alert">
           {error}

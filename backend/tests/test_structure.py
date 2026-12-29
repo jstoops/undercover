@@ -9,14 +9,37 @@ SOURCE = {
 }
 
 
+def homes(pattern):
+    """The modules that match a pattern, once for each match."""
+    return [name for name, text in SOURCE.items() for _ in re.findall(pattern, text)]
+
+
 def test_a_claims_status_changes_in_one_place():
-    found = [
-        name for name, text in SOURCE.items() if "UPDATE claims SET status" in text
-    ]
-    assert found == ["claims.py"]
-    assert SOURCE["claims.py"].count("UPDATE claims SET status") == 1
+    assert homes(r"\bstatus=") == ["claims.py"]
+    assert homes(r"update\(claims\)") == ["claims.py"]
 
 
-def test_every_insert_names_its_columns():
-    for name, text in SOURCE.items():
-        assert not re.search(r"INSERT INTO \w+ VALUES", text), name
+def test_the_answer_key_has_one_reader():
+    assert set(homes(r"handler_decisions")) == {
+        "evaluations.py",
+        "seed.py",
+        "tables.py",
+    }
+    assert set(homes(r"evals/")) == {"seed.py"}
+
+
+def test_the_judge_is_called_in_one_place():
+    assert set(homes(r"OpenRouter\(|decisions\.create")) == {"judge.py"}
+    assert set(homes(r"OPENROUTER")) == {"judge.py"}
+
+
+def test_the_agents_version_holds_no_scores():
+    text = SOURCE["configuration.py"]
+    assert not re.search(r"scoring|evaluations|grade", text)
+
+
+def test_one_way_to_reach_the_database_and_the_agent():
+    assert set(homes(r"create_engine\(")) == {"db.py"}
+    assert set(homes(r"httpx\.Client\(")) == {"agent_service.py"}
+    assert homes(r"sqlite3|\btext\(") == []
+    assert homes(r"execute\(\s*f?\"") == []

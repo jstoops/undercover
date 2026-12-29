@@ -11,9 +11,18 @@ def operations():
                 yield f"{method.upper()} {path}", operation, schema
 
 
-def body_schema(operation, schema):
-    ref = operation["requestBody"]["content"]["application/json"]["schema"]["$ref"]
-    return schema["components"]["schemas"][ref.split("/")[-1]]
+def input_schemas(node, schemas):
+    """Every object schema an input is made of, however deeply nested."""
+    if isinstance(node, list):
+        for item in node:
+            yield from input_schemas(item, schemas)
+    elif isinstance(node, dict):
+        if "$ref" in node:
+            yield from input_schemas(schemas[node["$ref"].split("/")[-1]], schemas)
+        if "properties" in node:
+            yield node
+        for value in node.values():
+            yield from input_schemas(value, schemas)
 
 
 def test_every_operation_has_an_id_and_a_one_line_docstring():
@@ -30,5 +39,7 @@ def test_no_operation_has_optional_inputs():
             assert parameter["required"], f"{name} {parameter['name']}"
         if "requestBody" in operation:
             assert operation["requestBody"]["required"], name
-            body = body_schema(operation, schema)
-            assert set(body.get("required", [])) == set(body["properties"]), name
+            schemas = schema["components"]["schemas"]
+            for body in input_schemas(operation["requestBody"], schemas):
+                required = set(body.get("required", []))
+                assert required == set(body["properties"]), f"{name} {body['title']}"
