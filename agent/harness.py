@@ -11,9 +11,8 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import Context
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
-from threading import Lock
 from typing import Annotated, Any, TypedDict, cast
 
 import httpx
@@ -43,7 +42,7 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolInvocationError
 from langgraph.runtime import get_runtime
-from langgraph.types import Command, RetryPolicy, interrupt
+from langgraph.types import Command, RetryPolicy
 from openai import APIStatusError
 from psycopg import Connection
 from psycopg.rows import DictRow, dict_row
@@ -241,18 +240,20 @@ def check(state: ClaimState) -> dict[str, Any]:
     }
 
 
-def approval(state: ClaimState) -> None:
-    """Wait for a handler to sign off a payout, unless the backend says one has."""
-    if api.get_claim(state["claim_id"])["status"] == "awaiting_sign_off":
-        interrupt({"claim_id": state["claim_id"], "payout": state["payout"]})
-
-
 def pay(state: ClaimState, config: RunnableConfig) -> None:
-    """Pay the claim; the backend pays it once, however often this runs."""
+    """Pay the claim; the backend pays it once, however often this runs.
+
+    A handler signs it off instead if the approval limit fell since the decision.
+    """
     amount = state["payout"]
     record(state, config, "tool_call", "pay_claim", json.dumps({"amount": amount}))
-    payment = api.pay_claim(state["claim_id"], amount)["payment"]
-    record(state, config, "tool_result", "pay_claim", json.dumps(payment))
+    try:
+        answer = api.pay_claim(state["claim_id"], amount)["payment"]
+    except api.Refused as refused:
+        if api.get_claim(state["claim_id"])["status"] != "awaiting_sign_off":
+            raise
+        answer = {"detail": refused.detail}
+    record(state, config, "tool_result", "pay_claim", json.dumps(answer))
 
 
 def last_calls(state: ClaimState) -> list[str]:
@@ -272,12 +273,11 @@ def after_tools(state: ClaimState) -> str:
 
 
 def after_check(state: ClaimState) -> str:
-    """Pay an approval, after a handler's sign-off if the backend wants one."""
+    """Pay an approval, unless it waits for a handler, whose sign-off pays it."""
     if state["decision"] is None:
         return "agent"
-    if state["status"] == "awaiting_sign_off":
-        return "approval"
-    return "pay" if state["decision"] == "approve" else END
+    held = state["status"] == "awaiting_sign_off"
+    return "pay" if state["decision"] == "approve" and not held else END
 
 
 def with_retries(model: Runnable[Any, Any]) -> Runnable[Any, Any]:
@@ -347,17 +347,13 @@ def claim_graph(model: BaseChatModel, new_model: NewModel) -> ClaimGraph:
     builder.add_node("agent", agent)
     builder.add_node("tools", run_tools)
     builder.add_node("check", check)
-    builder.add_node("approval", approval)
     builder.add_node("pay", pay)
     builder.add_edge(START, "screen")
     builder.add_conditional_edges("screen", after_screen, ["refer", "agent"])
     builder.add_edge("refer", END)
     builder.add_conditional_edges("agent", after_agent, ["tools", END])
     builder.add_conditional_edges("tools", after_tools, ["check", "agent"])
-    builder.add_conditional_edges(
-        "check", after_check, ["agent", "approval", "pay", END]
-    )
-    builder.add_edge("approval", "pay")
+    builder.add_conditional_edges("check", after_check, ["agent", "pay", END])
     builder.add_edge("pay", END)
     return builder
 
@@ -418,43 +414,22 @@ class ClaimAgent:
     Each claim is worked by the version of the agent that its run uses.
 
     Each claim run gets a saver of its own, because a saver holds a lock around every
-    read and write. Each claim has a lock, so a dispatch and a sign-off never work
-    the same claim at once.
+    read and write.
     """
 
     new_model: NewModel
     new_saver: Callable[[], Saver]
     callbacks: list[BaseCallbackHandler]
-    locks: dict[str, Lock] = field(default_factory=dict)
-
-    def lock(self, claim_id: str) -> Lock:
-        """Return the claim's lock, the same one every time."""
-        return self.locks.setdefault(claim_id, Lock())
 
     def run_claim(self, claim_id: str, run: api.Json | None) -> bool:
         """Carry on a claim in progress or start a waiting one, in a run or none.
 
         Return whether the claim failed and went back to the queue for another try. A
         rate limit or a timeout is raised, for the caller to wait and carry on, and
-        so is OutOfCredit, for the caller to stop. A claim that is already being
-        worked is skipped.
+        so is OutOfCredit, for the caller to stop.
         """
-        lock = self.lock(claim_id)
-        if not lock.acquire(blocking=False):
-            print(f"{claim_id}: already being worked, so skipped", flush=True)
-            return False
-        try:
-            claim = self.pick_up(claim_id)
-            return claim is not None and self.work(claim, run)
-        finally:
-            lock.release()
-
-    def pay_signed_off(self, claim_id: str) -> None:
-        """Pay a claim if that is all it needs, once a dispatch has let go of it."""
-        with self.lock(claim_id):
-            claim = api.get_claim(claim_id)
-            if claim["status"] == "in_progress" and claim["decision"]:
-                self.work(claim, None)
+        claim = self.pick_up(claim_id)
+        return claim is not None and self.work(claim, run)
 
     def pick_up(self, claim_id: str) -> api.Json | None:
         """Read a claim in progress, or start a waiting one on a thread of its own."""
@@ -488,7 +463,7 @@ class ClaimAgent:
             reason = error or "the agent finished without recording a decision"
             claim = api.fail_claim(claim_id, thread_id, reason)
             print(failure(claim, reason), flush=True)
-        if claim["evaluation_id"]:  # Nobody signs off a copy or carries it on.
+        if claim["evaluation_id"]:  # Nobody carries a copy on.
             self.new_saver().delete_thread(thread_id)
         return claim["status"] == "waiting"
 
@@ -509,10 +484,8 @@ class ClaimAgent:
             checkpointer=self.new_saver()
         )
         saved = graph.get_state(config)
-        if saved.created_at is None:
-            given = first_input(claim, version["instructions"])
-        else:
-            given = Command(resume=claim["sign_off"]) if saved.interrupts else None
+        new = saved.created_at is None
+        given = first_input(claim, version["instructions"]) if new else None
         # A clean context: under the dispatcher this would run as a child of its
         # worker, and Langfuse gives a session only to a top-level run.
         Context().run(graph.invoke, given, config, context=work, durability="sync")

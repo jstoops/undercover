@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from sqlalchemy import inspect
 
 from backend import (
+    agent_api,
     auth,
     claims,
     configuration,
@@ -33,6 +34,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="UnderCover", lifespan=lifespan)
 for routes in (
+    agent_api.shared_routes,
     auth.handler_routes,
     claims.agent_routes,
     claims.shared_routes,

@@ -54,7 +54,7 @@ AGENT_ONLY = {
     "stop_rounds",
     "stop_runs",
 }
-AGENT_OR_HANDLER = {"get_claim", "get_policy"}
+AGENT_OR_HANDLER = {"get_agent_api", "get_claim", "get_policy"}
 HANDLER_ONLY = {
     "change_settings",
     "get_current_dispatch",

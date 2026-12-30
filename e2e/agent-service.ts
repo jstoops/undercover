@@ -2,8 +2,7 @@ import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 
 // Stands in for the agent's service: it notes each request the backend makes, to
-// pick a claim back up or to start a run, and a GET lists them. It never works a
-// claim.
+// start a run or answer a proposal, and a GET lists them. It never works a claim.
 
 const asked: { path: string; body: unknown }[] = [];
 

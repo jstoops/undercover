@@ -1,6 +1,5 @@
-"""The agent's service: the backend's calls to it, to start work and pay claims."""
+"""The agent's service: the backend's calls to it, to start work."""
 
-import logging
 import os
 from typing import Any
 
@@ -13,21 +12,12 @@ DEFAULT_ADDRESS = "http://127.0.0.1:8002"
 TIMEOUT = 15
 
 client = httpx.Client(timeout=TIMEOUT)
-logger = logging.getLogger(__name__)
 
 
-def post(path: str, body: dict[str, Any] | None = None) -> httpx.Response:
+def post(path: str, body: dict[str, Any]) -> httpx.Response:
     """Send the service a request, at UNDERCOVER_AGENT or its usual address."""
     address = os.getenv("UNDERCOVER_AGENT", DEFAULT_ADDRESS)
     return client.post(f"{address}{path}", json=body)
-
-
-def resume_claim(claim_id: str) -> None:
-    """Ask the agent to pick a claim back up; the next dispatch does if this can't."""
-    try:
-        post(f"/claims/{claim_id}/resume").raise_for_status()
-    except httpx.HTTPError as error:
-        logger.warning("The next dispatch will pay %s: %r", claim_id, error)
 
 
 def ask(path: str, body: dict[str, Any]) -> None:

@@ -1,7 +1,7 @@
 import re
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
 from backend.db import engine
 from backend.tables import payments
@@ -199,30 +199,81 @@ def test_exactly_the_limit_pays_without_sign_off(client):
     assert pay(client, "CLM-1002", 1000).status_code == 200
 
 
+OVER_LIMIT = (403, "A payment over $1,000.00 needs a handler's sign-off")
+
+
+def answer(response):
+    return response.status_code, response.json()["detail"]
+
+
+def set_limit(client, limit):
+    values = client.get("/api/settings").json()["values"]
+    changed = client.put("/api/settings", json=values | {"approval_limit": limit})
+    assert changed.status_code == 200
+
+
+def payments_made():
+    with engine().connect() as db:
+        return db.execute(select(func.count()).select_from(payments)).scalar()
+
+
 def test_payment_over_the_limit_waits_for_sign_off(client):
     assert approved(client, "CLM-1003", 1500).json()["status"] == "awaiting_sign_off"
-    refused = pay(client, "CLM-1003", 1500)
-    assert refused.status_code == 403
-    assert "held until a handler signs off" in refused.json()["detail"]
-    assert pay(client, "CLM-1003", 900).status_code == 403
+    assert answer(pay(client, "CLM-1003", 1500)) == OVER_LIMIT
+    held = pay(client, "CLM-1003", 900)
+    assert held.status_code == 403
+    assert "held until a handler signs it off" in held.json()["detail"]
     claim = client.get("/api/claims/CLM-1003").json()
     assert claim["payment"] is None
     assert claim["status"] == "awaiting_sign_off"
 
 
-def test_a_sign_off_lets_the_agent_pay(client):
+def test_a_payment_over_the_limit_gets_one_answer_on_any_claim(client):
+    start(client, "CLM-1002")
+    approved(client, "CLM-1003", 1500)
+    sign_off(client, "CLM-1003")
+    before = client.get("/api/claims").json()
+    for claim_id in ("CLM-1001", "CLM-1002", "CLM-1003", "CLM-9999"):
+        assert answer(pay(client, claim_id, 1500)) == OVER_LIMIT
+    assert client.get("/api/claims").json() == before
+    set_limit(client, 2000)
+    assert pay(client, "CLM-1001", 1500).status_code == 409
+    assert "over $2,000.00" in pay(client, "CLM-1001", 2000.01).json()["detail"]
+
+
+def test_a_sign_off_pays_the_claim_once(client):
     approved(client, "CLM-1003", 1500)
     signed = sign_off(client, "CLM-1003").json()
-    assert signed["status"] == "in_progress"
+    assert signed["status"] == "decided"
     assert signed["sign_off"]["handler_id"] == "HND-01"
     assert signed["sign_off"]["handler_name"] == "Dana Whitfield"
-    assert signed["payment"] is None
+    assert signed["payment"]["amount"] == 1500
+    assert signed["payment"]["signed_off_by"] == "HND-01"
+    assert signed["payment"]["signed_off_at"] == signed["sign_off"]["signed_off_at"]
     assert sign_off(client, "CLM-1003").status_code == 409
-    claim = pay(client, "CLM-1003", 1500).json()
-    assert claim["status"] == "decided"
-    assert claim["payment"]["amount"] == 1500
-    assert claim["payment"]["signed_off_by"] == "HND-01"
-    assert claim["payment"]["signed_off_at"] == signed["sign_off"]["signed_off_at"]
+    assert payments_made() == 1
+    assert client.get("/api/claims/CLM-1003").json() == signed
+
+
+def test_a_limit_that_falls_before_the_payment_has_a_handler_sign_it_off(client):
+    assert approved(client, "CLM-1001", 800).json()["status"] == "in_progress"
+    approved(client, "CLM-1002", 300)
+    set_limit(client, 500)
+    assert "over $500.00" in pay(client, "CLM-1001", 800).json()["detail"]
+    held = client.get("/api/claims/CLM-1001").json()
+    assert (held["status"], held["payment"]) == ("awaiting_sign_off", None)
+    assert held["decision"]["approval_limit"] == 500
+    assert sign_off(client, "CLM-1001").json()["payment"]["amount"] == 800
+    assert pay(client, "CLM-1002", 800).status_code == 403
+    assert client.get("/api/claims/CLM-1002").json()["status"] == "in_progress"
+    assert pay(client, "CLM-1002", 300).status_code == 200
+
+
+def test_a_limit_that_rises_still_leaves_a_held_payout_to_a_handler(client):
+    approved(client, "CLM-1003", 1500)
+    set_limit(client, 2000)
+    assert pay(client, "CLM-1003", 1500).status_code == 403
+    assert sign_off(client, "CLM-1003").json()["payment"]["amount"] == 1500
 
 
 def test_payment_must_be_the_payout(client):

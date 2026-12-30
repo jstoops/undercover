@@ -3,7 +3,7 @@
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
-from agent import api, harness
+from agent import api
 from agent.tests.stubs import calls, claim_agent, decision, script, work_claim
 
 
@@ -88,22 +88,6 @@ def test_a_step_the_backend_saved_is_not_done_twice(backend, saver, monkeypatch,
     assert after["status"] == "decided"
     assert after["decision"] == before["decision"]
     assert after["payment"]["amount"] == 420
-
-
-def test_a_sign_off_counts_when_the_wait_for_it_was_never_saved(
-    backend, saver, monkeypatch
-):
-    def killed(value):
-        raise KeyboardInterrupt
-
-    agent = claim_agent(script(decide("CLM-1003", payout=3750)), saver)
-    with monkeypatch.context() as patched:
-        patched.setattr(harness, "interrupt", killed)
-        with pytest.raises(KeyboardInterrupt):
-            work_claim("CLM-1003", agent)
-    backend.post("/api/claims/CLM-1003/sign-off")
-    paid = work_claim("CLM-1003", claim_agent(script(), saver))
-    assert paid == "CLM-1003: approve $3,750.00, paid"
 
 
 def test_a_claim_stopped_before_its_first_step_starts_on_its_thread(backend, saver):

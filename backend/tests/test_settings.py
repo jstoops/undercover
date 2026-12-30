@@ -2,7 +2,7 @@ import pytest
 
 from backend.db import read_json
 from backend.tests.stubs import MARCUS, sign_in
-from backend.tests.test_workflow import approved, pay, sign_off
+from backend.tests.test_workflow import approved, pay
 
 
 def values(client):
@@ -74,22 +74,6 @@ def test_a_new_approval_limit_applies_to_the_next_decision(client):
     }
     payout = client.post("/api/claims/CLM-1001/payout", json=claimed).json()
     assert payout["needs_sign_off"] is True
-
-
-def test_a_held_payout_still_needs_its_sign_off_when_the_limit_rises(client):
-    approved(client, "CLM-1003", 1500)
-    change(client, approval_limit=5000)
-    refused = pay(client, "CLM-1003", 1500)
-    assert refused.status_code == 403
-    assert "over $1,000.00" in refused.json()["detail"]
-    assert sign_off(client, "CLM-1003").status_code == 200
-    assert pay(client, "CLM-1003", 1500).status_code == 200
-
-
-def test_a_payout_approved_under_the_old_limit_is_paid_when_it_falls(client):
-    approved(client, "CLM-1001", 900)
-    change(client, approval_limit=100)
-    assert pay(client, "CLM-1001", 900).status_code == 200
 
 
 def test_the_models_allowed(client):

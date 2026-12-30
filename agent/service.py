@@ -1,4 +1,4 @@
-"""The agent's web service: dispatches, evaluations, the improver's rounds and payments.
+"""The agent's web service: dispatches, evaluations and the improver's rounds.
 
 uv run -m agent.service starts it, and the backend calls it.
 """
@@ -136,12 +136,6 @@ def create_app(claims: harness.ClaimAgent) -> FastAPI:
     """Build the service around the claim agent it runs."""
     app = FastAPI(title="The UnderCover Agent", lifespan=lifespan)
     desk = app.state.desk = Desk(claims)
-
-    @app.post("/claims/{claim_id}/resume", operation_id="resume_claim", status_code=202)
-    def resume_claim(claim_id: str, background: BackgroundTasks) -> dict[str, str]:
-        """Pick a signed-off claim back up, after answering."""
-        background.add_task(claims.pay_signed_off, claim_id)
-        return {"claim_id": claim_id}
 
     @app.post("/dispatches", operation_id="begin_dispatch", status_code=202)
     def begin_dispatch(

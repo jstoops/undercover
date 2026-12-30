@@ -1,12 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  addStep,
-  askedOfAgent,
-  decide,
-  pay,
-  readSection,
-  startClaim,
-} from "./api";
+import { addStep, decide, pay, readSection, startClaim } from "./api";
 
 test("a claim's page shows it in full", async ({ page }) => {
   await page.goto("/claims/CLM-1002");
@@ -117,7 +110,10 @@ test("the claim page shows what the agent read", async ({ page, request }) => {
   await expect(taken).toContainText("Read the claims manual, section 7");
 });
 
-test("a handler signs off a held payment", async ({ page, request }) => {
+test("a handler signs off a held payment, which pays it", async ({
+  page,
+  request,
+}) => {
   await startClaim(request, "CLM-1012");
   await decide(request, "CLM-1012", "approve", 1500);
   const payment = await pay(request, "CLM-1012", 1500);
@@ -131,17 +127,13 @@ test("a handler signs off a held payment", async ({ page, request }) => {
   await expect(decision).toContainText(
     "The payment is held until a handler signs off",
   );
-  await page.getByRole("button", { name: "Sign off" }).click();
-  await expect(page.locator(".page-header")).toContainText("In progress");
-  await expect(decision).toContainText("The agent is paying this claim");
-  await expect
-    .poll(() => askedOfAgent(request, "/claims/CLM-1012/resume"))
-    .toHaveLength(1);
-  expect((await pay(request, "CLM-1012", 1500)).ok()).toBe(true);
+  await page.getByRole("button", { name: "Sign off and pay" }).click();
   await expect(page.locator(".page-header")).toContainText("Decided");
   await expect(decision).toContainText("Paid $1,500.00");
   await expect(decision).toContainText("Signed off by Dana Whitfield");
-  await expect(page.getByRole("button", { name: "Sign off" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Sign off and pay" }),
+  ).toHaveCount(0);
 
   await page.getByRole("link", { name: "Back to the queue" }).click();
   await expect(page.getByRole("row", { name: /CLM-1012/ })).toContainText(

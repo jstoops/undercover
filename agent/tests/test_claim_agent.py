@@ -100,27 +100,39 @@ def test_an_approval_over_the_limit_waits_for_a_handler(backend):
     assert steps(backend, "CLM-1003")[-1]["name"] == "record_decision"
 
 
-def test_a_sign_off_resumes_the_claim_and_pays_it_once(backend):
+def test_a_sign_off_pays_and_leaves_the_agent_nothing_to_do(backend):
     saver = InMemorySaver()
-    agent = claim_agent(approve(3750), saver)
-    work_claim("CLM-1003", agent)
-    thread_id = claim(backend, "CLM-1003")["thread_id"]
+    work_claim("CLM-1003", claim_agent(approve(3750), saver))
+    held = "Claim CLM-1003 is waiting for sign-off, so there is nothing to do"
+    assert work_claim("CLM-1003", claim_agent(script(), saver)) == held
     sign_off(backend, "CLM-1003")
-    assert claim(backend, "CLM-1003")["payment"] is None
+    record, taken = claim(backend, "CLM-1003"), steps(backend, "CLM-1003")
+    assert (record["status"], record["payment"]["amount"]) == ("decided", 3750)
     idle = script()
     line = work_claim("CLM-1003", claim_agent(idle, saver))
-    assert line == "CLM-1003: approve $3,750.00, paid"
-    assert idle.seen == []
-    record = claim(backend, "CLM-1003")
-    assert record["status"] == "decided"
-    assert record["thread_id"] == thread_id
-    assert record["payment"]["signed_off_by"] == "HND-01"
-    assert record["payment"]["signed_off_at"] == record["sign_off"]["signed_off_at"]
-    taken = steps(backend, "CLM-1003")
-    assert {s["thread_id"] for s in taken} == {thread_id}
-    assert [s["name"] for s in taken].count("pay_claim") == 2
-    again = work_claim("CLM-1003", claim_agent(script(), saver))
-    assert again == "Claim CLM-1003 is decided, so there is nothing to do"
+    assert line == "Claim CLM-1003 is decided, so there is nothing to do"
+    assert (idle.seen, idle.checked) == ([], [])
+    assert steps(backend, "CLM-1003") == taken
+    assert "pay_claim" not in [step["name"] for step in taken]
+
+
+def test_a_limit_that_falls_before_the_payment_leaves_it_to_a_handler(
+    backend, monkeypatch
+):
+    real_pay = api.pay_claim
+
+    def pay_claim(claim_id, amount):
+        values = backend.get("/api/settings").json()["values"]
+        backend.put("/api/settings", json=values | {"approval_limit": 100})
+        return real_pay(claim_id, amount)
+
+    monkeypatch.setattr(api, "pay_claim", pay_claim)
+    line = work("CLM-1001", approve())
+    assert line == "CLM-1001: approve $420.00, waiting for sign-off"
+    refusal = json.loads(steps(backend, "CLM-1001")[-1]["content"])["detail"]
+    assert refusal == "A payment over $100.00 needs a handler's sign-off"
+    sign_off(backend, "CLM-1001")
+    assert claim(backend, "CLM-1001")["payment"]["amount"] == 420
 
 
 def test_a_refused_decision_goes_back_to_the_model(backend):

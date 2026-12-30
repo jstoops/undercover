@@ -118,7 +118,7 @@ function SignOff({
       }}
     >
       <button type="submit" disabled={busy}>
-        Sign off
+        Sign off and pay
       </button>
       <span>You sign it off as {handler.name}.</span>
       {error && (

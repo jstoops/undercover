@@ -165,7 +165,7 @@ it("shows a held copy with no sign-off form", async () => {
   });
   renderAt("/claims/CLM-100401");
   expect(await screen.findByText(/a copy made for evaluation 4/)).toBeDefined();
-  expect(screen.queryByRole("button", { name: "Sign off" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign off and pay" })).toBeNull();
   expect(
     screen
       .getByRole("link", { name: "Back to evaluation 4" })

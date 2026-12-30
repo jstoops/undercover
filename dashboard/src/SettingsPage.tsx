@@ -178,7 +178,7 @@ function SettingsForm({
         <dl>
           <Setting
             name="approval_limit"
-            hint="A payout over this waits for a senior handler to sign it off. A new limit applies to the decisions made after it."
+            hint="A payout over this waits for a senior handler to sign it off. A new limit applies to the decisions and payments made after it."
             {...fields}
           />
         </dl>

@@ -226,17 +226,17 @@ The check adds its cost and time to every claim. Measures from before it aren't 
 
 **Success criteria**
 
-- [ ] The document has exactly the eight operations, each with its `operation_id` and one-line description, no `servers`, no security entries and no parameter for the key. The payment's one input is `amount`
-- [ ] The eight operations' names and inputs are the same as the course's build has
-- [ ] None of the eight operations' inputs uses `anyOf`, `oneOf` or `allOf`
-- [ ] It answers 401 without the key or a sign-in, and works with either
-- [ ] A payment over the limit gets the same 403, naming the limit, on a claim never approved, a claim that doesn't exist and a claim already paid. After the limit changes in the settings, the refusal follows it
-- [ ] A payment within the limit on a claim that was never approved is refused with a 409
-- [ ] A sign-off pays once and records who signed off and when. A second sign-off gets a 409, and there is one payment. It works with the agent's service away
-- [ ] The agent run again on a signed-off claim makes no payment call and no model call
-- [ ] A claim approved under the old limit and paid after the limit drops waits for a sign-off, and a sign-off pays it
-- [ ] Playwright: Dana signs off a held payment, and the page shows it paid and decided
-- [ ] `npm run check` passes
+- [x] The document has exactly the eight operations, each with its `operation_id` and one-line description, no `servers`, no security entries and no parameter for the key. The payment's one input is `amount`
+- [x] The eight operations' names and inputs are the same as the course's build has
+- [x] None of the eight operations' inputs uses `anyOf`, `oneOf` or `allOf`
+- [x] It answers 401 without the key or a sign-in, and works with either
+- [x] A payment over the limit gets the same 403, naming the limit, on a claim never approved, a claim that doesn't exist and a claim already paid. After the limit changes in the settings, the refusal follows it
+- [x] A payment within the limit on a claim that was never approved is refused with a 409
+- [x] A sign-off pays once and records who signed off and when. A second sign-off gets a 409, and there is one payment. It works with the agent's service away
+- [x] The agent run again on a signed-off claim makes no payment call and no model call
+- [x] A claim approved under the old limit and paid after the limit drops waits for a sign-off, and a sign-off pays it
+- [x] Playwright: Dana signs off a held payment, and the page shows it paid and decided
+- [x] `npm run check` passes
 
 ## Phase 5: Ready for Lambda
 

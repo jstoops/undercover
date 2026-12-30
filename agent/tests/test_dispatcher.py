@@ -11,7 +11,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select, update
 
 from agent import api, dispatcher
-from agent.tests.stubs import ClaimStub, Trace, claim_agent, work_claim
+from agent.tests.stubs import ClaimStub, Trace, claim_agent
 from backend.db import engine
 from backend.tables import claims, work
 
@@ -168,45 +168,15 @@ def test_backend_calls_that_fail_on_one_claim_leave_the_others_alone(
     assert set(statuses.values()) == {"decided"}
 
 
-def test_pays_what_was_signed_off_while_the_service_was_away(queue, backend):
-    queue(1)
-    agent = claim_agent(ClaimStub(actions={"CLM-1001": [("approve", 3750)]}))
-    work_claim("CLM-1001", agent)
-    backend.post("/api/claims/CLM-1001/sign-off")
-    run = dispatch(agent)
-    assert [c["claim_id"] for c in run["claims"]] == ["CLM-1001"]
-    assert claim()["payment"]["signed_off_by"] == "HND-01"
-
-
-def test_skips_a_claim_that_is_being_resumed(queue, capsys):
-    queue(1)
-    api.start_claim("CLM-1001", "the-thread")
-    agent = claim_agent(ClaimStub(actions={}))
-    with agent.lock("CLM-1001"):
-        run = dispatch(agent)
-    assert run["status"] == "finished"
-    assert "CLM-1001: already being worked, so skipped" in capsys.readouterr().out
-    assert claim()["status"] == "in_progress"
-
-
-def test_a_sign_off_waits_for_the_dispatch_to_let_go_and_pays_once(queue, backend):
-    queue(1)
-    agent = claim_agent(ClaimStub(actions={"CLM-1001": [("approve", 3750)]}))
-    work_claim("CLM-1001", agent)
-    backend.post("/api/claims/CLM-1001/sign-off")
-    resume = threading.Thread(target=agent.pay_signed_off, args=["CLM-1001"])
-    with agent.lock("CLM-1001"):
-        resume.start()
-        resume.join(0.3)
-        assert resume.is_alive()
-        assert claim()["payment"] is None
-    resume.join()
+def test_a_dispatch_leaves_a_held_or_signed_off_claim_alone(queue, backend):
+    queue(2)
+    held = {c: [("approve", 3750)] for c in ("CLM-1001", "CLM-1002")}
+    agent = claim_agent(ClaimStub(actions=held))
     dispatch(agent)
-    agent.pay_signed_off("CLM-1001")
-    steps = backend.get("/api/claims/CLM-1001/steps").json()
-    paid = [s for s in steps if (s["kind"], s["name"]) == ("tool_result", "pay_claim")]
-    assert len(paid) == 1
-    assert claim()["payment"]["amount"] == 3750
+    backend.post("/api/claims/CLM-1001/sign-off")
+    assert dispatch(agent)["claims"] == []
+    assert claim()["payment"]["signed_off_by"] == "HND-01"
+    assert claim("CLM-1002")["status"] == "awaiting_sign_off"
 
 
 def test_a_dispatch_with_nothing_to_work_finishes(queue):

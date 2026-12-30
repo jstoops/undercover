@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, HTTPException
 from sqlalchemy import (
     ColumnElement,
     Connection,
@@ -15,9 +15,8 @@ from sqlalchemy import (
     update,
 )
 
-from backend import agent_service
 from backend.auth import AGENT_ONLY, AGENT_OR_HANDLER, HANDLER_ONLY, Senior
-from backend.db import Db, StatementDb, found, now
+from backend.db import Db, StatementDb, found, now, one
 from backend.models import (
     Claim,
     ClaimSummary,
@@ -251,19 +250,15 @@ def require_undecided(claim: Claim) -> None:
 
 
 def require_payable(claim: Claim, amount: float) -> None:
-    """Refuse a payment the claim's record doesn't allow, such as one held."""
+    """Refuse a payment the claim's record doesn't allow, such as one still held."""
     decision = claim.decision
     if decision is None or decision.decision != "approve":
         raise HTTPException(
             409, f"Claim {claim.claim_id} is not approved, so it can't be paid"
         )
-    # The limit the decision was made under, whatever the setting is now.
-    limit = decision.approval_limit
-    if needs_sign_off(decision.payout, limit) and claim.sign_off is None:
+    if claim.status == "awaiting_sign_off":
         raise HTTPException(
-            403,
-            f"The payout on claim {claim.claim_id} is over {money(limit)}, "
-            "so the payment is held until a handler signs off",
+            403, f"Claim {claim.claim_id} is held until a handler signs it off"
         )
     if cents(amount) != cents(decision.payout):
         raise HTTPException(
@@ -271,32 +266,52 @@ def require_payable(claim: Claim, amount: float) -> None:
         )
 
 
+def add_payment(
+    db: Connection, claim_id: str, amount: float, **signed_off: str
+) -> None:
+    """Pay a claim, which decides it, in the caller's transaction."""
+    paid = {"claim_id": claim_id, "amount": round(amount, 2), "paid_at": now()}
+    db.execute(insert(payments).values(paid | signed_off))
+    set_status(db, claim_id, "decided")
+
+
+def hold_under_limit(db: Connection, claim_id: str, limit: float) -> None:
+    """Have a handler sign off an approval, if the limit fell below it before it paid.
+
+    Nobody would otherwise be asked, since the payment is refused from then on.
+    """
+    if one(db, select(claims).where(claims.c.claim_id == claim_id)) is None:
+        return
+    claim = lock_claim(db, claim_id)
+    if claim.status != "in_progress" or claim.decision is None:
+        return
+    if needs_sign_off(claim.decision.payout, limit):
+        decided = update(decisions).where(decisions.c.claim_id == claim_id)
+        db.execute(decided.values(approval_limit=limit))
+        set_status(db, claim_id, "awaiting_sign_off")
+
+
 @agent_routes.post("/claims/{claim_id}/payment", operation_id="pay_claim")
 def pay_claim(claim_id: str, payment: PaymentInput, db: Db) -> Claim:
-    """Pay an approved payout, once signed off if it is held; a repeat does nothing."""
+    """Pay an approved payout, up to the approval limit; a repeat does nothing."""
     with db.begin():
-        claim = lock_claim(db, claim_id)
-        require_payable(claim, payment.amount)
-        if claim.payment is not None:
-            return claim
-        paid = insert(payments).values(
-            claim_id=claim_id, amount=round(payment.amount, 2), paid_at=now()
-        )
-        if claim.sign_off is not None:
-            paid = paid.values(
-                signed_off_by=claim.sign_off.handler_id,
-                signed_off_at=claim.sign_off.signed_off_at,
-            )
-        db.execute(paid)
-        set_status(db, claim_id, "decided")
-        return load_claim(db, claim_id)
+        limit = current_settings(db).approval_limit
+        if not needs_sign_off(payment.amount, limit):
+            claim = lock_claim(db, claim_id)
+            require_payable(claim, payment.amount)
+            if claim.payment is None:
+                add_payment(db, claim_id, payment.amount)
+            return load_claim(db, claim_id)
+        hold_under_limit(db, claim_id, limit)
+    # The answer is the same for any claim, even one that doesn't exist.
+    raise HTTPException(
+        403, f"A payment over {money(limit)} needs a handler's sign-off"
+    )
 
 
 @handler_routes.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
-def sign_off_claim(
-    claim_id: str, handler: Senior, db: Db, background: BackgroundTasks
-) -> Claim:
-    """Sign off a held payout as the signed-in handler, so the agent can pay it."""
+def sign_off_claim(claim_id: str, handler: Senior, db: Db) -> Claim:
+    """Sign off a held payout as the signed-in handler, and pay it."""
     with db.begin():
         claim = lock_claim(db, claim_id)
         if claim.evaluation_id is not None:
@@ -304,9 +319,9 @@ def sign_off_claim(
                 409, f"Claim {claim_id} is an evaluation's copy, so it can't be signed"
             )
         require_status(claim, "awaiting_sign_off")
-        signed = {"handler_id": handler.handler_id, "signed_off_at": now()}
-        db.execute(insert(sign_offs).values(claim_id=claim_id, **signed))
-        set_status(db, claim_id, "in_progress")
-        claim = load_claim(db, claim_id)
-    background.add_task(agent_service.resume_claim, claim_id)
-    return claim
+        held = select(decisions.c.payout).where(decisions.c.claim_id == claim_id)
+        payout, who, when = db.execute(held).scalar_one(), handler.handler_id, now()
+        signed = {"claim_id": claim_id, "handler_id": who, "signed_off_at": when}
+        db.execute(insert(sign_offs).values(signed))
+        add_payment(db, claim_id, payout, signed_off_by=who, signed_off_at=when)
+        return load_claim(db, claim_id)

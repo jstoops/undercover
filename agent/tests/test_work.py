@@ -1,7 +1,5 @@
 """The time and cost of the claim agent's work, as the backend records them."""
 
-from datetime import datetime, timedelta
-
 import pytest
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -57,27 +55,12 @@ def test_each_model_call_is_recorded_with_its_tokens_and_cost(backend):
     ]
 
 
-def test_the_wait_for_a_sign_off_is_left_out(backend, monkeypatch):
-    wait = timedelta(0)
-
-    class Clock(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return super().now(tz) + wait
-
-    monkeypatch.setattr(database, "datetime", Clock)
-    saver = InMemorySaver()
-    work_claim(CLAIM, claim_agent(script(approve(3750)), saver))
-    wait = timedelta(days=2)
+def test_a_sign_off_adds_no_work(backend):
+    work_claim(CLAIM, claim_agent(script(approve(3750))))
+    before = rows(work)
     backend.post(f"/api/claims/{CLAIM}/sign-off")
-    work_claim(CLAIM, claim_agent(script(), saver))
     assert backend.get(f"/api/claims/{CLAIM}").json()["payment"]
-    first, second = rows(work)
-    apart = datetime.fromisoformat(second["started_at"]) - datetime.fromisoformat(
-        first["finished_at"]
-    )
-    assert apart > timedelta(days=1)
-    assert max(first["seconds"], second["seconds"]) < 60
+    assert rows(work) == before
 
 
 def test_a_failed_attempt_keeps_its_cost_and_time(backend):
