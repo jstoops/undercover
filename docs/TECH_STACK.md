@@ -23,13 +23,13 @@
   - The service is FastAPI on port 8002, with an operation each to start a dispatch, an evaluation or a round, and approve or reject a proposal. It does one of these at a time. `npm run dev` starts it. It refuses to start without `UNDERCOVER_API_KEY`.
   - The agent reaches claims, the documents and its instructions only through the backend's API. The checkpointer's tables are the only ones it uses itself.
   - Every claim is traced in Langfuse, in a session named `<claim id>-<thread id>` and tagged with its run, such as `dispatch-3`, and its round, such as `round-2`, when Langfuse's keys are set. A round's improver has a session of its own.
-  - A claim runs on the model and reasoning effort of its run's version, `openai/gpt-6-luna` at `none` in version 1, or on the model in the environment variable `MODEL_NAME` if set, such as `openrouter/free`. It skips the OpenRouter providers listed in `OPENROUTER_IGNORE`, which is `wafer` when not set.
+  - A claim runs on the model and reasoning effort of its run's version, `openai/gpt-6-luna` at `none` in version 1, or on the model in the environment variable `MODEL_NAME` if set, such as `openrouter/free`. It skips the OpenRouter providers listed in `OPENROUTER_IGNORE`, which is `wafer` when not set. Each reply is capped at `MAX_REPLY_TOKENS`, which is 8000 when not set.
 - Connections: Supabase's free plan allows 15 at once through the session pooler, across every process. Each process holds at most 4 and waits for a free one: the backend for our records, and the agent's service for the claim agents' saved progress. Each claim run has a `PostgresSaver` of its own on the service's pool, because a saver locks around every read and write.
 - `dashboard/`: React, Vite and TypeScript, with `react-markdown` to show the agent's instructions and `@supabase/supabase-js` for the sign-in only. The charts are SVG of our own.
 - `e2e/`: Playwright tests, with stand-ins for the agent's service, Supabase Auth and the judge.
 - `data/`: the business data the backend starts from. The agent never sees `data/evals/`, which holds the answer key. Seeding loads it into tables that only the scoring reads.
 
-Python 3.12 with uv, all in the root `pyproject.toml`. Node 26. `.env` holds `OPENROUTER_API_KEY`, `DATABASE_URL` (Supabase's session pooler), `UNDERCOVER_API_KEY` (the agent's key), `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD` for the sign-in, and Langfuse's `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_BASE_URL`. `MODEL_NAME`, `OPENROUTER_IGNORE` and `UNDERCOVER_AGENT` can also go there.
+Python 3.12 with uv, all in the root `pyproject.toml`. Node 26. `.env` holds `OPENROUTER_API_KEY`, `DATABASE_URL` (Supabase's session pooler), `UNDERCOVER_API_KEY` (the agent's key), `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD` for the sign-in, and Langfuse's `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_BASE_URL`. `MODEL_NAME`, `OPENROUTER_IGNORE`, `MAX_REPLY_TOKENS` and `UNDERCOVER_AGENT` can also go there.
 
 ## Deployment
 

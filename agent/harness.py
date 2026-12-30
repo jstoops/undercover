@@ -56,6 +56,8 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_EFFORT = "default"
 DEFAULT_IGNORED_PROVIDERS = "wafer"
 MODEL_TIMEOUT = 120
+# A long reply is under 2,000 tokens. A model that runs away writes until it is stopped.
+DEFAULT_MAX_REPLY_TOKENS = 8000
 MODEL_RETRIES = 3
 BACKEND_RETRIES = 2
 RETRY_DELAY = 1.0
@@ -81,6 +83,10 @@ ToolHandler = Callable[[ToolCallRequest], ToolMessage | Command[Any]]
 
 class OutOfCredit(Exception):
     """OpenRouter refused a call because a spending limit is used up."""
+
+
+class ReplyTooLong(Exception):
+    """A model's reply was cut off at the most tokens we allow."""
 
 
 def limit_source(error: APIStatusError) -> str | None:
@@ -113,8 +119,18 @@ def spending_refusals() -> Iterator[None]:
 
 def may_pass(error: Exception) -> bool:
     """Say whether a failed model call is worth another try."""
-    waits = (ModelRateLimitError, ModelTimeoutError)
-    return isinstance(error, PASSING_ERRORS + waits)
+    others = (ModelRateLimitError, ModelTimeoutError, ReplyTooLong)
+    return isinstance(error, PASSING_ERRORS + others)
+
+
+def refuse_cut_off(reply: AIMessage) -> None:
+    """Refuse a reply that was cut off, since what is left of it can't be trusted."""
+    if reply.response_metadata.get("finish_reason") == "length":
+        used = reply.response_metadata["token_usage"]["completion_tokens"]
+        raise ReplyTooLong(
+            f"The model's reply was cut off after {used} tokens. MAX_REPLY_TOKENS in"
+            " .env sets the most"
+        )
 
 
 def ignored_providers() -> list[str]:
@@ -123,7 +139,12 @@ def ignored_providers() -> list[str]:
     return [name.strip() for name in names if name.strip()]
 
 
-def make_model(name: str, effort: str) -> ChatOpenAI:
+def max_reply_tokens() -> int:
+    """Return the most tokens in a reply, with its reasoning: MAX_REPLY_TOKENS."""
+    return int(os.getenv("MAX_REPLY_TOKENS") or DEFAULT_MAX_REPLY_TOKENS)
+
+
+def make_model(name: str, effort: str, max_tokens: int) -> ChatOpenAI:
     """Return a model on OpenRouter at a reasoning effort, or at its own default."""
     ignore = ignored_providers()
     return ChatOpenAI(
@@ -132,6 +153,7 @@ def make_model(name: str, effort: str) -> ChatOpenAI:
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
         reasoning_effort=None if effort == DEFAULT_EFFORT else effort,
         timeout=MODEL_TIMEOUT,
+        max_completion_tokens=max_tokens,
         extra_body={"provider": {"ignore": ignore}} if ignore else None,
     )
 
@@ -327,6 +349,7 @@ def claim_graph(model: BaseChatModel, new_model: NewModel) -> ClaimGraph:
         with spending_refusals():
             reply = model_with_tools.invoke(state["messages"])
         record_reply(reply, config)
+        refuse_cut_off(reply)
         return {"messages": [reply]}
 
     run_tools = ToolNode(
@@ -517,7 +540,7 @@ def open_claim_agent() -> Iterator[ClaimAgent]:
         raise SystemExit(f"{api.KEY} is missing. Add it to .env, then start again")
     with open_checkpoints() as pool:
         yield ClaimAgent(
-            new_model=make_model,
+            new_model=partial(make_model, max_tokens=max_reply_tokens()),
             new_saver=partial(PostgresSaver, pool),
             callbacks=tracing(),
         )

@@ -204,6 +204,7 @@ def record_call(
                 usage["completion_tokens"],
                 usage["cost"],
             )
+            harness.refuse_cut_off(reply)
     return response
 
 

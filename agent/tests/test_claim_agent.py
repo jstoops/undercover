@@ -12,6 +12,7 @@ from agent.tests.stubs import (
     Trace,
     calls,
     claim_agent,
+    cut_off,
     decision,
     script,
     work_claim,
@@ -216,6 +217,14 @@ def test_finishing_without_a_decision_is_a_failure(backend):
         " back in the queue for another try"
     )
     assert claim(backend, "CLM-1001")["status"] == "waiting"
+
+
+def test_a_reply_that_was_cut_off_decides_nothing(backend):
+    decide = calls("record_decision", decision("approve", 420), "1")
+    line = work("CLM-1001", script(cut_off(decide)))
+    assert "cut off after 20 tokens" in line
+    assert "back in the queue for another try" in line
+    assert claim(backend, "CLM-1001")["decision"] is None
 
 
 def test_a_failed_claim_starts_afresh(backend):

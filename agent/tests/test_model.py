@@ -9,12 +9,12 @@ LUNA = "openai/gpt-6-luna"
 
 def payload(monkeypatch, model=LUNA, effort="low", **env):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    monkeypatch.delenv("OPENROUTER_IGNORE", raising=False)
+    for name in ("OPENROUTER_IGNORE", "MAX_REPLY_TOKENS"):
+        monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    return harness.make_model(model, effort)._get_request_payload(
-        [HumanMessage(content="Hi")]
-    )
+    made = harness.make_model(model, effort, harness.max_reply_tokens())
+    return made._get_request_payload([HumanMessage(content="Hi")])
 
 
 @pytest.mark.parametrize("effort", ["none", "low", "medium"])
@@ -30,6 +30,14 @@ def test_the_default_effort_sends_none_at_all(monkeypatch):
     assert request["model"] == "openrouter/free"
     assert "reasoning_effort" not in request
     assert request["extra_body"] == {"provider": {"ignore": ["wafer"]}}
+
+
+@pytest.mark.parametrize(
+    ("env", "most"),
+    [({}, 8000), ({"MAX_REPLY_TOKENS": ""}, 8000), ({"MAX_REPLY_TOKENS": "500"}, 500)],
+)
+def test_the_cap_on_a_reply(monkeypatch, env, most):
+    assert payload(monkeypatch, **env)["max_completion_tokens"] == most
 
 
 def test_the_claims_share_four_connections_at_most(monkeypatch):

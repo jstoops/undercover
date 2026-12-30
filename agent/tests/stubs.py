@@ -33,6 +33,12 @@ def metered(result, tokens_in=100, tokens_out=20, cost=0.001):
     return result
 
 
+def cut_off(message):
+    """Make a reply one that reached the cap on its length."""
+    message.response_metadata["finish_reason"] = "length"
+    return message
+
+
 def screening(found, reason="The claim describes a loss."):
     """The security check's answer, as its model writes it."""
     return json.dumps({"reason": reason, "instructions_found": found})

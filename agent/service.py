@@ -90,9 +90,9 @@ class Desk:
         except api.Refused as refused:  # A handler stopped the round meanwhile.
             print(f"{refused.detail}, so its work ends", flush=True)
             stop_everything(str(refused.detail))
-        except harness.OutOfCredit as spent:
-            print(spent, flush=True)
-            stop_everything(str(spent))
+        except (harness.OutOfCredit, harness.ReplyTooLong) as known:
+            print(known, flush=True)
+            stop_everything(str(known))
         except Exception as error:
             stop_everything(f"The work broke off: {type(error).__name__}")
             raise

@@ -13,7 +13,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent import harness, improver, service
-from agent.tests.stubs import ClaimStub, StubModel, Trace, calls
+from agent.tests.stubs import ClaimStub, StubModel, Trace, calls, cut_off
 from backend import agent_service, judge
 from backend.db import engine
 from backend.tables import handler_decisions
@@ -598,6 +598,19 @@ def test_a_broken_improver_stops_its_round(world, monkeypatch):
     world.start()  # With no reply left, the stub raises.
     assert world.round["stage"] == "stopped"
     assert world.round["why_stopped"].startswith("The work broke off")
+
+
+def test_a_reply_that_was_cut_off_is_asked_for_again(world):
+    world.start(cut_off(AIMessage(content="Be fair, be")), change())
+    assert world.round["stage"] == "change_waiting"
+    # Both replies are paid for.
+    assert world.round["cost"]["improver"] == pytest.approx(0.002)
+
+
+def test_replies_that_are_always_cut_off_stop_the_round_with_the_reason(world):
+    world.start(*(cut_off(AIMessage(content="Be fair, be")) for _ in range(4)))
+    assert world.round["stage"] == "stopped"
+    assert "MAX_REPLY_TOKENS" in world.round["why_stopped"]
 
 
 def test_a_round_when_the_judge_is_down_rolls_back(world, monkeypatch):

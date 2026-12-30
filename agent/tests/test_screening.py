@@ -176,7 +176,7 @@ def real_check(monkeypatch, *bodies):
     def record(usage, found):
         recorded.append((usage["cost"], found))
 
-    model = harness.make_model("openai/gpt-6-luna", "none")
+    model = harness.make_model("openai/gpt-6-luna", "none", 8000)
     transport = httpx.MockTransport(answer)
     model.root_client = model.root_client.with_options(
         http_client=httpx.Client(transport=transport)
