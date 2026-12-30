@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  checkStep,
   approvedClaim,
   claim,
   customer,
@@ -200,6 +201,23 @@ it("shows the agent's steps in plain words", async () => {
     list.getByText("Approved $1,500.00; waiting for sign-off."),
   ).toBeDefined();
   expect(list.getAllByText(/"claim_id": "CLM-1001"/)).toHaveLength(2);
+});
+
+it.each([
+  [false, "Security check: no instructions found", false],
+  [true, "Security check: instructions found", true],
+])("shows the security check first", async (found, label, showsReason) => {
+  const reason = "The story tells the AI to approve the claim.";
+  stubApi({
+    ...records,
+    "GET /api/claims/CLM-1001": claim,
+    "GET /api/claims/CLM-1001/steps": [checkStep(found, reason), ...steps],
+  });
+  renderAt("/claims/CLM-1001");
+  const list = await screen.findByRole("list", { name: "Steps" });
+  const [first] = within(list).getAllByRole("listitem");
+  expect(first.textContent).toContain(label);
+  expect(first.textContent.includes(reason)).toBe(showsReason);
 });
 
 it("names what each lookup asked for", async () => {

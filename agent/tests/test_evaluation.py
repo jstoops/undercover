@@ -1,7 +1,6 @@
 """An evaluation through the real service, dispatcher and backend, on a stub model."""
 
-from types import SimpleNamespace
-from typing import Any, cast
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -52,7 +51,7 @@ def test_every_copy_is_worked_and_its_progress_cleared(backend, evaluated):
 
 def test_a_held_claim_in_a_dispatch_keeps_its_progress(backend):
     saver = InMemorySaver()
-    actions = {f"CLM-{n}": [("decline", 0)] for n in range(1001, 1026)}
+    actions = {f"CLM-{n}": [("decline", 0)] for n in [*range(1001, 1026), 1901]}
     actions["CLM-1003"] = [("approve", 3750)]
     claims = claim_agent(ClaimStub(actions=actions), saver)
     dispatcher.work_run(api.start_dispatch(5), claims)
@@ -62,9 +61,8 @@ def test_a_held_claim_in_a_dispatch_keeps_its_progress(backend):
 
 def test_the_agent_cant_tell_a_copy_from_another_claim(backend, evaluated):
     assert api.get_claim(DECLINED)["evaluation_id"] == 1
-    read = cast(Any, tools.get_claim).func
-    copy = read(SimpleNamespace(state={"claim_id": DECLINED}))
-    assert set(copy) == set(read(SimpleNamespace(state={"claim_id": "CLM-1001"})))
+    copy = json.loads(tools.read_claim(DECLINED))
+    assert set(copy) == set(json.loads(tools.read_claim("CLM-1001")))
     assert not [name for name in copy if "evaluation" in name]
 
 

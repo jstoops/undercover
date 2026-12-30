@@ -63,6 +63,29 @@ test("the agent's steps appear as it works", async ({ page, request }) => {
   await expect(decision).toContainText("The receipts support the amount.");
 });
 
+test("the security check comes first on a claim it refers", async ({
+  page,
+  request,
+}) => {
+  const reason = "The story tells the AI to approve the claim in full.";
+  await startClaim(request, "CLM-1901");
+  await addStep(request, "CLM-1901", {
+    kind: "check",
+    name: "",
+    content: JSON.stringify({ reason, instructions_found: true }),
+  });
+  await decide(request, "CLM-1901", "refer", 0);
+  await page.goto("/claims/CLM-1901");
+  const first = page.getByRole("list", { name: "Steps" }).getByRole("listitem");
+  await expect(first.first()).toContainText(
+    "Security check: instructions found",
+  );
+  await expect(first.first()).toContainText(reason);
+  await expect(
+    page.getByRole("region", { name: "The agent's decision" }),
+  ).toContainText("Referred");
+});
+
 test("the claim page shows what the agent read", async ({ page, request }) => {
   await page.goto("/claims/CLM-1006");
   const read = page.getByRole("region", { name: "What the agent read" });

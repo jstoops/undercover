@@ -15,6 +15,7 @@ HOMES = {
     "a graph": ("StateGraph(", ["dispatcher.py", "harness.py"]),
     "the checkpointer": ("PostgresSaver(", ["harness.py"]),
     "a model": ("ChatOpenAI(", ["harness.py"]),
+    "the security check's answer": ("ValidationError", ["screening.py"]),
     "a ready-made agent": ("create_agent", ["improver.py"]),
 }
 
@@ -39,7 +40,7 @@ def test_the_dispatcher_touches_the_claim_agent_in_one_place():
 
 
 def test_the_claim_agent_never_reads_the_answer_key_or_a_score():
-    for name in ("api.py", "tools.py", "harness.py", "dispatcher.py"):
+    for name in ("api.py", "tools.py", "harness.py", "dispatcher.py", "screening.py"):
         text = (FOLDER / name).read_text(encoding="utf-8")
         found = r"evals|handler_|\bscore|\bgrade\b|improver_api"
         assert not re.search(found, text), name

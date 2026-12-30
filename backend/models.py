@@ -8,7 +8,7 @@ Status = Literal[
     "waiting", "in_progress", "awaiting_sign_off", "decided", "left_for_handler"
 ]
 DecisionKind = Literal["approve", "decline", "refer"]
-StepKind = Literal["tool_call", "tool_result", "reply", "error"]
+StepKind = Literal["tool_call", "tool_result", "reply", "error", "check"]
 RunStatus = Literal["running", "finished", "stopped"]
 RunKind = Literal["dispatch", "evaluation"]
 ClaimSet = Literal["evaluation", "held_out"]
@@ -165,6 +165,10 @@ class AllowedModel(BaseModel):
 class ModelChoice(BaseModel):
     model: str
     effort: str
+
+
+class ScreeningBrief(ModelChoice):
+    instructions: str
 
 
 class Configuration(ModelChoice):

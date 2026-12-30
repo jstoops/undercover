@@ -189,6 +189,10 @@ export const steps: Step[] = [
   step(10, "reply", "", "Approved $1,500.00; waiting for sign-off."),
 ];
 
+/** The security check's result, always the first step on a claim. */
+export const checkStep = (instructions_found: boolean, reason: string) =>
+  step(0, "check", "", JSON.stringify({ reason, instructions_found }));
+
 const notes = JSON.stringify({
   document: "claims_manual",
   number: 7,

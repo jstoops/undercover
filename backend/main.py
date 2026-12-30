@@ -15,6 +15,7 @@ from backend import (
     records,
     rounds,
     runs,
+    screening,
     settings,
     work,
 )
@@ -48,6 +49,7 @@ for routes in (
     rounds.handler_routes,
     runs.agent_routes,
     runs.handler_routes,
+    screening.agent_routes,
     settings.handler_routes,
     work.agent_routes,
 ):

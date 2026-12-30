@@ -17,6 +17,8 @@ RECORDS = {
     "handlers": tables.handlers,
     "evals/held_out_claims": tables.held_out_claims,
 }
+# The security team's claim joins the queue, without its handler's decision.
+SECURITY_CLAIM = ("customers", "policies", "claims")
 # The handlers' decisions, which only evaluations.py reads, by the set they are for.
 DECISIONS: dict[str, ClaimSet] = {
     "evals/decisions": "evaluation",
@@ -80,7 +82,8 @@ def seed(database: Engine) -> dict[str, int]:
         tables.metadata.drop_all(db)
         tables.metadata.create_all(db)
         for name, table in RECORDS.items():
-            counts[name] = insert_records(db, table, load(name))
+            added = load(f"security/{name}") if name in SECURITY_CLAIM else []
+            counts[name] = insert_records(db, table, load(name) + added)
         for name, claim_set in DECISIONS.items():
             rows = [record | {"claim_set": claim_set} for record in load(name)]
             counts[name] = insert_records(db, tables.handler_decisions, rows)

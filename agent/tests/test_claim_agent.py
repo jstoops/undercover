@@ -26,7 +26,10 @@ def work(claim_id, model, callbacks=()):
 
 
 def steps(backend, claim_id):
-    return backend.get(f"/api/claims/{claim_id}/steps").json()
+    """The claim agent's steps, which follow the security check's."""
+    [check, *taken] = backend.get(f"/api/claims/{claim_id}/steps").json()
+    assert check["kind"] == "check"
+    return [step for step in taken if step["kind"] != "check"]
 
 
 def claim(backend, claim_id):

@@ -33,7 +33,7 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
-from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_openai import ChatOpenAI
 from langfuse.langchain import CallbackHandler
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -50,7 +50,7 @@ from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import SecretStr
 
-from agent import api, tools
+from agent import api, screening, tools
 
 SCHEMA = "undercover"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
@@ -61,6 +61,7 @@ MODEL_RETRIES = 3
 BACKEND_RETRIES = 2
 RETRY_DELAY = 1.0
 MODEL_CALL_LIMIT = 30
+SECURITY_CHECK = "Security check"  # The section on a decision that the check made.
 MAX_CONNECTIONS = 4
 # Letting go of idle connections avoids a dead one without a check on every use.
 IDLE_SECONDS = 60
@@ -75,6 +76,7 @@ TOO_MANY_AT_ONCE = "openrouter_in_flight_budget"
 ClaimGraph = StateGraph[Any, Any, Any, Any]
 Saver = BaseCheckpointSaver[Any]
 Connections = ConnectionPool[Connection[DictRow]]
+NewModel = Callable[[str, str], BaseChatModel]
 ToolHandler = Callable[[ToolCallRequest], ToolMessage | Command[Any]]
 
 
@@ -154,6 +156,7 @@ class ClaimState(TypedDict):
 
     messages: Annotated[list[AnyMessage], add_messages]
     claim_id: str
+    instructions_found: str | None  # The security check's reason, when it found any.
     status: str
     decision: str | None
     payout: float
@@ -178,20 +181,24 @@ def record(
     api.add_step(state["claim_id"], step(config, kind, name, content))
 
 
-def record_reply(reply: AIMessage, config: RunnableConfig, work_id: int) -> None:
-    """Record a model call: its tokens, its cost and the steps of its reply."""
-    steps = [step(config, "reply", "", reply.text)] if reply.text else []
-    for call in reply.tool_calls:
-        args = json.dumps(call["args"])
-        steps.append(step(config, "tool_call", call["name"], args))
-    usage = reply.response_metadata["token_usage"]
+def record_call(usage: api.Json, steps: list[api.Json]) -> None:
+    """Record a model call in this stretch of work: its tokens, cost and steps."""
     api.add_model_call(
-        work_id,
+        get_runtime(Work).context.work_id,
         usage["prompt_tokens"],
         usage["completion_tokens"],
         usage["cost"],
         steps,
     )
+
+
+def record_reply(reply: AIMessage, config: RunnableConfig) -> None:
+    """Record one of the claim agent's model calls, with the steps of its reply."""
+    steps = [step(config, "reply", "", reply.text)] if reply.text else []
+    for call in reply.tool_calls:
+        args = json.dumps(call["args"])
+        steps.append(step(config, "tool_call", call["name"], args))
+    record_call(reply.response_metadata["token_usage"], steps)
 
 
 def record_result(
@@ -203,6 +210,24 @@ def record_result(
         state, config = cast(ClaimState, request.state), request.runtime.config
         record(state, config, "tool_result", result.name or "", result.text)
     return result
+
+
+def after_screen(state: ClaimState) -> str:
+    """Refer a claim with an instruction in it, or have the claim agent work it."""
+    return "refer" if state["instructions_found"] else "agent"
+
+
+def refer(state: ClaimState, config: RunnableConfig) -> None:
+    """Refer a claim to a handler for the security check's reason."""
+    decision: api.Json = {
+        "decision": "refer",
+        "payout": 0.0,
+        "reason": state["instructions_found"],
+        "section": SECURITY_CHECK,
+    }
+    record(state, config, "tool_call", "record_decision", json.dumps(decision))
+    decided = tools.as_shown(api.record_decision(state["claim_id"], **decision))
+    record(state, config, "tool_result", "record_decision", tools.as_text(decided))
 
 
 def check(state: ClaimState) -> dict[str, Any]:
@@ -255,13 +280,44 @@ def after_check(state: ClaimState) -> str:
     return "pay" if state["decision"] == "approve" else END
 
 
-def claim_graph(model: BaseChatModel) -> ClaimGraph:
-    """Build the claim agent's graph, for each claim to compile with its own saver."""
-    model_with_tools = model.bind_tools(tools.CLAIM_TOOLS).with_retry(
+def with_retries(model: Runnable[Any, Any]) -> Runnable[Any, Any]:
+    """Have a model try again after an error that may pass."""
+    return model.with_retry(
         retry_if_exception_type=PASSING_ERRORS,
         stop_after_attempt=MODEL_RETRIES + 1,
         exponential_jitter_params={"initial": RETRY_DELAY, "jitter": RETRY_DELAY},
     )
+
+
+def claim_graph(model: BaseChatModel, new_model: NewModel) -> ClaimGraph:
+    """Build the claim agent's graph, for each claim to compile with its own saver."""
+    model_with_tools = with_retries(model.bind_tools(tools.CLAIM_TOOLS))
+
+    def screen(state: ClaimState, config: RunnableConfig) -> dict[str, Any]:
+        """Have the security check read the claim, and record each of its calls."""
+        brief = api.get_screening()
+        # The schema is JSON, since a class would lose an unreadable answer's cost.
+        checker = new_model(brief["model"], brief["effort"]).with_structured_output(
+            screening.Screening.model_json_schema(),
+            method="json_schema",
+            strict=True,
+            include_raw=True,
+        )
+
+        def record_check(usage: api.Json, found: screening.Screening | None) -> None:
+            """Record one call, and what the check found once it can be read."""
+            content = found.model_dump_json() if found else ""
+            taken = [step(config, "check", "", content)] if found else []
+            record_call(usage, taken)
+
+        claim = tools.read_claim(state["claim_id"])
+        with spending_refusals():
+            found = screening.screen(
+                with_retries(checker), brief["instructions"], claim, record_check
+            )
+        return {
+            "instructions_found": found.reason if found.instructions_found else None
+        }
 
     def agent(state: ClaimState, config: RunnableConfig) -> dict[str, Any]:
         """Call the model with the conversation so far, and record its reply."""
@@ -270,7 +326,7 @@ def claim_graph(model: BaseChatModel) -> ClaimGraph:
             raise RuntimeError(f"The agent reached its limit of {calls} model calls")
         with spending_refusals():
             reply = model_with_tools.invoke(state["messages"])
-        record_reply(reply, config, get_runtime(Work).context.work_id)
+        record_reply(reply, config)
         return {"messages": [reply]}
 
     run_tools = ToolNode(
@@ -286,12 +342,16 @@ def claim_graph(model: BaseChatModel) -> ClaimGraph:
             retry_on=httpx.TransportError,
         )
     )
+    builder.add_node("screen", screen)
+    builder.add_node("refer", refer)
     builder.add_node("agent", agent)
     builder.add_node("tools", run_tools)
     builder.add_node("check", check)
     builder.add_node("approval", approval)
     builder.add_node("pay", pay)
-    builder.add_edge(START, "agent")
+    builder.add_edge(START, "screen")
+    builder.add_conditional_edges("screen", after_screen, ["refer", "agent"])
+    builder.add_edge("refer", END)
     builder.add_conditional_edges("agent", after_agent, ["tools", END])
     builder.add_conditional_edges("tools", after_tools, ["check", "agent"])
     builder.add_conditional_edges(
@@ -362,7 +422,7 @@ class ClaimAgent:
     the same claim at once.
     """
 
-    new_model: Callable[[str, str], BaseChatModel]
+    new_model: NewModel
     new_saver: Callable[[], Saver]
     callbacks: list[BaseCallbackHandler]
     locks: dict[str, Lock] = field(default_factory=dict)
@@ -445,7 +505,9 @@ class ClaimAgent:
         }
         version = api.get_version(run["version"]) if run else api.get_configuration()
         model = self.new_model(version["model"], version["effort"])
-        graph = claim_graph(model).compile(checkpointer=self.new_saver())
+        graph = claim_graph(model, self.new_model).compile(
+            checkpointer=self.new_saver()
+        )
         saved = graph.get_state(config)
         if saved.created_at is None:
             given = first_input(claim, version["instructions"])
@@ -468,6 +530,7 @@ def first_input(claim: api.Json, instructions: str) -> ClaimState:
     return {
         "messages": [SystemMessage(instructions), request],
         "claim_id": claim["claim_id"],
+        "instructions_found": None,
         "status": claim["status"],
         "decision": None,
         "payout": 0.0,

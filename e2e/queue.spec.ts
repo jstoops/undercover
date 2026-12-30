@@ -9,7 +9,7 @@ test("the queue shows every claim", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Claims queue" }),
   ).toBeVisible();
-  await expect(page.getByRole("row")).toHaveCount(26);
+  await expect(page.getByRole("row")).toHaveCount(27);
   const counts = page
     .getByRole("group", { name: "Claims by status" })
     .locator(".count-number");
@@ -18,7 +18,7 @@ test("the queue shows every claim", async ({ page }) => {
     (sum, count) => sum + Number(count),
     0,
   );
-  expect(total).toBe(25);
+  expect(total).toBe(26);
   await expect(page.getByRole("row", { name: /CLM-1001/ })).toContainText(
     "Waiting",
   );

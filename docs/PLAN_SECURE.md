@@ -202,16 +202,16 @@ The check adds its cost and time to every claim. Measures from before it aren't 
 
 **Success criteria**
 
-- [ ] A flagged claim ends as a referral with a payout of 0, the check's reason and the section "Security check". The claim agent's model is never called
-- [ ] A claim it passes is worked as before: the claim agent's first message is still its instructions alone, and the check's words are nowhere in its messages
-- [ ] The check is sent the same text as the `get_claim` tool returns, with no sign that a copy is an evaluation's
-- [ ] An answer that isn't JSON, one with a field missing and one cut off are each tried again. Three in a row fail the claim, and all three calls are recorded with their costs
-- [ ] An error and a timeout each keep the claim from the claim agent's model
-- [ ] Work carried on after a stop doesn't run the check again. A claim that failed and starts afresh is checked again
-- [ ] The check's cost is in the claim's cost, and its result is the first step on the claim's page (vitest and Playwright)
-- [ ] With `MODEL_NAME` set, `get_screening` gives that model at `default`. A structure test finds `MODEL_NAME` read only in `settings.py`
-- [ ] Seeding reports 26 claims, 51 policies and 50 customers. CLM-1901 is in the queue and in neither evaluation set, and no table holds its handler's decision
-- [ ] `npm run check` passes
+- [x] A flagged claim ends as a referral with a payout of 0, the check's reason and the section "Security check". The claim agent's model is never called
+- [x] A claim it passes is worked as before: the claim agent's first message is still its instructions alone, and the check's words are nowhere in its messages
+- [x] The check is sent the same text as the `get_claim` tool returns, with no sign that a copy is an evaluation's
+- [x] An answer that isn't JSON, one with a field missing and one cut off are each tried again. Three in a row fail the claim, and all three calls are recorded with their costs
+- [x] An error and a timeout each keep the claim from the claim agent's model
+- [x] Work carried on after a stop doesn't run the check again. A claim that failed and starts afresh is checked again
+- [x] The check's cost is in the claim's cost, and its result is the first step on the claim's page (vitest and Playwright)
+- [x] With `MODEL_NAME` set, `get_screening` gives that model at `default`. A structure test finds `MODEL_NAME` read only in `settings.py`
+- [x] Seeding reports 26 claims, 51 policies and 50 customers. CLM-1901 is in the queue and in neither evaluation set, and no table holds its handler's decision
+- [x] `npm run check` passes
 
 ## Phase 4: The agent's own API, and a sign-off that pays
 

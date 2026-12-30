@@ -99,6 +99,11 @@ def get_version(version: int) -> Json:
     return call("GET", f"/versions/{version}")
 
 
+def get_screening() -> Json:
+    """The security check's instructions, model and effort."""
+    return call("GET", "/screening")
+
+
 def start_claim(claim_id: str, thread_id: str) -> Json:
     """Mark a waiting claim as in progress, on the thread that holds this try."""
     return call("POST", f"/claims/{claim_id}/start", {"thread_id": thread_id})

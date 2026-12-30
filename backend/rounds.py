@@ -73,12 +73,7 @@ from backend.models import (
 )
 from backend.runs import load_run
 from backend.scoring import RULE, keep
-from backend.settings import (
-    DEFAULT_EFFORT,
-    allowed_models,
-    current_settings,
-    only_model,
-)
+from backend.settings import allowed_models, current_settings, runs_on
 from backend.spending import estimate, left, round_costs, why_ended
 from backend.tables import handlers, improver_calls, proposals, rounds, runs, versions
 
@@ -367,10 +362,6 @@ def get_round_brief(round_id: int, db: StatementDb) -> RoundBrief:
     """Read what the improver needs for a round, and whether it may go on."""
     row = load_round(db, round_id)
     recipe = load_recipe(db, row["recipe_version"]).recipe
-    only = only_model()
-    runs_on = (
-        ModelChoice(model=only, effort=DEFAULT_EFFORT) if only else IMPROVERS_MODEL
-    )
     return RoundBrief(
         round_id=round_id,
         thread_id=row["thread_id"],
@@ -378,7 +369,7 @@ def get_round_brief(round_id: int, db: StatementDb) -> RoundBrief:
         instructions=f"{INSTRUCTIONS.read_text(encoding='utf-8')}\n{recipe}",
         models=models_of(row),
         version=row["version"],
-        **runs_on.model_dump(),
+        **runs_on(IMPROVERS_MODEL).model_dump(),
     )
 
 

@@ -22,7 +22,7 @@ from backend.models import (
     Version,
     VersionStatus,
 )
-from backend.settings import DEFAULT_EFFORT, only_model
+from backend.settings import runs_on
 from backend.tables import handlers, recipes, versions
 
 VERSIONS = select(versions, handlers.c.name.label("approved_by_name")).outerjoin(
@@ -38,10 +38,9 @@ handler_routes = APIRouter(dependencies=HANDLER_ONLY)
 
 def as_version(row: RowMapping) -> Version:
     """Read a version; with MODEL_NAME set, every version runs on that model."""
-    only = only_model()
-    runs_on = {"model": only, "effort": DEFAULT_EFFORT} if only else {}
+    choice = runs_on(ModelChoice(model=row["model"], effort=row["effort"]))
     return Version.model_validate(
-        {**row, "approved_by": row["approved_by_name"], **runs_on}
+        {**row, "approved_by": row["approved_by_name"], **choice.model_dump()}
     )
 
 
@@ -176,8 +175,8 @@ def get_version_change(version: int, db: StatementDb) -> ConfigurationChange | N
     if after.based_on is None:
         return None
     before = load_version(db, after.based_on)
-    runs_on = ModelChoice(model=after.model, effort=after.effort)
-    return configuration_change(before, runs_on, after.instructions)
+    changed = ModelChoice(model=after.model, effort=after.effort)
+    return configuration_change(before, changed, after.instructions)
 
 
 @handler_routes.get("/recipes", operation_id="list_recipes")

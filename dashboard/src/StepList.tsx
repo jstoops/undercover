@@ -17,6 +17,22 @@ function callLabel(step: Step, value: unknown): string {
   return TOOL_LABELS[step.name] ?? step.name;
 }
 
+/** What the security check found, with its reason when it found an instruction. */
+function SecurityCheck({ found }: Readonly<{ found: unknown }>) {
+  if (field(found, "instructions_found") !== true)
+    return (
+      <p className="step-label step-check">
+        Security check: no instructions found
+      </p>
+    );
+  return (
+    <div>
+      <p className="step-error">Security check: instructions found</p>
+      <p className="step-reply">{String(field(found, "reason"))}</p>
+    </div>
+  );
+}
+
 function StepItem({ step }: Readonly<{ step: Step }>) {
   const value = parse(step.content);
   const label =
@@ -36,6 +52,7 @@ function StepItem({ step }: Readonly<{ step: Step }>) {
           <p className="step-reply">{step.content}</p>
         </div>
       )}
+      {step.kind === "check" && <SecurityCheck found={value} />}
       {step.kind === "error" && (
         <p className="step-error">Failed: {step.content}</p>
       )}

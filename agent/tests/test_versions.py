@@ -30,7 +30,7 @@ def test_a_dispatch_works_with_the_current_versions_model_and_instructions(backe
     agent = ClaimAgent(new_model=new_model, new_saver=lambda: saver, callbacks=[])
     dispatcher.work_run(api.start_dispatch(3), agent)
     assert api.get_claim("CLM-1001")["status"] == "decided"
-    assert set(asked) == {("another/model", "none")}
+    assert asked == [("another/model", "none"), ("openai/gpt-6-luna", "none")]
     assert {text.splitlines()[0] for text in seen} == {"Version two."}
     assert set(api.get_configuration()) == {
         "version",
@@ -50,4 +50,4 @@ def test_one_claim_outside_a_run_uses_the_current_version(backend):
 
     agent = ClaimAgent(new_model=new_model, new_saver=lambda: saver, callbacks=[])
     assert work_claim("CLM-1001", agent) == "CLM-1001: decline"
-    assert asked == ["another/model"]
+    assert asked == ["another/model", "openai/gpt-6-luna"]

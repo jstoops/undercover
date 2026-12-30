@@ -7,7 +7,13 @@ from sqlalchemy import Connection, insert, select
 
 from backend.auth import HANDLER_ONLY, Senior
 from backend.db import Db, StatementDb, now, read_json
-from backend.models import AllowedModel, PlatformSettings, SettingChange, Settings
+from backend.models import (
+    AllowedModel,
+    ModelChoice,
+    PlatformSettings,
+    SettingChange,
+    Settings,
+)
 from backend.tables import handlers, setting_changes
 
 DEFAULT_EFFORT = "default"
@@ -24,6 +30,12 @@ handler_routes = APIRouter(dependencies=HANDLER_ONLY)
 def only_model() -> str | None:
     """Return the model in MODEL_NAME, which is the only one used when it is set."""
     return os.getenv("MODEL_NAME") or None
+
+
+def runs_on(choice: ModelChoice) -> ModelChoice:
+    """Return what a model's work runs on: its choice, or MODEL_NAME when it is set."""
+    only = only_model()
+    return ModelChoice(model=only, effort=DEFAULT_EFFORT) if only else choice
 
 
 def allowed_models() -> list[AllowedModel]:

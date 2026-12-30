@@ -100,7 +100,7 @@ def test_a_dispatch_never_works_copies(client):
     assert client.post("/api/runs/stop", json=WHY).json() == [1]
     dispatch = client.post("/api/dispatches", json=RUN).json()
     worked = {claim["claim_id"] for claim in dispatch["claims"]}
-    assert (len(worked), copy in worked) == (25, False)
+    assert (len(worked), copy in worked) == (26, False)
     assert client.get("/api/dispatches/current").json()["run_id"] == 2
 
 

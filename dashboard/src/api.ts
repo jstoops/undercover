@@ -10,7 +10,8 @@ export const STATUSES = [
 ] as const;
 export type Status = (typeof STATUSES)[number];
 export type DecisionKind = "approve" | "decline" | "refer";
-export type StepKind = "tool_call" | "tool_result" | "reply" | "error";
+export type StepKind =
+  "tool_call" | "tool_result" | "reply" | "error" | "check";
 
 export interface ClaimSummary {
   claim_id: string;

@@ -63,5 +63,5 @@ test("a handler starts an evaluation and sees how the agent scored", async ({
   await expect(miss).toContainText(missed.claim_id);
 
   await page.getByRole("link", { name: "Queue" }).click();
-  await expect(page.getByRole("table").getByRole("row")).toHaveCount(26);
+  await expect(page.getByRole("table").getByRole("row")).toHaveCount(27);
 });

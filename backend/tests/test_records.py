@@ -4,7 +4,7 @@ import pytest
 def test_list_claims(client):
     claims = client.get("/api/claims").json()
     assert [claim["claim_id"] for claim in claims] == [
-        f"CLM-{n}" for n in range(1001, 1026)
+        f"CLM-{n}" for n in [*range(1001, 1026), 1901]
     ]
     assert {claim["status"] for claim in claims} == {"waiting"}
     assert {claim["decision"] for claim in claims} == {None}

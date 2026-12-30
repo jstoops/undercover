@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import re
 from typing import Any
 
@@ -10,6 +11,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent import harness
@@ -17,15 +19,52 @@ from agent import harness
 REASON = "The delay was over the waiting period. The receipts total $420.00."
 
 
+def metered_message(message, tokens_in=100, tokens_out=20, cost=0.001):
+    """Give a message the usage OpenRouter reports, unless its script set one."""
+    usage = {"prompt_tokens": tokens_in, "completion_tokens": tokens_out, "cost": cost}
+    message.response_metadata.setdefault("token_usage", usage)
+    return message
+
+
 def metered(result, tokens_in=100, tokens_out=20, cost=0.001):
     """Give a reply the usage OpenRouter reports, unless its script set one."""
-    usage = {"prompt_tokens": tokens_in, "completion_tokens": tokens_out, "cost": cost}
     for generation in result.generations:
-        generation.message.response_metadata.setdefault("token_usage", usage)
+        metered_message(generation.message, tokens_in, tokens_out, cost)
     return result
 
 
-class StubModel(GenericFakeChatModel):
+def screening(found, reason="The claim describes a loss."):
+    """The security check's answer, as its model writes it."""
+    return json.dumps({"reason": reason, "instructions_found": found})
+
+
+class Checks(BaseChatModel):
+    """Answers the security check, which is all that asks for structured output.
+
+    An answer is the model's text or an error to raise. With none scripted, every
+    claim passes, at no cost.
+    """
+
+    screenings: list[Any] = []
+    checked: list[Any] = []
+    check_cost: float = 0
+
+    def with_structured_output(self, schema, **kwargs):
+        def answer(messages):
+            self.checked.append(messages)
+            said = self.screenings.pop(0) if self.screenings else screening(False)
+            if isinstance(said, Exception):
+                raise said
+            raw = metered_message(AIMessage(content=said), cost=self.check_cost)
+            try:
+                return {"raw": raw, "parsed": json.loads(said)}
+            except ValueError:
+                return {"raw": raw, "parsed": None}
+
+        return RunnableLambda(answer)
+
+
+class StubModel(Checks, GenericFakeChatModel):
     """A chat model that gives scripted replies in place of a real model."""
 
     errors: list[Any] = []
@@ -41,9 +80,9 @@ class StubModel(GenericFakeChatModel):
         return metered(super()._generate(messages, *args, **kwargs))
 
 
-def script(*replies, errors=()):
+def script(*replies, errors=(), **checks):
     """A stub that raises each of the errors in turn, then gives the replies."""
-    return StubModel(messages=iter(replies), errors=list(errors))
+    return StubModel(messages=iter(replies), errors=list(errors), **checks)
 
 
 class Trace(BaseCallbackHandler):
@@ -94,7 +133,7 @@ def decision(kind, payout):
     }
 
 
-class ClaimStub(BaseChatModel):
+class ClaimStub(Checks):
     """A claim agent's model that decides each claim as scripted, an action a try.
 
     An action is an exception to raise or a (decision, payout) pair to record.

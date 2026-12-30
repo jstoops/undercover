@@ -40,15 +40,20 @@ def rows(table):
         return [dict(row) for row in db.execute(select(table)).mappings()]
 
 
+def agents_calls():
+    """The claim agent's model calls; the stub's security checks cost nothing."""
+    return [call for call in rows(model_calls) if call["cost"]]
+
+
 def test_each_model_call_is_recorded_with_its_tokens_and_cost(backend):
     work_claim(CLAIM, claim_agent(script(look(), approve(420))))
     [stretch] = rows(work)
     assert (stretch["claim_id"], stretch["run_id"]) == (CLAIM, None)
     assert stretch["seconds"] >= 0
     used = {"work_id": stretch["work_id"], "tokens_in": 1000, "tokens_out": 50}
-    assert rows(model_calls) == [
-        {"call_id": 1, **used, "cost": 0.002},
-        {"call_id": 2, **used, "cost": 0.003},
+    assert agents_calls() == [
+        {"call_id": 2, **used, "cost": 0.002},
+        {"call_id": 3, **used, "cost": 0.003},
     ]
 
 
@@ -81,7 +86,7 @@ def test_a_failed_attempt_keeps_its_cost_and_time(backend):
     work_claim(CLAIM, agent)
     work_claim(CLAIM, agent)
     assert [stretch["seconds"] >= 0 for stretch in rows(work)] == [True, True]
-    spent = [(call["work_id"], call["cost"]) for call in rows(model_calls)]
+    spent = [(call["work_id"], call["cost"]) for call in agents_calls()]
     assert spent == [(1, 0.004), (2, 0.003)]
 
 
@@ -96,7 +101,7 @@ def test_a_carried_on_claim_records_against_its_new_stretch(backend):
     with pytest.raises(KeyboardInterrupt):
         work_claim(CLAIM, claim_agent(stopped, saver))
     work_claim(CLAIM, claim_agent(script(approve(420)), saver))
-    spent = [(call["work_id"], call["cost"]) for call in rows(model_calls)]
+    spent = [(call["work_id"], call["cost"]) for call in agents_calls()]
     assert spent == [(1, 0.002), (2, 0.003)]
 
 
@@ -114,9 +119,10 @@ def test_a_reply_and_its_steps_reach_the_backend_in_one_call(backend, monkeypatc
     ]
     reply = AIMessage(content="I will read the records.", tool_calls=both)
     work_claim(CLAIM, claim_agent(script(reply, approve(420))))
-    assert sent.count("/work/1/model-calls") == 2
+    assert sent.count("/work/1/model-calls") == 3
     steps = backend.get(f"/api/claims/{CLAIM}/steps").json()
-    assert [(s["kind"], s["name"]) for s in steps[:3]] == [
+    assert [(s["kind"], s["name"]) for s in steps[:4]] == [
+        ("check", ""),
         ("reply", ""),
         ("tool_call", "get_policy"),
         ("tool_call", "get_claim_history"),

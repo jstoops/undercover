@@ -1071,6 +1071,10 @@ tfoot th {
   font-weight: 600;
 }
 
+.step-check {
+  margin: 0;
+}
+
 .step-error {
   margin: 0;
   color: var(--alert-ink);

@@ -13,9 +13,12 @@ from agent import api
 Working = ToolRuntime[Any, Any]
 
 
-def as_text(records: list[api.Json]) -> str:
-    """Give a list as JSON, since an empty one would reach the model as nothing."""
-    return json.dumps(records, ensure_ascii=False)
+def as_text(record: api.Json | list[api.Json]) -> str:
+    """Give a record as JSON. An empty list would otherwise reach the model as nothing.
+
+    The security check reads a claim in the same words as the agent, from here.
+    """
+    return json.dumps(record, ensure_ascii=False)
 
 
 def as_shown(claim: api.Json) -> api.Json:
@@ -23,10 +26,15 @@ def as_shown(claim: api.Json) -> api.Json:
     return {name: value for name, value in claim.items() if name != "evaluation_id"}
 
 
+def read_claim(claim_id: str) -> str:
+    """Return a claim as the agent reads it."""
+    return as_text(as_shown(api.get_claim(claim_id)))
+
+
 @tool
-def get_claim(runtime: Working) -> api.Json:
+def get_claim(runtime: Working) -> str:
     """Read the claim: the customer's story, the items claimed and the documents."""
-    return as_shown(api.get_claim(runtime.state["claim_id"]))
+    return read_claim(runtime.state["claim_id"])
 
 
 @tool

@@ -59,7 +59,7 @@ def test_a_dispatch_lists_its_claims_oldest_first(client):
     submitted = [(c["submitted_on"], c["claim_id"]) for c in run["claims"]]
     assert submitted == sorted(submitted)
     statuses = {c["claim_id"]: c["status"] for c in run["claims"]}
-    assert len(statuses) == 24
+    assert len(statuses) == 25
     assert "CLM-1002" not in statuses
     assert statuses["CLM-1003"] == "in_progress"
     assert current(client)["claims"] == client.get("/api/runs/1").json()["claims"]
@@ -149,7 +149,7 @@ def test_the_summary_comes_from_the_records(client):
         "left_for_handler": [kept[4]],
         "in_progress": [kept[5]],
     }
-    assert (len(waiting), kept[6] in waiting) == (19, True)
+    assert (len(waiting), kept[6] in waiting) == (20, True)
     client.post(f"/api/claims/{kept[1]}/sign-off")
     assert set(current(client)["summary"]["in_progress"]) == {kept[1], kept[5]}
     client.post(f"/api/claims/{kept[1]}/payment", json={"amount": 3750})

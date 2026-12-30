@@ -37,6 +37,7 @@ AGENT_ONLY = {
     "get_configuration",
     "get_round_brief",
     "get_run",
+    "get_screening",
     "get_version",
     "pay_claim",
     "read_results",
@@ -131,7 +132,7 @@ def test_with_no_key_set_only_handlers_get_in(client, monkeypatch, key):
         assert refused(sent) == AGENT_ONLY | AGENT_OR_HANDLER | HANDLER_ONLY
     assert refused(headers(DANA)) == AGENT_ONLY
     queue = TestClient(app).get("/api/claims", headers=headers(DANA)).json()
-    assert len(queue) == 25
+    assert len(queue) == 26
 
 
 def test_an_invalid_sign_in_is_refused(client):
