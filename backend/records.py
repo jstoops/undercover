@@ -1,16 +1,13 @@
 """The read-only records: policies, customers and documents."""
 
-from fastapi import APIRouter, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import select
 
 from backend.db import StatementDb, found
-from backend.documents import Document, contents, sections
-from backend.models import (
-    Customer,
-    Policy,
-    Section,
-    SectionSummary,
-)
+from backend.documents import TITLES, Document, search, sections
+from backend.models import Customer, Policy, PreviousClaim, Section, SectionMatch
 from backend.tables import customers, policies
 
 router = APIRouter()
@@ -30,10 +27,18 @@ def get_customer(customer_id: str, db: StatementDb) -> Customer:
     return Customer.model_validate(dict(found(db, query, f"Customer {customer_id}")))
 
 
-@router.get("/documents/{document}/sections", operation_id="list_sections")
-def list_sections(document: Document) -> list[SectionSummary]:
-    """List the sections of the wording or the manual, with the topics of each."""
-    return contents(document)
+@router.get("/customers/{customer_id}/claims", operation_id="get_claim_history")
+def get_claim_history(customer_id: str, db: StatementDb) -> list[PreviousClaim]:
+    """List a customer's earlier claims, with each one's outcome and amount paid."""
+    return get_customer(customer_id, db).previous_claims
+
+
+@router.get("/documents/search", operation_id="search_documents")
+def search_documents(
+    query: Annotated[str, Query(min_length=1, description="A word or phrase")],
+) -> list[SectionMatch]:
+    """Find the sections of the wording and the manual that mention a word or phrase."""
+    return search(query)
 
 
 @router.get("/documents/{document}/sections/{number}", operation_id="read_section")
@@ -42,4 +47,4 @@ def read_section(document: Document, number: int) -> Section:
     for section in sections(document):
         if section.number == number:
             return section
-    raise HTTPException(404, f"Section {number} of the {document} not found")
+    raise HTTPException(404, f"Section {number} of the {TITLES[document]} not found")

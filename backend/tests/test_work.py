@@ -29,7 +29,7 @@ def test_a_stretch_of_work_is_timed_to_the_millisecond(client, monkeypatch):
 def test_a_model_call_is_recorded_with_its_steps(client):
     work_id = start(client).json()["work_id"]
     used = {"tokens_in": 1200, "tokens_out": 80, "cost": 0.00042}
-    taken = [step("get_policy"), step("get_customer")]
+    taken = [step("get_policy"), step("get_claim_history")]
     path = f"/api/work/{work_id}/model-calls"
     assert client.post(path, json={**used, "steps": taken}).status_code == 200
     assert client.post(path, json={**used, "steps": []}).status_code == 200
@@ -39,7 +39,7 @@ def test_a_model_call_is_recorded_with_its_steps(client):
         {"call_id": n, "work_id": work_id, **used} for n in (1, 2)
     ]
     steps = client.get("/api/claims/CLM-1001/steps").json()
-    assert [s["name"] for s in steps] == ["get_policy", "get_customer"]
+    assert [s["name"] for s in steps] == ["get_policy", "get_claim_history"]
 
 
 def test_work_needs_a_known_claim_and_stretch(client):

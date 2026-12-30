@@ -85,13 +85,12 @@ def calls(name, args, call_id):
     )
 
 
-def decision(claim_id, kind, payout):
+def decision(kind, payout):
     return {
-        "claim_id": claim_id,
         "decision": kind,
         "payout": payout,
         "reason": REASON,
-        "policy_section": "Section 3, Trip Delay",
+        "section": "Section 3, Trip Delay",
     }
 
 
@@ -119,5 +118,5 @@ class ClaimStub(BaseChatModel):
             action = self.actions[claim_id].pop(0)
             if isinstance(action, Exception):
                 raise action
-            reply = calls("decide_claim", decision(claim_id, *action), "decide")
+            reply = calls("record_decision", decision(*action), "decide")
         return metered(ChatResult(generations=[ChatGeneration(message=reply)]))

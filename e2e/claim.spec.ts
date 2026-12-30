@@ -70,13 +70,18 @@ test("the claim page shows what the agent read", async ({ page, request }) => {
   for (const step of [
     {
       kind: "tool_call",
+      name: "search_documents",
+      content: '{"query": "wild animal"}',
+    },
+    {
+      kind: "tool_call",
       name: "read_section",
-      content: '{"document": "claims-manual", "number": 7}',
+      content: '{"document": "claims_manual", "number": 7}',
     },
     {
       kind: "tool_result",
       name: "read_section",
-      content: await readSection(request, "claims-manual", 7),
+      content: await readSection(request, "claims_manual", 7),
     },
   ]) {
     await addStep(request, "CLM-1006", step);
@@ -84,9 +89,9 @@ test("the claim page shows what the agent read", async ({ page, request }) => {
   await expect(read.getByRole("listitem")).toHaveText([
     "Claims manual, 7. Interpretation notes",
   ]);
-  await expect(
-    page.getByRole("list", { name: "Steps" }).getByRole("listitem").first(),
-  ).toContainText("Read the claims manual, section 7");
+  const taken = page.getByRole("list", { name: "Steps" });
+  await expect(taken).toContainText("Searched the documents for 'wild animal'");
+  await expect(taken).toContainText("Read the claims manual, section 7");
 });
 
 test("a handler signs off a held payment", async ({ page, request }) => {

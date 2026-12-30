@@ -7,11 +7,12 @@ data/plans.json and sections 6, 7 and 10 of the claims manual.
 from math import ceil, inf
 
 from fastapi import APIRouter
+from sqlalchemy import select
 
-from backend.db import StatementDb, read_json
+from backend.db import StatementDb, found, read_json
 from backend.models import Benefit, Line, Payout, PayoutInput, PayoutStep, Policy
-from backend.records import get_policy
 from backend.settings import current_settings
+from backend.tables import claims, policies
 
 COMPANY = read_json("company.json")
 PLAN_DATA = read_json("plans.json")
@@ -126,8 +127,10 @@ def work_out_payout(
     )
 
 
-@router.post("/policies/{policy_id}/payout", operation_id="calculate_payout")
-def calculate_payout(policy_id: str, claimed: PayoutInput, db: StatementDb) -> Payout:
+@router.post("/claims/{claim_id}/payout", operation_id="calculate_payout")
+def calculate_payout(claim_id: str, claimed: PayoutInput, db: StatementDb) -> Payout:
     """Work out the payout on an approved claim with UnderCover's payout rules."""
     limit = current_settings(db).approval_limit
-    return work_out_payout(get_policy(policy_id, db), claimed, limit)
+    query = select(policies).join(claims, claims.c.policy_id == policies.c.policy_id)
+    held = found(db, query.where(claims.c.claim_id == claim_id), f"Claim {claim_id}")
+    return work_out_payout(Policy.model_validate(dict(held)), claimed, limit)

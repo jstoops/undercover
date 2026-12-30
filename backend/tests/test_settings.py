@@ -72,7 +72,7 @@ def test_a_new_approval_limit_applies_to_the_next_decision(client):
         "lines": [lines[0] | {"nights": 0, "hours": 0}],
         "paid_by_others": 0,
     }
-    payout = client.post("/api/policies/POL-2001/payout", json=claimed).json()
+    payout = client.post("/api/claims/CLM-1001/payout", json=claimed).json()
     assert payout["needs_sign_off"] is True
 
 

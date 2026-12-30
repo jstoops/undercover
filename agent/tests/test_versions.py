@@ -30,7 +30,8 @@ def test_a_dispatch_works_with_the_current_versions_model_and_instructions(backe
     agent = ClaimAgent(new_model=new_model, new_saver=lambda: saver, callbacks=[])
     dispatcher.work_run(api.start_dispatch(3), agent)
     assert api.get_claim("CLM-1001")["status"] == "decided"
-    assert (set(asked), set(seen)) == ({("another/model", "none")}, {"Version two."})
+    assert set(asked) == {("another/model", "none")}
+    assert {text.splitlines()[0] for text in seen} == {"Version two."}
     assert set(api.get_configuration()) == {
         "version",
         "instructions",

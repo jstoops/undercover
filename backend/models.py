@@ -43,7 +43,7 @@ class DecisionInput(BaseModel):
     decision: DecisionKind
     payout: float = Field(ge=0)
     reason: str = Field(min_length=1)
-    policy_section: str = Field(min_length=1)
+    section: str = Field(min_length=1)
 
     @model_validator(mode="after")
     def payout_fits_decision(self) -> Self:
@@ -220,7 +220,7 @@ class Decision(BaseModel):
     decision: DecisionKind
     payout: float
     reason: str
-    policy_section: str
+    section: str
     approval_limit: float
     decided_at: str
 
@@ -405,7 +405,7 @@ class Evaluation(RunFacts):
 class EvaluatedClaim(RunClaim):
     copied_from: str
     reason: str | None
-    policy_section: str | None
+    section: str | None
     handler_decision: DecisionKind
     handler_payout: float
     handler_reason: str
@@ -603,14 +603,15 @@ class Results(BaseModel):
     models_allowed: list[AllowedModel]
 
 
-class SectionSummary(BaseModel):
-    number: int
-    title: str
-    topics: list[str]
-
-
 class Section(BaseModel):
     document: str
     number: int
     title: str
     text: str
+
+
+class SectionMatch(BaseModel):
+    document: str
+    number: int
+    title: str
+    excerpts: list[str]

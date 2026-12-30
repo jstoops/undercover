@@ -243,7 +243,7 @@ def after_agent(state: ClaimState) -> str:
 
 def after_tools(state: ClaimState) -> str:
     """Check the claim after a decision, or go back to the model."""
-    return "check" if "decide_claim" in last_calls(state) else "agent"
+    return "check" if "record_decision" in last_calls(state) else "agent"
 
 
 def after_check(state: ClaimState) -> str:

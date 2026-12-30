@@ -22,11 +22,11 @@ def names(backend, claim_id, kind="tool_call"):
 
 
 def look(claim_id):
-    return calls("get_claim", {"claim_id": claim_id}, "look")
+    return calls("get_claim", {}, "look")
 
 
 def decide(claim_id, kind="approve", payout=420):
-    return calls("decide_claim", decision(claim_id, kind, payout), "decide")
+    return calls("record_decision", decision(kind, payout), "decide")
 
 
 class StopsAfter:
@@ -62,11 +62,11 @@ def test_carries_on_from_the_last_step(backend, saver):
     after = claim(backend, "CLM-1001")
     assert after["thread_id"] == before["thread_id"]
     assert after["failures"] == 0
-    assert names(backend, "CLM-1001") == ["get_claim", "decide_claim", "pay_claim"]
+    assert names(backend, "CLM-1001") == ["get_claim", "record_decision", "pay_claim"]
     assert "Rome" in model.seen[0][-1].text
 
 
-@pytest.mark.parametrize("name", ["decide_claim", "pay_claim"])
+@pytest.mark.parametrize("name", ["record_decision", "pay_claim"])
 def test_a_step_the_backend_saved_is_not_done_twice(backend, saver, monkeypatch, name):
     """Stopped once the backend has the decision or payment, and the graph hasn't."""
     real_add_step = api.add_step

@@ -48,19 +48,19 @@ export const RUN_LABELS: Record<RunStatus, string> = {
 
 /** The documents the agent looks up, by the name a step gives them. */
 export const DOCUMENT_NAMES: Partial<Record<string, string>> = {
-  "policy-wording": "Policy wording",
-  "claims-manual": "Claims manual",
+  policy_wording: "Policy wording",
+  claims_manual: "Claims manual",
 };
 
 /** The agent's tools, by the name a step gives them. */
 export const TOOL_LABELS: Partial<Record<string, string>> = {
   get_claim: "Read the claim",
   get_policy: "Read the policy",
-  get_customer: "Read the customer's claim history",
-  list_sections: "Looked up the contents",
+  get_claim_history: "Read the customer's claim history",
+  search_documents: "Searched the documents",
   read_section: "Read a section",
   calculate_payout: "Worked out the payout",
-  decide_claim: "Recorded the decision",
+  record_decision: "Recorded the decision",
   pay_claim: "Paid the claim",
 };
 

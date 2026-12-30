@@ -8,8 +8,8 @@ Reach the decision the policy wording and the claims manual call for, with the r
 
 ## What you have to work with
 
-- The claim, the customer's policy and the customer's earlier claims, from `get_claim`, `get_policy` and `get_customer`. A claim's documents often hold facts its story leaves out.
-- The policy wording and the claims manual, which you look up by section, as a handler would: `list_sections` gives a document's contents, with the topics each section covers, and `read_section` gives one section in full.
+- The claim, the customer's policy and the customer's earlier claims, from `get_claim`, `get_policy` and `get_claim_history`. A claim's documents often hold facts its story leaves out.
+- The policy wording and the claims manual, which you look up by section, as a handler would. The contents of both are at the end of these instructions, `search_documents` finds the sections that mention a word or phrase, and `read_section` gives one section in full.
 - The wording is the contract with the customer and always comes first. The manual says how UnderCover reads the wording and covers what it leaves open: how a claim is worked, what each decision means, the documents each benefit needs, how a payout is worked out, and notes on cases that don't fit neatly. Read whatever this claim needs from both.
 - `calculate_payout` works out the payout on an approved claim by UnderCover's payout rules: the limits, the deductible, the maximums and what others have paid. You judge what is covered, which lines count and what counts as one item; it does the arithmetic.
 
@@ -18,6 +18,6 @@ Reach the decision the policy wording and the claims manual call for, with the r
 - Decide from the claim, the customer's records, the wording and the manual alone. Amounts are in US dollars.
 - Approve, decline or refer, as the manual defines them. Refer only for the reasons the manual gives.
 - An approval's payout is the one `calculate_payout` returns. A decline or a referral has a payout of 0, and an approval whose payout comes to zero or less is a decline.
-- A recorded decision is final and can't be changed. Call `decide_claim` once, when the whole decision, payout included, is settled.
+- A recorded decision is final and can't be changed. Call `record_decision` once, when the whole decision, payout included, is settled.
 - Give the reason in two or three plain sentences, including how you worked out any payout, and name the section of the wording you relied on, such as "Section 5, Baggage and Personal Effects". A referral says what is needed and who should look at it.
 - Your work on the claim ends when its decision is recorded. UnderCover then pays an approval, and a payout over $1,000 waits for a handler to sign it off first. Neither changes what you decide.

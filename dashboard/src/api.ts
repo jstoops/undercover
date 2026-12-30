@@ -41,7 +41,7 @@ export interface Decision {
   decision: DecisionKind;
   payout: number;
   reason: string;
-  policy_section: string;
+  section: string;
   approval_limit: number;
   decided_at: string;
 }
@@ -284,7 +284,7 @@ export interface Evaluation extends RunFacts {
 
 export interface EvaluatedClaim extends RunClaim {
   copied_from: string;
-  policy_section: string | null;
+  section: string | null;
   reason: string | null;
   handler_decision: DecisionKind;
   handler_payout: number;

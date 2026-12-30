@@ -8,13 +8,12 @@ function refusal(value: unknown): string | null {
   return typeof detail === "string" ? detail : null;
 }
 
-/** A tool call in plain words, naming the document for a lookup. */
+/** A tool call in plain words, naming what a lookup asked for. */
 function callLabel(step: Step, value: unknown): string {
-  const document = documentName(field(value, "document")).toLowerCase();
-  if (step.name === "list_sections")
-    return `Looked up the contents of the ${document}`;
+  if (step.name === "search_documents")
+    return `Searched the documents for '${String(field(value, "query"))}'`;
   if (step.name === "read_section")
-    return `Read the ${document}, section ${String(field(value, "number"))}`;
+    return `Read the ${documentName(field(value, "document")).toLowerCase()}, section ${String(field(value, "number"))}`;
   return TOOL_LABELS[step.name] ?? step.name;
 }
 

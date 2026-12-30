@@ -31,7 +31,7 @@ def settle(client, claim_id, decision, payout=0.0):
             "decision": decision,
             "payout": payout,
             "reason": "The wording settles it.",
-            "policy_section": "Section 5, Baggage and Personal Effects",
+            "section": "Section 5, Baggage and Personal Effects",
         },
     )
 

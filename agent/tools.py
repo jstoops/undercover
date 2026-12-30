@@ -1,9 +1,21 @@
 """The claim agent's seven tools, each a call to the backend."""
 
+import json
+from typing import Any
+
+from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from agent import api
+
+# A tool reads its claim's id from the graph's state, so the model never gives one.
+Working = ToolRuntime[Any, Any]
+
+
+def as_text(records: list[api.Json]) -> str:
+    """Give a list as JSON, since an empty one would reach the model as nothing."""
+    return json.dumps(records, ensure_ascii=False)
 
 
 def as_shown(claim: api.Json) -> api.Json:
@@ -12,9 +24,9 @@ def as_shown(claim: api.Json) -> api.Json:
 
 
 @tool
-def get_claim(claim_id: str) -> api.Json:
-    """Read a claim: the customer's story, the items claimed and the documents."""
-    return as_shown(api.get_claim(claim_id))
+def get_claim(runtime: Working) -> api.Json:
+    """Read the claim: the customer's story, the items claimed and the documents."""
+    return as_shown(api.get_claim(runtime.state["claim_id"]))
 
 
 @tool
@@ -24,15 +36,15 @@ def get_policy(policy_id: str) -> api.Json:
 
 
 @tool
-def get_customer(customer_id: str) -> api.Json:
-    """Read the customer named on a claim: their name and earlier claims."""
-    return api.get_customer(customer_id)
+def get_claim_history(customer_id: str) -> str:
+    """Read the earlier claims of the customer named on a claim."""
+    return as_text(api.get_claim_history(customer_id))
 
 
 @tool
-def list_sections(document: api.Document) -> list[api.Json]:
-    """List the sections of the policy wording or the claims manual, with topics."""
-    return api.list_sections(document)
+def search_documents(query: str) -> str:
+    """Find the sections of the wording and the manual that mention a word or phrase."""
+    return as_text(api.search_documents(query))
 
 
 @tool
@@ -84,7 +96,7 @@ class Line(BaseModel):
 
 @tool(parse_docstring=True)
 def calculate_payout(
-    policy_id: str,
+    runtime: Working,
     benefit: api.Benefit,
     lines: list[Line],
     paid_by_others: float = 0.0,
@@ -92,7 +104,6 @@ def calculate_payout(
     """Work out the payout on an approved claim with UnderCover's payout rules.
 
     Args:
-        policy_id: The customer's policy id
         benefit: The benefit the claim is paid under
         lines: The covered items and expenses, one for each line of the claim, with
             any excluded ones left out. A pair or a set counts as one item
@@ -100,28 +111,30 @@ def calculate_payout(
             for the same loss
     """
     claimed = [line.model_dump() for line in lines]
-    return api.calculate_payout(policy_id, benefit, claimed, paid_by_others)
+    claim_id = runtime.state["claim_id"]
+    return api.calculate_payout(claim_id, benefit, claimed, paid_by_others)
 
 
 @tool
-def decide_claim(
-    claim_id: str,
+def record_decision(
+    runtime: Working,
     decision: api.DecisionKind,
     payout: float,
     reason: str,
-    policy_section: str,
+    section: str,
 ) -> api.Json:
-    """Record your decision on a claim. A decline or a referral has a payout of 0."""
-    decided = api.decide_claim(claim_id, decision, payout, reason, policy_section)
+    """Record your decision on the claim. A decline or a referral has a payout of 0."""
+    claim_id = runtime.state["claim_id"]
+    decided = api.record_decision(claim_id, decision, payout, reason, section)
     return as_shown(decided)
 
 
 CLAIM_TOOLS = [
     get_claim,
     get_policy,
-    get_customer,
-    list_sections,
+    get_claim_history,
+    search_documents,
     read_section,
     calculate_payout,
-    decide_claim,
+    record_decision,
 ]

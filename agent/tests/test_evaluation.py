@@ -1,5 +1,8 @@
 """An evaluation through the real service, dispatcher and backend, on a stub model."""
 
+from types import SimpleNamespace
+from typing import Any, cast
+
 import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
@@ -59,8 +62,9 @@ def test_a_held_claim_in_a_dispatch_keeps_its_progress(backend):
 
 def test_the_agent_cant_tell_a_copy_from_another_claim(backend, evaluated):
     assert api.get_claim(DECLINED)["evaluation_id"] == 1
-    copy = tools.get_claim.invoke({"claim_id": DECLINED})
-    assert set(copy) == set(tools.get_claim.invoke({"claim_id": "CLM-1001"}))
+    read = cast(Any, tools.get_claim).func
+    copy = read(SimpleNamespace(state={"claim_id": DECLINED}))
+    assert set(copy) == set(read(SimpleNamespace(state={"claim_id": "CLM-1001"})))
     assert not [name for name in copy if "evaluation" in name]
 
 

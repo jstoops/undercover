@@ -4,15 +4,19 @@ import re
 from typing import Literal
 
 from backend.db import DATA
-from backend.models import Section, SectionSummary
+from backend.models import Section, SectionMatch
 
-Document = Literal["policy-wording", "claims-manual"]
+Document = Literal["policy_wording", "claims_manual"]
 FILES: dict[Document, str] = {
-    "policy-wording": "policy_wording.md",
-    "claims-manual": "claims_manual.md",
+    "policy_wording": "policy_wording.md",
+    "claims_manual": "claims_manual.md",
 }
 HEADING = re.compile(r"^## (\d+)\. (.+)$", re.MULTILINE)
-TOPIC = re.compile(r"^(?:- )?\*\*(.+?)[.:]\*\*", re.MULTILINE)
+TITLES: dict[Document, str] = {
+    "policy_wording": "policy wording",
+    "claims_manual": "claims manual",
+}
+PARAGRAPHS = re.compile(r"\n\s*\n")
 
 
 def sections(document: Document) -> list[Section]:
@@ -27,13 +31,24 @@ def sections(document: Document) -> list[Section]:
     ]
 
 
-def contents(document: Document) -> list[SectionSummary]:
-    """List a document's sections with the topics each one covers."""
-    return [
-        SectionSummary(
-            number=section.number,
-            title=section.title,
-            topics=TOPIC.findall(section.text),
-        )
-        for section in sections(document)
-    ]
+def search(query: str) -> list[SectionMatch]:
+    """Find the sections with a word or phrase in their title or text, in any case."""
+    wanted = query.lower()
+    matches = []
+    for document in FILES:
+        for section in sections(document):
+            paragraphs = PARAGRAPHS.split(section.text)
+            excerpts = [text for text in paragraphs if wanted in text.lower()]
+            if excerpts or wanted in section.title.lower():
+                found = section.model_dump(exclude={"text"})
+                matches.append(SectionMatch(**found, excerpts=excerpts))
+    return matches
+
+
+def contents() -> str:
+    """List the numbered sections of both documents, without their text."""
+    parts = []
+    for document, title in TITLES.items():
+        lines = [f"{section.number}. {section.title}" for section in sections(document)]
+        parts.append(f"## Contents of the {title}\n\n" + "\n".join(lines))
+    return "\n\n".join(parts) + "\n"

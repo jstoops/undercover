@@ -159,7 +159,7 @@ it("shows a decline without a payout or a payment", async () => {
     decision: "decline",
     payout: 0,
     reason: "Not covered.",
-    policy_section: "Section 9, General exclusions",
+    section: "Section 9, General exclusions",
     decided_at: "2026-11-09T22:36:17+00:00",
   };
   stubApi({
@@ -202,7 +202,7 @@ it("shows the agent's steps in plain words", async () => {
   expect(list.getAllByText(/"claim_id": "CLM-1001"/)).toHaveLength(2);
 });
 
-it("names the document and the section in each lookup", async () => {
+it("names what each lookup asked for", async () => {
   stubApi({
     ...records,
     "GET /api/claims/CLM-1001": claim,
@@ -211,9 +211,9 @@ it("names the document and the section in each lookup", async () => {
   renderAt("/claims/CLM-1001");
   const list = within(await screen.findByRole("list", { name: "Steps" }));
   expect(
-    list.getByText("Looked up the contents of the claims manual"),
+    list.getByText("Searched the documents for 'wild animal'"),
   ).toBeDefined();
-  expect(list.getByText("Result: Looked up the contents")).toBeDefined();
+  expect(list.getByText("Result: Searched the documents")).toBeDefined();
   expect(list.getAllByText("Read the claims manual, section 7")).toHaveLength(
     2,
   );

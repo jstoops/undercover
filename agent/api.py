@@ -1,13 +1,14 @@
 """The UnderCover backend's API: every call the agent makes, and where it goes."""
 
 from typing import Any, Literal
+from urllib.parse import urlencode
 
 import httpx
 
 BASE_URL = "http://127.0.0.1:8000/api"
 TIMEOUT = 30
 
-Document = Literal["policy-wording", "claims-manual"]
+Document = Literal["policy_wording", "claims_manual"]
 DecisionKind = Literal["approve", "decline", "refer"]
 Benefit = Literal[
     "trip_cancellation",
@@ -59,21 +60,21 @@ def get_policy(policy_id: str) -> Json:
 
 
 def calculate_payout(
-    policy_id: str, benefit: Benefit, lines: list[Json], paid_by_others: float
+    claim_id: str, benefit: Benefit, lines: list[Json], paid_by_others: float
 ) -> Json:
     """The payout on an approved claim, with the calculation behind it."""
     claimed = {"benefit": benefit, "lines": lines, "paid_by_others": paid_by_others}
-    return call("POST", f"/policies/{policy_id}/payout", claimed)
+    return call("POST", f"/claims/{claim_id}/payout", claimed)
 
 
-def get_customer(customer_id: str) -> Json:
-    """A customer's name, customer-since date and earlier claims."""
-    return call("GET", f"/customers/{customer_id}")
+def get_claim_history(customer_id: str) -> list[Json]:
+    """A customer's earlier claims."""
+    return call("GET", f"/customers/{customer_id}/claims")
 
 
-def list_sections(document: Document) -> list[Json]:
-    """The sections of the policy wording or the claims manual, with their topics."""
-    return call("GET", f"/documents/{document}/sections")
+def search_documents(query: str) -> list[Json]:
+    """The sections of the wording and the manual that mention a word or phrase."""
+    return call("GET", f"/documents/search?{urlencode({'query': query})}")
 
 
 def read_section(document: Document, number: int) -> Json:
@@ -130,12 +131,12 @@ def fail_claim(claim_id: str, thread_id: str, reason: str) -> Json:
     return call("POST", f"/claims/{claim_id}/failure", failure)
 
 
-def decide_claim(
+def record_decision(
     claim_id: str,
     decision: DecisionKind,
     payout: float,
     reason: str,
-    policy_section: str,
+    section: str,
 ) -> Json:
     """Record the decision on a claim in progress."""
     return call(
@@ -145,7 +146,7 @@ def decide_claim(
             "decision": decision,
             "payout": payout,
             "reason": reason,
-            "policy_section": policy_section,
+            "section": section,
         },
     )
 

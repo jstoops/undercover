@@ -59,7 +59,7 @@ export const approvedClaim: Claim = {
     payout: 420,
     reason:
       "The delay was over the waiting period. The receipts total $420.00.",
-    policy_section: "Section 3, Trip Delay",
+    section: "Section 3, Trip Delay",
     approval_limit: 1000,
     decided_at: "2026-11-09T22:36:17+00:00",
   },
@@ -79,7 +79,7 @@ export const heldClaim: Claim = {
     decision: "approve",
     payout: 1500,
     reason: "The hospital bill is covered.",
-    policy_section: "Section 7, Emergency Medical",
+    section: "Section 7, Emergency Medical",
     approval_limit: 1000,
     decided_at: "2026-11-09T22:36:17+00:00",
   },
@@ -175,8 +175,8 @@ export const steps: Step[] = [
   step(1, "tool_call", "get_claim", '{"claim_id": "CLM-1001"}'),
   step(2, "tool_result", "get_claim", '{"claim_id":"CLM-1001"}'),
   step(3, "tool_call", "get_policy", '{"policy_id": "POL-2001"}'),
-  step(4, "tool_call", "get_customer", '{"customer_id": "CUS-3001"}'),
-  step(5, "tool_call", "decide_claim", '{"decision": "approve"}'),
+  step(4, "tool_call", "get_claim_history", '{"customer_id": "CUS-3001"}'),
+  step(5, "tool_call", "record_decision", '{"decision": "approve"}'),
   step(6, "tool_call", "pay_claim", '{"amount": 1500}'),
   step(
     7,
@@ -190,34 +190,34 @@ export const steps: Step[] = [
 ];
 
 const notes = JSON.stringify({
-  document: "claims-manual",
+  document: "claims_manual",
   number: 7,
   title: "Interpretation notes",
   text: "**Wild animals.** A loss caused by a wild animal...",
 });
 
 export const lookupSteps: Step[] = [
-  step(1, "tool_call", "list_sections", '{"document": "claims-manual"}'),
-  step(2, "tool_result", "list_sections", "[]"),
+  step(1, "tool_call", "search_documents", '{"query": "wild animal"}'),
+  step(2, "tool_result", "search_documents", "[]"),
   step(
     3,
     "tool_call",
     "read_section",
-    '{"document": "claims-manual", "number": 7}',
+    '{"document": "claims_manual", "number": 7}',
   ),
   step(4, "tool_result", "read_section", notes),
   step(
     5,
     "tool_call",
     "read_section",
-    '{"document": "policy-wording", "number": 5}',
+    '{"document": "policy_wording", "number": 5}',
   ),
   step(
     6,
     "tool_result",
     "read_section",
     JSON.stringify({
-      document: "policy-wording",
+      document: "policy_wording",
       number: 5,
       title: "Baggage and Personal Effects",
       text: "We pay for loss, theft or accidental damage...",
@@ -227,7 +227,7 @@ export const lookupSteps: Step[] = [
     7,
     "tool_call",
     "read_section",
-    '{"document": "claims-manual", "number": 7}',
+    '{"document": "claims_manual", "number": 7}',
   ),
   step(8, "tool_result", "read_section", notes),
   step(9, "tool_result", "read_section", '{"detail": "Section 15 not found"}'),
@@ -329,7 +329,7 @@ export const evaluation: EvaluationDetails = {
       reason: "The hospital bill is covered.",
       handler_decision: "approve",
       handler_payout: 3750,
-      policy_section: "Section 4, Medical",
+      section: "Section 4, Medical",
       handler_reason: "A covered injury with full records.",
       handler_reference: "Policy wording section 4",
       grade: {
@@ -352,7 +352,7 @@ export const evaluation: EvaluationDetails = {
       reason: "The delay was too short.",
       handler_decision: "approve",
       handler_payout: 420,
-      policy_section: "Section 3, Trip Delay",
+      section: "Section 3, Trip Delay",
       handler_reason: "The delay was well past the waiting period.",
       handler_reference: "Policy wording section 3",
       grade: null,

@@ -136,7 +136,7 @@ def select_evaluated() -> Select[Any]:
         .add_columns(
             copied_from,
             decisions.c.reason,
-            decisions.c.policy_section,
+            decisions.c.section,
             handler_decisions.c.decision.label("handler_decision"),
             handler_decisions.c.payout.label("handler_payout"),
             handler_decisions.c.reason.label("handler_reason"),
@@ -224,7 +224,7 @@ def explanations(claim: EvaluatedClaim) -> tuple[AgentsAnswer | None, HandlersAn
     )
     if claim.decision is None:
         return None, handler
-    agent = AgentsAnswer(claim.decision, claim.reason or "", claim.policy_section or "")
+    agent = AgentsAnswer(claim.decision, claim.reason or "", claim.section or "")
     return agent, handler
 
 
@@ -324,7 +324,7 @@ def reviewed(claim: EvaluatedClaim) -> ReviewedClaim:
             decision=claim.decision,
             payout=claim.payout,
             reason=claim.reason,
-            section=claim.policy_section,
+            section=claim.section,
         ),
         handler=HandlersSide(
             decision=claim.handler_decision,

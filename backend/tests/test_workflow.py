@@ -19,7 +19,7 @@ def decide(client, claim_id, decision, payout):
             "decision": decision,
             "payout": payout,
             "reason": "The wording covers it.",
-            "policy_section": "Section 3, Trip Delay",
+            "section": "Section 3, Trip Delay",
         },
     )
 
@@ -41,7 +41,7 @@ def test_the_claim_agents_instructions(client):
     claim = client.get("/api/configuration").json()["instructions"]
     assert claim.startswith("# The UnderCover Agent: working a claim")
     assert "$1,000" in claim
-    assert "`list_sections`" in claim
+    assert "`search_documents`" in claim
     assert "`read_section`" in claim
     assert "A recorded decision is final" in claim
     assert "evals" not in claim
@@ -49,7 +49,7 @@ def test_the_claim_agents_instructions(client):
 
 
 def test_instructions_give_a_goal_not_a_script(client):
-    text = client.get("/api/configuration").json()["instructions"]
+    text = client.get("/api/versions").json()[0]["instructions"]
     assert "## Your goal" in text
     assert not re.search(r"^\s*\d+\. ", text, re.MULTILINE)
 
@@ -150,7 +150,7 @@ def test_a_repeated_payment_counts_as_done(client):
     repeat = pay(client, "CLM-1001", 420)
     assert repeat.status_code == 200
     assert repeat.json()["payment"] == first.json()["payment"] | {"paid_at": "earlier"}
-    assert pay(client, "CLM-1001", 400).status_code == 409
+    assert pay(client, "CLM-1001", 400).status_code == 422
 
 
 def test_steps(client):
@@ -228,7 +228,7 @@ def test_a_sign_off_lets_the_agent_pay(client):
 def test_payment_must_be_the_payout(client):
     approved(client, "CLM-1001", 420)
     response = pay(client, "CLM-1001", 400)
-    assert response.status_code == 409
+    assert response.status_code == 422
     assert response.json()["detail"] == (
         "The payment must be the approved payout of $420.00"
     )

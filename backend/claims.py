@@ -217,8 +217,8 @@ def fail_claim(claim_id: str, failure: FailureInput, db: Db) -> Claim:
         return load_claim(db, claim_id)
 
 
-@router.post("/claims/{claim_id}/decision", operation_id="decide_claim")
-def decide_claim(claim_id: str, decision: DecisionInput, db: Db) -> Claim:
+@router.post("/claims/{claim_id}/decision", operation_id="record_decision")
+def record_decision(claim_id: str, decision: DecisionInput, db: Db) -> Claim:
     """Record the decision on a claim in progress; repeating it changes nothing."""
     payout = round(decision.payout, 2)
     values = {**decision.model_dump(), "payout": payout}
@@ -265,7 +265,7 @@ def require_payable(claim: Claim, amount: float) -> None:
         )
     if cents(amount) != cents(decision.payout):
         raise HTTPException(
-            409, f"The payment must be the approved payout of {money(decision.payout)}"
+            422, f"The payment must be the approved payout of {money(decision.payout)}"
         )
 
 

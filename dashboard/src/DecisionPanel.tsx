@@ -41,7 +41,7 @@ export function DecisionPanel({ claim, onSignedOff }: Readonly<Props>) {
           <dl className="facts">
             <div>
               <dt>Policy section</dt>
-              <dd>{decision.policy_section}</dd>
+              <dd>{decision.section}</dd>
             </div>
             <div>
               <dt>Decided</dt>

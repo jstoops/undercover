@@ -18,7 +18,7 @@ CLAIM = "CLM-1003"
 @pytest.fixture
 def held(backend):
     """A claim agent whose claim waits for a sign-off."""
-    decide = calls("decide_claim", decision(CLAIM, "approve", 3750), "1")
+    decide = calls("record_decision", decision("approve", 3750), "1")
     claims = claim_agent(script(decide), InMemorySaver())
     work_claim(CLAIM, claims)
     return claims

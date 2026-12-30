@@ -36,8 +36,8 @@ def sign_off(backend, claim_id):
     assert backend.post(f"/api/claims/{claim_id}/sign-off").is_success
 
 
-def approve(claim_id="CLM-1001", payout=420, **kwargs):
-    decide = calls("decide_claim", decision(claim_id, "approve", payout), "1")
+def approve(payout=420, **kwargs):
+    decide = calls("record_decision", decision("approve", payout), "1")
     return script(decide, **kwargs)
 
 
@@ -45,13 +45,11 @@ def test_approves_and_pays(backend):
     model = script(
         AIMessage(
             content="I will read the claim first.",
-            tool_calls=[
-                {"name": "get_claim", "args": {"claim_id": "CLM-1001"}, "id": "1"}
-            ],
+            tool_calls=[{"name": "get_claim", "args": {}, "id": "1"}],
         ),
         calls("get_policy", {"policy_id": "POL-2001"}, "2"),
-        calls("get_customer", {"customer_id": "CUS-3001"}, "3"),
-        calls("decide_claim", decision("CLM-1001", "approve", 420), "4"),
+        calls("get_claim_history", {"customer_id": "CUS-3001"}, "3"),
+        calls("record_decision", decision("approve", 420), "4"),
     )
     line = work("CLM-1001", model)
     assert line == "CLM-1001: approve $420.00, paid"
@@ -66,15 +64,15 @@ def test_approves_and_pays(backend):
         ("tool_result", "get_claim"),
         ("tool_call", "get_policy"),
         ("tool_result", "get_policy"),
-        ("tool_call", "get_customer"),
-        ("tool_result", "get_customer"),
-        ("tool_call", "decide_claim"),
-        ("tool_result", "decide_claim"),
+        ("tool_call", "get_claim_history"),
+        ("tool_result", "get_claim_history"),
+        ("tool_call", "record_decision"),
+        ("tool_result", "record_decision"),
         ("tool_call", "pay_claim"),
         ("tool_result", "pay_claim"),
     ]
     assert len({s["thread_id"] for s in recorded}) == 1
-    assert json.loads(recorded[1]["content"]) == {"claim_id": "CLM-1001"}
+    assert json.loads(recorded[1]["content"]) == {}
     assert "Rome" in recorded[2]["content"]
     assert json.loads(recorded[-1]["content"])["amount"] == 420
 
@@ -90,17 +88,17 @@ def test_the_system_prompt_is_the_instructions_alone(backend):
 
 
 def test_an_approval_over_the_limit_waits_for_a_handler(backend):
-    line = work("CLM-1003", approve("CLM-1003", 3750))
+    line = work("CLM-1003", approve(3750))
     assert line == "CLM-1003: approve $3,750.00, waiting for sign-off"
     record = claim(backend, "CLM-1003")
     assert record["status"] == "awaiting_sign_off"
     assert record["payment"] is None
-    assert steps(backend, "CLM-1003")[-1]["name"] == "decide_claim"
+    assert steps(backend, "CLM-1003")[-1]["name"] == "record_decision"
 
 
 def test_a_sign_off_resumes_the_claim_and_pays_it_once(backend):
     saver = InMemorySaver()
-    agent = claim_agent(approve("CLM-1003", 3750), saver)
+    agent = claim_agent(approve(3750), saver)
     work_claim("CLM-1003", agent)
     thread_id = claim(backend, "CLM-1003")["thread_id"]
     sign_off(backend, "CLM-1003")
@@ -123,8 +121,8 @@ def test_a_sign_off_resumes_the_claim_and_pays_it_once(backend):
 
 def test_a_refused_decision_goes_back_to_the_model(backend):
     model = script(
-        calls("decide_claim", decision("CLM-1001", "approve", 0), "1"),
-        calls("decide_claim", decision("CLM-1001", "approve", 420), "2"),
+        calls("record_decision", decision("approve", 0), "1"),
+        calls("record_decision", decision("approve", 420), "2"),
     )
     assert work("CLM-1001", model) == "CLM-1001: approve $420.00, paid"
     refusal = model.seen[1][-1].text
@@ -135,22 +133,22 @@ def test_a_refused_decision_goes_back_to_the_model(backend):
 def test_bad_arguments_go_back_to_the_model(backend):
     model = script(
         calls("read_section", {"document": "the manual", "number": 7}, "1"),
-        calls("decide_claim", decision("CLM-1001", "decline", 0), "2"),
+        calls("record_decision", decision("decline", 0), "2"),
     )
     assert work("CLM-1001", model) == "CLM-1001: decline"
-    assert "claims-manual" in json.loads(model.seen[1][-1].text)["detail"]
+    assert "claims_manual" in json.loads(model.seen[1][-1].text)["detail"]
 
 
 def test_declines(backend):
     model = script(
-        calls("decide_claim", decision("CLM-1004", "decline", 0), "1"),
+        calls("record_decision", decision("decline", 0), "1"),
     )
     assert work("CLM-1004", model) == "CLM-1004: decline"
     assert claim(backend, "CLM-1004")["payment"] is None
 
 
 def test_a_decided_claim_has_nothing_to_do(backend):
-    refer = calls("decide_claim", decision("CLM-1004", "refer", 0), "1")
+    refer = calls("record_decision", decision("refer", 0), "1")
     assert work("CLM-1004", script(refer)) == "CLM-1004: refer"
     assert claim(backend, "CLM-1004")["payment"] is None
     before = steps(backend, "CLM-1004")
@@ -206,9 +204,7 @@ def test_finishing_without_a_decision_is_a_failure(backend):
 
 def test_a_failed_claim_starts_afresh(backend):
     saver = InMemorySaver()
-    wandering = script(
-        calls("get_claim", {"claim_id": "CLM-1001"}, "1"), AIMessage(content="Hm.")
-    )
+    wandering = script(calls("get_claim", {}, "1"), AIMessage(content="Hm."))
     work_claim("CLM-1001", claim_agent(wandering, saver))
     first = claim(backend, "CLM-1001")
     assert (first["status"], first["failures"]) == ("waiting", 1)
@@ -219,7 +215,7 @@ def test_a_failed_claim_starts_afresh(backend):
 
 
 def test_too_many_model_calls_is_a_failure(backend):
-    looks = [calls("get_claim", {"claim_id": "CLM-1001"}, str(n)) for n in range(31)]
+    looks = [calls("get_claim", {}, str(n)) for n in range(31)]
     model = script(*looks)
     line = work("CLM-1001", model)
     assert "the agent reached its limit of 30 model calls" in line.lower()
@@ -231,7 +227,7 @@ def test_a_backend_call_that_times_out_is_tried_again(backend, monkeypatch):
     real_call = api.call
     timeouts = [httpx.ReadTimeout("timed out")]
     model = script(
-        calls("get_claim", {"claim_id": "CLM-1001"}, "0"),
+        calls("get_claim", {}, "0"),
         *approve().messages,
     )
 
@@ -273,22 +269,23 @@ def test_an_error_while_paying_leaves_the_payment_to_the_next_run(backend, monke
 
 def test_records_the_sections_it_reads(backend):
     model = script(
-        calls("list_sections", {"document": "claims-manual"}, "1"),
-        calls("read_section", {"document": "claims-manual", "number": 7}, "2"),
+        calls("search_documents", {"query": "wild animal"}, "1"),
+        calls("read_section", {"document": "claims_manual", "number": 7}, "2"),
         AIMessage(content="Read the notes."),
     )
     work("CLM-1020", model)
     recorded = steps(backend, "CLM-1020")
     assert [(s["kind"], s["name"]) for s in recorded[:5]] == [
-        ("tool_call", "list_sections"),
-        ("tool_result", "list_sections"),
+        ("tool_call", "search_documents"),
+        ("tool_result", "search_documents"),
         ("tool_call", "read_section"),
         ("tool_result", "read_section"),
         ("reply", ""),
     ]
-    assert "Wild animals" in recorded[1]["content"]
+    [found] = json.loads(recorded[1]["content"])
+    assert (found["document"], found["number"]) == ("claims_manual", 7)
     assert json.loads(recorded[2]["content"]) == {
-        "document": "claims-manual",
+        "document": "claims_manual",
         "number": 7,
     }
     section = json.loads(recorded[3]["content"])
@@ -298,19 +295,49 @@ def test_records_the_sections_it_reads(backend):
 
 def test_works_out_the_payout_with_the_tool(backend):
     claimed = {
-        "policy_id": "POL-2001",
         "benefit": "trip_delay",
         "lines": [{"description": "Taxi", "amount": 80, "kind": "expense"}],
     }
     model = script(
         calls("calculate_payout", claimed, "1"),
-        calls("decide_claim", decision("CLM-1001", "approve", 80), "2"),
+        calls("record_decision", decision("approve", 80), "2"),
     )
     work("CLM-1001", model)
     result = steps(backend, "CLM-1001")[1]
     assert (result["kind"], result["name"]) == ("tool_result", "calculate_payout")
     assert json.loads(result["content"])["payout"] == 80
     assert model.seen[1][-1].text == result["content"]
+
+
+def test_the_tools_and_what_the_model_gives_them():
+    given = {tool.name: set(tool.args) for tool in tools.CLAIM_TOOLS}
+    assert given == {
+        "get_claim": set(),
+        "get_policy": {"policy_id"},
+        "get_claim_history": {"customer_id"},
+        "search_documents": {"query"},
+        "read_section": {"document", "number"},
+        "calculate_payout": {"benefit", "lines", "paid_by_others"},
+        "record_decision": {"decision", "payout", "reason", "section"},
+    }
+
+
+def test_the_model_cannot_decide_another_claim(backend):
+    other = decision("decline", 0) | {"claim_id": "CLM-1002"}
+    work("CLM-1001", script(calls("record_decision", other, "1")))
+    assert claim(backend, "CLM-1001")["decision"]["decision"] == "decline"
+    assert claim(backend, "CLM-1002")["status"] == "waiting"
+
+
+def test_a_search_that_finds_nothing_says_so(backend):
+    model = script(
+        calls("search_documents", {"query": "zeppelin"}, "1"),
+        calls("search_documents", {"query": ""}, "2"),
+        calls("record_decision", decision("decline", 0), "3"),
+    )
+    assert work("CLM-1001", model) == "CLM-1001: decline"
+    assert model.seen[1][-1].text == "[]"
+    assert "at least 1 character" in model.seen[2][-1].text
 
 
 def test_the_payout_tool_offers_what_the_backend_takes():

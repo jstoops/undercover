@@ -94,23 +94,23 @@ def test_a_payout_is_never_below_zero():
     assert payout(policy(), "baggage", line("item", 100), paid_by_others=250) == 0
 
 
-def post(client, policy_id, amount, **missing):
+def post(client, claim_id, amount, **missing):
     bill = line("expense", amount).model_dump()
     for name in missing:
         del bill[name]
     return client.post(
-        f"/api/policies/{policy_id}/payout",
+        f"/api/claims/{claim_id}/payout",
         json={"benefit": "trip_interruption", "lines": [bill], "paid_by_others": 0},
     )
 
 
 def test_calculate_payout(client):
-    at_limit = post(client, "POL-2001", 1000).json()
+    at_limit = post(client, "CLM-1001", 1000).json()
     assert at_limit == {
         "calculation": [{"step": "A line", "amount": 1000}],
         "payout": 1000,
         "needs_sign_off": False,
     }
-    assert post(client, "POL-2001", 1000.01).json()["needs_sign_off"] is True
-    assert post(client, "POL-9999", 10).status_code == 404
-    assert post(client, "POL-2001", 10, quantity=True).status_code == 422
+    assert post(client, "CLM-1001", 1000.01).json()["needs_sign_off"] is True
+    assert post(client, "CLM-9999", 10).status_code == 404
+    assert post(client, "CLM-1001", 10, quantity=True).status_code == 422

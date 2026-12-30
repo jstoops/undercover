@@ -56,7 +56,7 @@ export async function decide(
         payout,
         reason:
           "The wording covers the claim. The receipts support the amount.",
-        policy_section: "Section 5, Baggage and Personal Effects",
+        section: "Section 5, Baggage and Personal Effects",
       },
     }),
   );

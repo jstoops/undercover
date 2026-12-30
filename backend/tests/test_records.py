@@ -50,9 +50,28 @@ def test_get_customer_leaves_out_contact_details(client):
     }
 
 
+def test_get_claim_history_gives_the_earlier_claims_alone(client):
+    [earlier] = client.get("/api/customers/CUS-3001/claims").json()
+    assert earlier["claim_id"] == "CLM-0412"
+    assert set(earlier) == {
+        "claim_id",
+        "filed_on",
+        "incident_date",
+        "claim_type",
+        "summary",
+        "outcome",
+        "amount_paid",
+    }
+
+
 @pytest.mark.parametrize(
     "path",
-    ["/api/claims/CLM-9999", "/api/policies/POL-9999", "/api/customers/CUS-9999"],
+    [
+        "/api/claims/CLM-9999",
+        "/api/policies/POL-9999",
+        "/api/customers/CUS-9999",
+        "/api/customers/CUS-9999/claims",
+    ],
 )
 def test_unknown_records(client, path):
     response = client.get(path)

@@ -78,7 +78,7 @@ function ClaimRow({
             decision={claim.decision}
             payout={claim.payout}
             reason={claim.reason}
-            section={claim.policy_section}
+            section={claim.section}
           />
         ) : (
           <StatusBadge status={claim.status} />

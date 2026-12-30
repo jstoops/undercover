@@ -189,7 +189,7 @@ decisions = Table(
     Column("decision", String, nullable=False),
     Column("payout", MONEY, nullable=False),
     Column("reason", String, nullable=False),
-    Column("policy_section", String, nullable=False),
+    Column("section", String, nullable=False),
     Column("approval_limit", MONEY, nullable=False),
     Column("decided_at", String, nullable=False),
 )

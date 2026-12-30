@@ -32,14 +32,14 @@ def add_version(version, status="kept", based_on=1, instructions="Be fair.", **m
 
 def test_version_1_is_the_claim_agent_as_it_was(client):
     current = client.get("/api/configuration").json()
+    assert current.pop("instructions").startswith(text("claim.md"))
     assert current == {
         "version": 1,
-        "instructions": text("claim.md"),
         "model": "openai/gpt-6-luna",
         "effort": "none",
     }
-    assert client.get("/api/versions/1").json() == current
     [listed] = client.get("/api/versions").json()
+    assert listed["instructions"] == text("claim.md")
     assert (listed["status"], listed["based_on"], listed["approved_by"]) == (
         "kept",
         None,
