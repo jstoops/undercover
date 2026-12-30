@@ -14,6 +14,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 ## How to run it
 
 - `uv sync` and `npm install` install everything.
+- `.env.example` lists every variable for `.env`, with where each comes from. Copy it to `.env` and fill it in.
 - `.env` needs `OPENROUTER_API_KEY` and `DATABASE_URL`, Supabase's session pooler connection string. Langfuse's three keys turn tracing on.
 - `.env` also needs `UNDERCOVER_API_KEY`, the agent's key, a long random string. The backend starts without it and refuses the agent. The agent's service and `uv run -m agent` refuse to start without it.
 - Handlers sign in with Supabase Auth. `.env` needs `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD`, from "Setting up for the product" at the end of `labs/week2day5.ipynb`.
