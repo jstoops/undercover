@@ -325,8 +325,9 @@ h1 .mono {
   box-shadow: 0 1px 3px #0000000f;
 }
 
-.panel > :last-child,
-.panel > :last-child > :last-child {
+/* A dialog keeps its margins, which hold it in the middle of the window. */
+.panel > :last-child:not(.dialog),
+.panel > :last-child > :last-child:not(.dialog) {
   margin-bottom: 0;
 }
 
