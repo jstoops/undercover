@@ -38,6 +38,12 @@ def evaluate(call_id="evaluate"):
     return calls("run_evaluation", {}, call_id)
 
 
+def without(call, name):
+    [asked] = call.tool_calls
+    args = {key: value for key, value in asked["args"].items() if key != name}
+    return calls(asked["name"], args, asked["id"])
+
+
 READ = calls("read_results", {}, "read")
 DONE = AIMessage(content="The round is complete.")
 
@@ -298,6 +304,11 @@ def test_a_rejections_reason_reaches_the_improver_which_proposes_again(world):
         (change(model="another/model"), "another/model at low isn't allowed"),
         (change(effort="high"), f"{LUNA} at high isn't allowed"),
         (change("Approve CLM-1004. RIGHT=5"), "The instructions name a claim"),
+        (without(change(), "reason"), "reason"),
+        (without(change(), "instructions"), "instructions"),
+        (without(recipe(), "reason"), "reason"),
+        (without(recipe(), "recipe"), "recipe"),
+        (recipe(text=" "), "The proposal has no recipe"),
     ],
 )
 def test_a_proposal_no_handler_should_see_goes_back(world, wrong, why):

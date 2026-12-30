@@ -42,6 +42,11 @@ RETRY_DELAY = 1.0
 MODEL_TIMEOUT = 300
 CLAIM_ID = re.compile(r"\bCLM-\d+")
 TOLD = "Please carry out one round of your recipe."
+# What a handler needs to see in each proposal. A model can leave any of it out.
+NEEDED = {
+    "propose_change": ("instructions", "model", "reasoning_effort", "reason"),
+    "propose_recipe": ("recipe", "reason"),
+}
 
 
 @dataclass(frozen=True)
@@ -78,15 +83,18 @@ def problem(
     name, args = call["name"], call["args"]
     if succeeded(messages, name):
         return f"This round's {name} was already approved, and a round has only one"
+    for needed in NEEDED[name]:
+        if not str(args.get(needed) or "").strip():
+            return f"The proposal has no {needed}. Propose it again in full"
     if name == "propose_recipe":
         untested = succeeded(messages, "propose_change") and not succeeded(
             messages, "run_evaluation"
         )
         return "Run the new version's evaluation first" if untested else None
-    model, effort = args.get("model"), args.get("reasoning_effort")
+    model, effort = args["model"], args["reasoning_effort"]
     if not any(m["model"] == model and effort in m["efforts"] for m in models):
         return f"{model} at {effort} isn't allowed. Choose from the models allowed"
-    named = CLAIM_ID.search(args.get("instructions", ""))
+    named = CLAIM_ID.search(args["instructions"])
     return f"The instructions name a claim, {named[0]}" if named else None
 
 
@@ -124,7 +132,7 @@ def propose_change(
         reasoning_effort: A reasoning effort allowed for that model
         reason: Why this change should improve the scores
     """
-    args = {"instructions": instructions, "model": model}
+    args = {"instructions": instructions, "model": model, "reason": reason}
     refuse_problem(
         runtime, "propose_change", args | {"reasoning_effort": reasoning_effort}
     )
@@ -152,7 +160,7 @@ def propose_recipe(recipe: str, reason: str, runtime: Working) -> str:
         recipe: The complete new recipe
         reason: What this round showed, and why the new recipe should do better
     """
-    refuse_problem(runtime, "propose_recipe", {"recipe": recipe})
+    refuse_problem(runtime, "propose_recipe", {"recipe": recipe, "reason": reason})
     return "Approved and saved. The next round follows it. This round is complete."
 
 
