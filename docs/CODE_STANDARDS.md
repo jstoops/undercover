@@ -25,6 +25,7 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
 - **The agent:**
   - `api.py`: every call to the backend.
   - `tools.py`: every tool of the claim agent.
+  - `screening.py`: the security check, which reads a claim for hidden instructions before the claim agent does.
   - `harness.py`: the model, the claim agent's graph, and building and running it on a claim.
   - `dispatcher.py`: working a run's claims, up to N at once, with no model.
   - `improver.py`: the improver, its tools and its middleware.
@@ -32,7 +33,7 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
   - `service.py`: the agent's web service, which the backend calls.
   - `__main__.py`: the command.
 - **The claim agent's graph (LangGraph 1.x):**
-  - A node does one job, and may run again after a restart. Whatever it changes must be safe to repeat, and nothing goes before an `interrupt()` that isn't.
+  - A node does one job, and may run again after a restart. Whatever it changes must be safe to repeat.
   - Edges choose the way from the state alone. The state's facts about a claim come from the backend, never from the model's words.
 - **The dispatcher (LangGraph 1.x):**
   - It has no model and saves nothing: each claim saves its own progress, on its own thread.
@@ -43,7 +44,8 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
   - Its tools say what the backend answered. A tool that proposes waits for a handler through `HumanInTheLoopMiddleware`.
 - **LangChain 1.x:** use its own errors, retries and `ToolNode` before writing any.
 - **The backend:**
-  - `main.py` only puts the app together, with one router for each part: `claims.py`, `runs.py`, `evaluations.py`, `records.py`, `payout.py`, `work.py`, `configuration.py`, `settings.py`, `rounds.py` and `auth.py`. `scoring.py` holds the measures and our rule as plain functions, `spending.py` a round's costs, and `judge.py` the only call to the judge.
+  - `main.py` only puts the app together, from the routers of each part: `claims.py`, `runs.py`, `evaluations.py`, `records.py`, `payout.py`, `work.py`, `configuration.py`, `settings.py`, `rounds.py`, `screening.py`, `agent_api.py` and `auth.py`. `dashboard.py` serves the dashboard's build.
+  - Every router says who may call it, with one of the three checks in `auth.py`: `agent_routes` need the agent's key, `handler_routes` a sign-in, and `shared_routes` either. Only `health` is open. `scoring.py` holds the measures and our rule as plain functions, `spending.py` a round's costs, and `judge.py` the only call to the judge.
   - An action a handler takes gets the handler from the token, through `auth.py`, never from the request.
   - A round's stage is worked out from its records each time it is read, never saved.
   - The rules for working a claim live in `claims.py`, and every change to a claim's status goes through `set_status`. Each change locks the claim, checks it and writes in one transaction.
@@ -62,8 +64,10 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
 Some of these rules are checked on every commit. Add a check when a review finds a new kind of problem that a check could catch.
 
 - `agent/tests/test_structure.py`: an HTTP client only in `api.py`, the API's paths only there and in `improver_api.py`, tools only in `tools.py` and `improver.py`, the claim agent's graph, the checkpointer and the model only in `harness.py`, the web service only in `service.py`, the dispatcher using nothing of the harness but `run_claim`, the sign-off limit nowhere in the agent, and the answer key, the scores and the improver's client nowhere the claim agent can reach.
-- `backend/tests/test_structure.py`: a claim's status changes in one place, the engine is made only in `db.py`, the handlers' decisions are read only in `evaluations.py`, and there is no SQL text.
+- `backend/tests/test_structure.py`: a claim's status changes in one place, the engine is made only in `db.py`, the handlers' decisions are read only in `evaluations.py`, there is no SQL text, and nothing comes from the agent's code.
 - `test_instructions_give_a_goal_not_a_script` in `backend/tests/test_workflow.py`: each set of instructions has a goal and no numbered steps.
+- `backend/tests/test_auth.py`: every operation but `health` refuses a request with neither the key nor a sign-in, and the key opens nothing that is a handler's.
+- `npm run check:server`: the backend imports with the server's packages alone.
 - The ESLint rule in `eslint.config.js`: no API path outside `dashboard/src/api.ts` and `e2e/api.ts`.
 - `dashboard/src/pages.test.tsx`: every route has a page header that says what it is for, and says what to do when it can't load.
 - `e2e/look.spec.ts`: in light and dark mode, no page scrolls sideways and its text can be read, and the queue stays still as it refreshes.

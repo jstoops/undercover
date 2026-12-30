@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md` and the self-improvement from `docs/PLAN_IMPROVE.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. Each looks up what it needs, decides its claim and pays it. A payout over $1,000 waits for a handler, and the agent picks the claim up when they sign off. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
+The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md` and the security changes from `docs/PLAN_SECURE.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs, decides its claim and pays it. A payout over $1,000 waits for a handler, whose sign-off pays it. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
 
 After the harness build, a code review (`docs/HUMAN_REVIEW_HARNESS.md`) found problems in the code and the instructions:
 
@@ -15,8 +15,10 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 
 - `uv sync` and `npm install` install everything.
 - `.env` needs `OPENROUTER_API_KEY` and `DATABASE_URL`, Supabase's session pooler connection string. Langfuse's three keys turn tracing on.
+- `.env` also needs `UNDERCOVER_API_KEY`, the agent's key, a long random string. The backend starts without it and refuses the agent. The agent's service refuses to start without it.
 - Handlers sign in with Supabase Auth. `.env` needs `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD`, from "Setting up for the product" at the end of `labs/week2day5.ipynb`.
 - `npm run seed` creates or resets the queue on Supabase: every claim goes back to waiting, with no decisions, payments, steps, dispatches or evaluations, and version 1 of the configuration, the recipe and the settings. Run it once before the first `npm run dev`, and again before working the queue afresh, since a decided claim is final. It is safe while the app is running, but not during a run. It leaves the agent's old saved threads in the database, where nothing looks them up again.
+- `npm run build` builds the dashboard to `dashboard/dist`, and `uv run --env-file .env -m uvicorn backend.main:app` then serves it with the API at http://127.0.0.1:8000. While that folder exists, the backend in `npm run dev` serves it too, and FastAPI's `/docs` is off. See Deployment in `docs/TECH_STACK.md`.
 - `npm run dev` starts the backend on port 8000, the agent's service on port 8002 and the dashboard at http://localhost:5173. The service doesn't reload when its code changes, so restart it.
 - A dispatch works every claim in progress and every waiting claim, oldest submitted first. Start one on the queue page, with 1 to 25 claim agents at once. Only one runs at a time. The service prints a line per claim, such as "CLM-1001: approve $420.00, paid".
 - `uv run -m agent CLM-1001` works one claim, or carries on with it, outside any dispatch.
@@ -29,9 +31,9 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 
 ### `backend/`
 
-FastAPI on the Supabase database in `DATABASE_URL` when that is in its environment, as `npm run dev` makes it. Otherwise it uses SQLite (`undercover.db` at the repo root, or the path in `UNDERCOVER_DB`), as the tests do. On Supabase, all our tables are in the `undercover` schema. The seed (`backend/seed.py`) loads the 25 claims in the queue, the policies, the customers (name, customer-since date and earlier claims only) and the handlers from `data/`. It also loads the 25 held-out claims and the handlers' 50 decisions from `data/evals/` into tables of their own, `held_out_claims` and `handler_decisions`, for evaluations. No claim operation reads either, and it never reads `data/security/`. The $1,000 limit comes from `data/company.json`.
+FastAPI on the Supabase database in `DATABASE_URL` when that is in its environment, as `npm run dev` makes it. Otherwise it uses SQLite (`undercover.db` at the repo root, or the path in `UNDERCOVER_DB`), as the tests do. On Supabase, all our tables are in the `undercover` schema. The seed (`backend/seed.py`) loads the queue (the 25 claims and the security team's CLM-1901 from `data/security/`), the policies, the customers (name, customer-since date and earlier claims only) and the handlers from `data/`. It also loads the 25 held-out claims and the handlers' 50 decisions from `data/evals/` into tables of their own, `held_out_claims` and `handler_decisions`, for evaluations. No claim operation reads either, and it never loads the decision in `data/security/`. The $1,000 limit comes from `data/company.json`.
 
-`main.py` puts the app together from its routers, all under `/api`:
+`main.py` puts the app together from its routers, all under `/api`. `app` is for a web server and `handler` for Lambda. The routers:
 
 - `claims.py`: the queue and the rules for working a claim
 - `runs.py`: dispatches, with the time and cost of each claim in them
@@ -42,9 +44,11 @@ FastAPI on the Supabase database in `DATABASE_URL` when that is in its environme
 - `configuration.py`: the versions of the configuration and the recipe, and what each changed
 - `settings.py`: the settings, and who changed them
 - `rounds.py`: the improver's rounds, and the only way a proposal becomes a version
-- `auth.py`: who is signed in
+- `screening.py`: what the security check runs on
+- `agent_api.py`: the OpenAPI document of the claim agent's eight operations, for the Gateway
+- `auth.py`: who may call what: the agent with its key, a signed-in handler, or either
 
-Beside them, `judge.py` grades explanations, `scoring.py` holds the measures and our rule, and `spending.py` a round's costs.
+Beside them, `dashboard.py` serves the dashboard's build, `judge.py` grades explanations, `scoring.py` holds the measures and our rule, and `spending.py` a round's costs.
 
 `tables.py` holds the tables and `db.py` the connection and the helpers the routers share. Every change to a claim's status goes through `set_status` in `claims.py`, and every query is SQLAlchemy Core, written once for both databases.
 
@@ -52,48 +56,37 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 
 | Operation | Route |
 |---|---|
-| `health` | `GET /api/health` |
-| `list_claims` | `GET /api/claims` |
-| `get_claim` | `GET /api/claims/{claim_id}` |
-| `get_policy` | `GET /api/policies/{policy_id}` |
-| `get_customer` | `GET /api/customers/{customer_id}` |
-| `calculate_payout` | `POST /api/policies/{policy_id}/payout` |
-| `list_sections` | `GET /api/documents/{document}/sections` |
-| `read_section` | `GET /api/documents/{document}/sections/{number}` |
+| `get_agent_api` | `GET /api/agent/openapi.json` |
+| `get_signed_in_handler` | `GET /api/me` |
 | `start_claim` | `POST /api/claims/{claim_id}/start` |
 | `add_step` | `POST /api/claims/{claim_id}/steps` |
 | `list_steps` | `GET /api/claims/{claim_id}/steps` |
 | `fail_claim` | `POST /api/claims/{claim_id}/failure` |
-| `decide_claim` | `POST /api/claims/{claim_id}/decision` |
+| `record_decision` | `POST /api/claims/{claim_id}/decision` |
 | `pay_claim` | `POST /api/claims/{claim_id}/payment` |
+| `get_claim` | `GET /api/claims/{claim_id}` |
+| `list_claims` | `GET /api/claims` |
 | `sign_off_claim` | `POST /api/claims/{claim_id}/sign-off` |
-| `start_work` | `POST /api/claims/{claim_id}/work` |
-| `add_model_call` | `POST /api/work/{work_id}/model-calls` |
-| `finish_work` | `POST /api/work/{work_id}/finish` |
-| `request_dispatch` | `POST /api/agent/dispatches` |
-| `start_dispatch` | `POST /api/dispatches` |
-| `get_current_dispatch` | `GET /api/dispatches/current` |
-| `request_evaluation` | `POST /api/agent/evaluations` |
-| `start_evaluation` | `POST /api/evaluations` |
-| `list_evaluations` | `GET /api/evaluations` |
-| `get_evaluation` | `GET /api/evaluations/{run_id}` |
-| `get_run` | `GET /api/runs/{run_id}` |
-| `finish_run` | `POST /api/runs/{run_id}/finish` |
-| `stop_runs` | `POST /api/runs/stop` |
-| `get_signed_in_handler` | `GET /api/me` |
 | `get_configuration` | `GET /api/configuration` |
 | `get_version` | `GET /api/versions/{version}` |
 | `list_versions` | `GET /api/versions` |
 | `get_version_change` | `GET /api/versions/{version}/change` |
 | `list_recipes` | `GET /api/recipes` |
 | `get_recipe_change` | `GET /api/recipes/{version}/change` |
+| `list_evaluations` | `GET /api/evaluations` |
+| `start_evaluation` | `POST /api/evaluations` |
 | `finish_evaluation` | `POST /api/evaluations/{run_id}/finish` |
+| `request_evaluation` | `POST /api/agent/evaluations` |
+| `get_evaluation` | `GET /api/evaluations/{run_id}` |
 | `list_version_scores` | `GET /api/scores` |
+| `calculate_payout` | `POST /api/claims/{claim_id}/payout` |
+| `get_claim_history` | `GET /api/customers/{customer_id}/claims` |
+| `search_documents` | `GET /api/documents/search` |
+| `read_section` | `GET /api/documents/{document}/sections/{number}` |
+| `get_policy` | `GET /api/policies/{policy_id}` |
+| `get_customer` | `GET /api/customers/{customer_id}` |
 | `list_rounds` | `GET /api/rounds` |
 | `start_round` | `POST /api/rounds` |
-| `request_round` | `POST /api/agent/rounds` |
-| `request_approval` | `POST /api/agent/rounds/{round_id}/approval` |
-| `request_rejection` | `POST /api/agent/rounds/{round_id}/rejection` |
 | `get_round_brief` | `GET /api/rounds/{round_id}/brief` |
 | `add_improver_call` | `POST /api/rounds/{round_id}/calls` |
 | `read_results` | `GET /api/rounds/{round_id}/results` |
@@ -102,14 +95,29 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 | `add_proposal` | `POST /api/rounds/{round_id}/proposals` |
 | `decide_proposal` | `POST /api/rounds/{round_id}/decision` |
 | `finish_round` | `POST /api/rounds/{round_id}/finish` |
-| `stop_round` | `POST /api/rounds/{round_id}/stop` |
 | `stop_rounds` | `POST /api/rounds/stop` |
+| `request_round` | `POST /api/agent/rounds` |
+| `request_approval` | `POST /api/agent/rounds/{round_id}/approval` |
+| `request_rejection` | `POST /api/agent/rounds/{round_id}/rejection` |
+| `stop_round` | `POST /api/rounds/{round_id}/stop` |
+| `start_dispatch` | `POST /api/dispatches` |
+| `get_run` | `GET /api/runs/{run_id}` |
+| `finish_run` | `POST /api/runs/{run_id}/finish` |
+| `stop_runs` | `POST /api/runs/stop` |
+| `request_dispatch` | `POST /api/agent/dispatches` |
+| `get_current_dispatch` | `GET /api/dispatches/current` |
+| `get_screening` | `GET /api/screening` |
 | `get_settings` | `GET /api/settings` |
 | `change_settings` | `PUT /api/settings` |
 | `list_models` | `GET /api/models` |
+| `start_work` | `POST /api/claims/{claim_id}/work` |
+| `finish_work` | `POST /api/work/{work_id}/finish` |
+| `add_model_call` | `POST /api/work/{work_id}/model-calls` |
+| `health` | `GET /api/health` |
 
 The rules the backend enforces:
 
+- Every operation but `health` needs the agent's key, a handler's sign-in or either (`backend/auth.py`), and answers 401 without. The key never opens a handler's operation.
 - The improver works in rounds (`backend/rounds.py`, `agent/improver.py`). Only `decide_proposal` turns a proposal into a version, from the text the handler saw. Our rule is `keep` in `backend/scoring.py`, and `backend/spending.py` says whether a round may start another claim or model call.
 - When OpenRouter refuses a call because our own limit there is used up, the work stops and the dashboard says why. Claims in hand stay in progress with no failure counted.
 - The judge, Jev, grades each explanation as an evaluation finishes (`backend/judge.py`). A claim it can't grade in 15 seconds, or because OpenRouter refuses, stays "Not graded", and the evaluation finishes all the same. It isn't called when `MODEL_NAME` is set.
@@ -117,8 +125,8 @@ The rules the backend enforces:
 - `fail_claim` records what went wrong on a claim in progress as an `error` step. The claim goes back to `waiting` the first time and to `left_for_handler` the second, and its `failures` count goes up. A claim with a decision can't fail.
 - Repeating the decision or the payment already recorded returns the claim and changes nothing. A different one is refused. Each change locks the claim, checks it and writes in one transaction.
 - An approval needs a payout above zero. A decline or a referral has a payout of zero.
-- `pay_claim` pays only an approved claim, and only for the exact payout. Over $1,000 it refuses with a 403 until a handler signs off, whatever the agent does. The payment copies who signed off and when.
-- `sign_off_claim` records a handler's sign-off and puts the claim back in progress. Once that is saved and answered, `agent_service.py` asks the agent's service to pick the claim up. If the service can't be reached, the sign-off stands and the next run pays the claim.
+- `pay_claim` refuses an amount over the approval limit in force with a 403, the same for every claim, before it checks the claim. Within the limit, it pays only an approved claim that isn't held, and only the exact payout. If the limit falls between an approval and its payment, the claim then waits for a handler's sign-off.
+- `sign_off_claim` records a handler's sign-off and the payment, and decides the claim, in one transaction. The agent takes no part. The payment says who signed off and when.
 - A run has a number of claim agents, the model and its effort, a status (`running`, `finished` or `stopped`), its times and its claims in order, chosen when it starts. Its cost and time on each claim are its own, failed attempts included.
 - `request_dispatch` asks the agent's service to start a dispatch and creates nothing itself. It passes on the service's 409 while a run is going, and answers 503 when the service isn't running. The service then calls `start_dispatch`.
 - `get_current_dispatch` adds a summary once the dispatch has ended, built from the claims' records each time it is read.
@@ -126,38 +134,40 @@ The rules the backend enforces:
 - An evaluation works copies of a labelled set, the queue's 25 claims or the 25 held out, or just a set's five `tiny` ones. A copy holds the claim as submitted, under a new id such as `CLM-100301`, and has its run's id in `evaluation_id`. Copies never show in `list_claims`, no dispatch works them, and `sign_off_claim` refuses them. An approved copy of $1,000 or less gets a payment record like any other claim, so leave copies out of any count of payments.
 - `scoring.py` holds the measures as plain functions. A claim the agent didn't decide counts as a referral. An evaluation has no measures while it runs. One that stopped has them, over all its claims.
 
-The backend holds at most 4 connections to Supabase. A request waits for one without holding a thread (`get_db`), because waiting requests could otherwise fill the thread pool and stall the ones that hold the connections. A request that only reads, or makes one change, uses `StatementDb`, which saves the round trips that open and close a transaction.
+The backend holds at most 4 connections to Supabase. A request waits for one without holding a thread (`get_db`), because waiting requests could otherwise fill the thread pool and stall the ones that hold the connections. A request that only reads, or makes one change, uses `StatementDb`, which saves the round trips that open and close a transaction. On Lambda it opens a connection for each request and keeps none.
 
-The documents (`backend/documents.py`): `list_sections` and `read_section` serve the policy wording (`policy-wording`) and the claims manual (`claims-manual`) by their numbered `## N. Title` sections. A section's topics are the bold lead-ins of its paragraphs and list items, such as "Wild animals" in section 7 of the manual. The whole wording is no longer served.
+The documents (`backend/documents.py`): `read_section` serves the policy wording and the claims manual by their numbered `## N. Title` sections, and `search_documents` finds the sections that hold some words, with an excerpt of each. The agent's instructions end with the contents of both, which the version's own text doesn't have.
 
 ### `agent/`
 
-The UnderCover Agent, in eight modules, each with one job:
+The UnderCover Agent, in nine modules, each with one job:
 
-- `api.py`: every call to the backend, with the base URL (`http://127.0.0.1:8000/api`) once. A refusal (a 4xx) raises `api.Refused` with the backend's reason.
-- `tools.py`: the claim agent's seven tools, each a call to `api.py`: `get_claim`, `get_policy`, `get_customer`, `list_sections`, `read_section`, `calculate_payout` and `decide_claim`.
+- `api.py`: every call to the backend, with the base URL (`http://127.0.0.1:8000/api`) and the key once. A refusal (a 4xx) raises `api.Refused` with the backend's reason.
+- `tools.py`: the claim agent's seven tools, each a call to `api.py`: `get_claim`, `get_policy`, `get_claim_history`, `search_documents`, `read_section`, `calculate_payout` and `record_decision`. They have the names and inputs of the course's build. Those about the claim take its id from the graph, so the model can't name another claim.
+- `screening.py`: the security check, which reads a claim for hidden instructions.
 - `harness.py`: the model, the claim agent's graph and checkpointers, running it on a claim, and tracing.
 - `dispatcher.py`: works a run's claims, up to N at once, with no model.
 - `improver.py`: the improver, a LangChain `create_agent` with four tools: `read_results`, `propose_change`, `run_evaluation` and `propose_recipe`. It pauses at each proposal, and its progress is on Supabase, so a round that waits for a handler survives a restart.
 - `improver_api.py`: the improver's calls to the backend.
-- `service.py`: the agent's web service, which the backend calls. It starts dispatches, evaluations and rounds, one at a time, passes a handler's answer to the improver, and pays a claim after a sign-off.
+- `service.py`: the agent's web service, which the backend calls. It starts dispatches, evaluations and rounds, one at a time, and passes a handler's answer to the improver.
   Stopped during a dispatch, it leaves at once, and the next dispatch carries on. On Windows, ending `npm run dev` by any means but Ctrl-C can leave the backend and the service running, so check ports 8000 and 8002.
 - `__main__.py`: the `uv run -m agent CLM-1001` command.
 
 The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`):
 
-- `agent` calls the model, `tools` runs the tools it asks for, and `check` reads where the claim stands from the backend after a decision. `approval` waits for a handler with `interrupt()`, and `pay` pays. `approval` waits only while the backend says the claim needs a sign-off. The graph never compares a payout with the limit.
+- `screen` has a model read the claim for hidden instructions. If there are some, `refer` refers the claim with the check's reason, and the claim agent's model never sees it. An answer that can't be read is asked for again, up to 3 times, and then fails the claim. The check's cost counts as the claim's.
+- `agent` calls the model, `tools` runs the tools it asks for, and `check` reads where the claim stands from the backend after a decision. `pay` pays, unless the backend says the claim waits for a sign-off, which ends the graph. The graph never compares a payout with the limit.
 - Its instructions, from the version its run uses, are the first message of the thread, so a claim that carries on later keeps the ones it started with.
 - Its state is saved to Supabase after every step, in the checkpointer's tables in the `undercover` schema. Each try has a thread of its own, whose id is on the claim. A claim that fails starts afresh on a new one.
-- `ClaimAgent.run_claim(claim_id, run)` starts a waiting claim or picks up one in progress: from the start if nothing was saved, with the sign-off if it was waiting for one, or from the step it was on. It says whether the claim failed and went back to the queue. Each claim has a lock, so a dispatch skips a claim the service is paying, and a sign-off waits for a dispatch to let go.
+- `ClaimAgent.run_claim(claim_id, run)` starts a waiting claim or picks up one in progress: from the start if nothing was saved, or from the step it was on. It says whether the claim failed and went back to the queue.
 - Each claim run has a `PostgresSaver` of its own, on a pool of at most 4 connections.
 - Each reply, tool call, tool result and payment is posted to the backend as a step. If the agent is stopped between posting a step and saving it, that step can appear twice. The decision and the payment can't.
 - A refusal, or a call with bad arguments, goes back to the model as the tool's result. A model call that fails is retried up to 3 times, except for a rate limit or a timeout, which goes to the dispatcher to wait out, and a step whose backend call can't connect or times out up to 2 times. The 31st model call on a claim fails it.
 - An error before the decision calls `fail_claim`. An error after it leaves the claim in progress for the next dispatch to pay.
-- Each time the agent works on a claim is a stretch of `work`, timed from start to finish, so a wait for a sign-off falls between two stretches. Each model call records its tokens, OpenRouter's `usage.cost` and the steps of its reply in one call to the backend, against that stretch.
+- Each time the agent works on a claim is a stretch of `work`, timed from start to finish. Each model call records its tokens, OpenRouter's `usage.cost` and the steps of its reply in one call to the backend, against that stretch.
 - The agent can't tell a copy from any other claim: its tools leave out `evaluation_id`. When it has finished with a copy, `run_claim` clears the copy's saved progress.
 - It reports in one line built from the claim's record, not from the model's reply.
-- Every claim is traced in Langfuse, in a session named `<claim id>-<thread id>`, and tagged with its run, such as `dispatch-3`. A claim that waits for a sign-off has one trace from before it and one from after. Langfuse removed its sessions endpoint on November 16, 2026, so read a session through its observations endpoint, with `session_id`. An agent that is killed loses the trace it hadn't sent yet, but not its work.
+- Every claim is traced in Langfuse, in a session named `<claim id>-<thread id>`, and tagged with its run, such as `dispatch-3`. Langfuse removed its sessions endpoint on November 16, 2026, so read a session through its observations endpoint, with `session_id`. An agent that is killed loses the trace it hadn't sent yet, but not its work.
 
 The dispatcher (`dispatcher.work_run(run, claims)`) is a LangGraph graph with no model, as in `labs/week2day4.ipynb`. `list_claims` reads the run's claims, `fan_out` sends each to a worker, and `max_concurrency` keeps to N.
 
@@ -172,7 +182,7 @@ The instructions (`backend/instructions/claim.md`) are written from the policy w
 React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`), following the system's light or dark mode. The title and the menu are in a bar across the top.
 
 - The queue (`/`): a form to start a dispatch; the latest dispatch, with its status, N, model cost, time, where each of its claims stands and, once it ends, its summary; a count for each status (Waiting, In progress, Waiting for sign-off, Decided and Left for a handler, in Bright red), which you can click to filter, and the claims with their status, decision and payout. It refreshes every 2 seconds.
-- A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment and a sign-off form, and "The agent is paying this claim" in between; what the agent read, such as "Claims manual, 7. Interpretation notes"; the agent's steps as they arrive, in plain words, such as "Read the claims manual, section 7", and any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
+- A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment with a button to sign it off and pay it; what the agent read, such as "Claims manual, 7. Interpretation notes"; the agent's steps as they arrive, in plain words, such as "Read the claims manual, section 7", with the security check first, and any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
 - The Scoreboard (`/scoreboard`): a form to start an evaluation on either set, whole or its five `tiny` claims, and the evaluations, newest first, with every measure.
 - An evaluation (`/scoreboard/:runId`): each claim with the agent's and the handler's decision, payout and reason side by side, its cost and time. Misses have a badge and what they cost, and can be shown on their own. A copy's page links back here and has no sign-off form.
 - The configuration (`/configuration`): every version with its status, why it was made and its held-out scores, and the current one in full, read only. A version's page shows what it changed, line by line.
@@ -185,7 +195,7 @@ React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`),
 
 ### `e2e/`
 
-Playwright tests of signing in, how every page looks, the queue, the settings, the configuration, a round of improvement, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a handler's sign-off reaching the agent's service (`e2e/agent-service.ts` stands in for it), a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
+Playwright tests of signing in, how every page looks, the queue, the settings, the configuration, a round of improvement, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a claim the security check refers, a handler's sign-off that pays, a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
 
 ### Other
 

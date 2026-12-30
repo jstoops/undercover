@@ -153,7 +153,7 @@ The two runs show how much one run differs from the next with nothing changed.
 - [x] A test holds the seven tools' names and inputs. None of `get_claim`, `calculate_payout` and `record_decision` takes a claim's id
 - [x] `search_documents` finds "unattended" in section 5 of the wording, "wild animal" in section 7 of the manual with one excerpt, and "repeat claims" by the title of section 9 of the manual. It gives an empty list for "zeppelin" and for "report police", and a 422 for an empty query
 - [x] `get_claim_history` gives CUS-3001's one earlier claim, CLM-0412, with no name or contact details, and a 404 for an unknown customer
-- [x] The comparison with the course's build is run again on all eight operations, now with the same routes and inputs for both. The claims, policies, histories, sections, searches and 500 payouts match, and so does each status code. All 902 comparisons did
+- [x] The comparison with the course's build is run again on all eight operations, now with the same routes and inputs for both. The claims, policies, histories, sections, searches and 500 payouts match, and so does each status code. All 924 comparisons did
 - [x] The agent's instructions end with the contents of both documents. The version's own text, its diffs and what the improver reads don't have them
 - [x] A search of `backend/`, `agent/`, `dashboard/src/` and `e2e/` finds no `decide_claim`, `list_sections`, `policy_section`, `policy-wording` or `claims-manual`
 - [x] The claim's page shows the new steps in plain words, and the sections the agent read (vitest and Playwright)
@@ -251,16 +251,16 @@ The check adds its cost and time to every claim. Measures from before it aren't 
 
 **Success criteria**
 
-- [ ] `npm run build` prints no warnings and writes `dashboard/dist`, both with `.env` and with `.env` moved away and the two values in the environment. No secret from `.env` is in the files
-- [ ] `main.handler` answers a Function URL event for `/api/health`. With a stand-in build it gives `index.html` for `/` and for `/claims/CLM-1001`, with and without an `Accept` header
-- [ ] With the stand-in build, a file is served at its own path, `/docs` gives `index.html`, an unknown `/api/` path gets a 404 in JSON even from a browser, a wrong method on an `/api/` path still gets a 405, and no path reaches a file outside the folder
-- [ ] With no build, the app answers as it does today
-- [ ] With `AWS_LAMBDA_FUNCTION_NAME` set, a test finds a new connection for each request, none kept, and prepared statements off. Without it, the pool holds 4 as now
-- [ ] Two reads in a row through the handler work without the startup hook
-- [ ] A structure test finds nothing from `agent/` imported in `backend/`
-- [ ] With only `DATABASE_URL`, `VITE_SUPABASE_URL` and `UNDERCOVER_API_KEY` set, the backend starts and answers a read
-- [ ] `npm run check` passes, the server group check included, and the project's `.venv` is unchanged by it
-- [ ] The package, built in a temporary folder the way Lab 2 builds it, with Linux packages for Python 3.12, is under 50 MB zipped. Its size is reported
+- [x] `npm run build` prints no warnings and writes `dashboard/dist`, both with `.env` and with `.env` moved away and the two values in the environment. No secret from `.env` is in the files
+- [x] `main.handler` answers a Function URL event for `/api/health`. With a stand-in build it gives `index.html` for `/` and for `/claims/CLM-1001`, with and without an `Accept` header
+- [x] With the stand-in build, a file is served at its own path, `/docs` gives `index.html`, an unknown `/api/` path gets a 404 in JSON even from a browser, a wrong method on an `/api/` path still gets a 405, and no path reaches a file outside the folder
+- [x] With no build, the app answers as it does today
+- [x] With `AWS_LAMBDA_FUNCTION_NAME` set, a test finds a new connection for each request, none kept, and prepared statements off. Without it, the pool holds 4 as now
+- [x] Two reads in a row through the handler work without the startup hook
+- [x] A structure test finds nothing from `agent/` imported in `backend/`
+- [x] With only `DATABASE_URL`, `VITE_SUPABASE_URL` and `UNDERCOVER_API_KEY` set, the backend starts and answers a read
+- [x] `npm run check` passes, the server group check included, and the project's `.venv` is unchanged by it
+- [x] The package, built in a temporary folder the way Lab 2 builds it, with Linux packages for Python 3.12, is under 50 MB zipped. Its size is reported
 
 Lab 2 copies the whole of `data/` into the package, the handlers' decisions in `data/evals/` included. No operation serves those files, but they will be on AWS.
 

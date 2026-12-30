@@ -13,6 +13,7 @@ from anyio.lowlevel import RunVar
 from fastapi import Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import Connection, Engine, RowMapping, Select, create_engine
+from sqlalchemy.pool import NullPool
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -41,9 +42,15 @@ def connect(url: str) -> Engine:
     """Open a database; on Postgres, all our tables are in a schema of their own."""
     if url.startswith("sqlite"):
         return create_engine(url)
+    schema = {"options": f"-c search_path={SCHEMA}"}
+    if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        # Every copy of the function would keep its connections. The transaction
+        # pooler it goes through doesn't support prepared statements.
+        unprepared = schema | {"prepare_threshold": None}
+        return create_engine(url, connect_args=unprepared, poolclass=NullPool)
     return create_engine(
         url,
-        connect_args={"options": f"-c search_path={SCHEMA}"},
+        connect_args=schema,
         pool_size=MAX_CONNECTIONS,
         max_overflow=0,
         pool_recycle=RECYCLE_SECONDS,

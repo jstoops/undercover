@@ -3,8 +3,21 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
-  // npm run dev reads .env at the repo root. Every test sets its own values.
-  envDir: mode === "development" ? ".." : false,
+  // npm run dev and npm run build read .env at the repo root, if there is one. Every
+  // test sets its own values.
+  envDir: ["development", "production"].includes(mode) ? ".." : false,
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "supabase", test: /node_modules[\\/]@supabase/ },
+            { name: "libraries", test: /node_modules/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     proxy: { "/api": process.env.UNDERCOVER_API ?? "http://127.0.0.1:8000" },
   },

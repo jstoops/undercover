@@ -47,3 +47,7 @@ def test_one_way_to_reach_the_database_and_the_agent():
     assert set(homes(r"httpx\.Client\(")) == {"agent_service.py"}
     assert homes(r"sqlite3|\btext\(") == []
     assert homes(r"execute\(\s*f?\"") == []
+
+
+def test_the_backend_runs_without_the_agents_code():
+    assert homes(r"(?:from|import) agent\b") == []
