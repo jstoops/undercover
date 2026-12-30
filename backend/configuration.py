@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import Connection, RowMapping, Select, func, insert, select, update
 
+from backend.auth import AGENT_ONLY, HANDLER_ONLY
 from backend.db import StatementDb, found
 from backend.documents import contents
 from backend.models import (
@@ -31,7 +32,8 @@ RECIPES = select(recipes, handlers.c.name.label("approved_by_name")).outerjoin(
     handlers, recipes.c.approved_by == handlers.c.handler_id
 )
 
-router = APIRouter()
+agent_routes = APIRouter(dependencies=AGENT_ONLY)
+handler_routes = APIRouter(dependencies=HANDLER_ONLY)
 
 
 def as_version(row: RowMapping) -> Version:
@@ -148,26 +150,26 @@ def for_the_agent(version: Version) -> Configuration:
     )
 
 
-@router.get("/configuration", operation_id="get_configuration")
+@agent_routes.get("/configuration", operation_id="get_configuration")
 def get_configuration(db: StatementDb) -> Configuration:
     """Read the claim agent's current version: its instructions, model and effort."""
     return for_the_agent(current_version(db))
 
 
-@router.get("/versions/{version}", operation_id="get_version")
+@agent_routes.get("/versions/{version}", operation_id="get_version")
 def get_version(version: int, db: StatementDb) -> Configuration:
     """Read one version of the claim agent: its instructions, model and effort."""
     return for_the_agent(load_version(db, version))
 
 
-@router.get("/versions", operation_id="list_versions")
+@handler_routes.get("/versions", operation_id="list_versions")
 def list_versions(db: StatementDb) -> list[Version]:
     """List every version with its record, newest first."""
     newest = VERSIONS.order_by(versions.c.version.desc())
     return [as_version(row) for row in db.execute(newest).mappings()]
 
 
-@router.get("/versions/{version}/change", operation_id="get_version_change")
+@handler_routes.get("/versions/{version}/change", operation_id="get_version_change")
 def get_version_change(version: int, db: StatementDb) -> ConfigurationChange | None:
     """Read what a version changed from the one it was built from, if there was one."""
     after = load_version(db, version)
@@ -178,14 +180,14 @@ def get_version_change(version: int, db: StatementDb) -> ConfigurationChange | N
     return configuration_change(before, runs_on, after.instructions)
 
 
-@router.get("/recipes", operation_id="list_recipes")
+@handler_routes.get("/recipes", operation_id="list_recipes")
 def list_recipes(db: StatementDb) -> list[Recipe]:
     """List every version of the improver's recipe, newest first."""
     newest = RECIPES.order_by(recipes.c.version.desc())
     return [as_recipe(row) for row in db.execute(newest).mappings()]
 
 
-@router.get("/recipes/{version}/change", operation_id="get_recipe_change")
+@handler_routes.get("/recipes/{version}/change", operation_id="get_recipe_change")
 def get_recipe_change(version: int, db: StatementDb) -> TextChange | None:
     """Read what a recipe changed from the one before it, if there was one."""
     after = load_recipe(db, version)

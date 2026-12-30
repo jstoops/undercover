@@ -1,6 +1,7 @@
 import json
 
 import httpx
+import pytest
 from langchain_core.exceptions import ModelAPIError
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -356,3 +357,17 @@ def test_a_claims_work_is_traced_in_one_session(backend):
 def test_tracing_is_off_without_langfuse_keys(monkeypatch):
     monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
     assert harness.tracing() == []
+
+
+def test_the_key_is_read_for_each_request(backend, monkeypatch):
+    monkeypatch.setenv("UNDERCOVER_API_KEY", "set-after-the-agent-was-imported")
+    assert api.get_claim("CLM-1001")["claim_id"] == "CLM-1001"
+
+
+def test_a_wrong_key_stops_the_work(monkeypatch):
+    refuses = httpx.MockTransport(lambda request: httpx.Response(401))
+    client = httpx.Client(base_url=api.BASE_URL, transport=refuses)
+    monkeypatch.setattr(api, "client", client)
+    monkeypatch.setenv("UNDERCOVER_API_KEY", "wrong")
+    with pytest.raises(httpx.HTTPStatusError, match="401"):
+        work("CLM-1001", approve())

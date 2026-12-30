@@ -5,7 +5,7 @@ import os
 from fastapi import APIRouter
 from sqlalchemy import Connection, insert, select
 
-from backend.auth import Senior
+from backend.auth import HANDLER_ONLY, Senior
 from backend.db import Db, StatementDb, now, read_json
 from backend.models import AllowedModel, PlatformSettings, SettingChange, Settings
 from backend.tables import handlers, setting_changes
@@ -18,7 +18,7 @@ CHANGES = (
     .order_by(setting_changes.c.change_id)
 )
 
-router = APIRouter()
+handler_routes = APIRouter(dependencies=HANDLER_ONLY)
 
 
 def only_model() -> str | None:
@@ -57,13 +57,13 @@ def load_settings(db: Connection) -> PlatformSettings:
     )
 
 
-@router.get("/settings", operation_id="get_settings")
+@handler_routes.get("/settings", operation_id="get_settings")
 def get_settings(db: StatementDb) -> PlatformSettings:
     """Read the platform's settings, with who changed them and when."""
     return load_settings(db)
 
 
-@router.put("/settings", operation_id="change_settings")
+@handler_routes.put("/settings", operation_id="change_settings")
 def change_settings(wanted: Settings, handler: Senior, db: Db) -> PlatformSettings:
     """Change the settings as the signed-in handler, recording each that differs."""
     with db.begin():
@@ -79,7 +79,7 @@ def change_settings(wanted: Settings, handler: Senior, db: Db) -> PlatformSettin
         return load_settings(db)
 
 
-@router.get("/models", operation_id="list_models")
+@handler_routes.get("/models", operation_id="list_models")
 def list_models() -> list[AllowedModel]:
     """List the models the claim agent may use, with their efforts and prices."""
     return allowed_models()

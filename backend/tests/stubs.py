@@ -11,6 +11,7 @@ from openrouter import OpenRouter
 
 SUPABASE_URL = "https://project.supabase.test"
 KEY_ID = "test-key"
+API_KEY = "the-agents-key-in-every-test-0123456789"
 DANA, MARCUS = "dana.whitfield@undercover.example", "marcus.oyelaran@undercover.example"
 
 PRIVATE_KEY = ec.generate_private_key(ec.SECP256R1())

@@ -1,4 +1,4 @@
-"""The UnderCover backend: the API under /api, one router for each part."""
+"""The UnderCover backend: the API under /api, a router for each part and caller."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -31,19 +31,27 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="UnderCover", lifespan=lifespan)
-for part in (
-    auth,
-    claims,
-    configuration,
-    evaluations,
-    payout,
-    records,
-    rounds,
-    runs,
-    settings,
-    work,
+for routes in (
+    auth.handler_routes,
+    claims.agent_routes,
+    claims.shared_routes,
+    claims.handler_routes,
+    configuration.agent_routes,
+    configuration.handler_routes,
+    evaluations.agent_routes,
+    evaluations.handler_routes,
+    payout.agent_routes,
+    records.agent_routes,
+    records.shared_routes,
+    records.handler_routes,
+    rounds.agent_routes,
+    rounds.handler_routes,
+    runs.agent_routes,
+    runs.handler_routes,
+    settings.handler_routes,
+    work.agent_routes,
 ):
-    app.include_router(part.router, prefix="/api")
+    app.include_router(routes, prefix="/api")
 
 
 @app.get("/api/health", operation_id="health")

@@ -22,7 +22,7 @@ from sqlalchemy import (
 )
 
 from backend import agent_service
-from backend.auth import Senior, require_senior
+from backend.auth import AGENT_ONLY, HANDLER_ONLY, Senior, require_senior
 from backend.claims import money
 from backend.configuration import (
     add_recipe,
@@ -88,7 +88,8 @@ IMPROVERS_MODEL = ModelChoice(model="openai/gpt-6-luna", effort="medium")
 # What a version is tested on before our rule can judge it.
 TESTS: tuple[ClaimSet, ...] = ("evaluation", "held_out", "held_out")
 
-router = APIRouter()
+agent_routes = APIRouter(dependencies=AGENT_ONLY)
+handler_routes = APIRouter(dependencies=HANDLER_ONLY)
 
 
 def load_round(db: Connection, round_id: int) -> RowMapping:
@@ -297,7 +298,7 @@ def full_round(db: Connection, row: RowMapping, records: Records) -> Round:
     )
 
 
-@router.get("/rounds", operation_id="list_rounds")
+@handler_routes.get("/rounds", operation_id="list_rounds")
 def list_rounds(db: StatementDb) -> list[Round]:
     """List the improver's rounds, newest first, each with where it has got to."""
     newest = select(rounds).order_by(rounds.c.round_id.desc())
@@ -306,14 +307,14 @@ def list_rounds(db: StatementDb) -> list[Round]:
     return [full_round(db, row, records) for row in listed]
 
 
-@router.post("/agent/rounds", operation_id="request_round", status_code=202)
+@handler_routes.post("/agent/rounds", operation_id="request_round", status_code=202)
 def request_round(handler: Senior) -> Handler:
     """Ask the agent's service to start a round for the signed-in handler."""
     agent_service.start_round(handler.handler_id)
     return handler
 
 
-@router.post(
+@handler_routes.post(
     "/agent/rounds/{round_id}/approval",
     operation_id="request_approval",
     status_code=202,
@@ -326,7 +327,7 @@ def request_approval(
     return asked
 
 
-@router.post(
+@handler_routes.post(
     "/agent/rounds/{round_id}/rejection",
     operation_id="request_rejection",
     status_code=202,
@@ -339,7 +340,7 @@ def request_rejection(
     return asked
 
 
-@router.post("/rounds", operation_id="start_round")
+@agent_routes.post("/rounds", operation_id="start_round")
 def start_round(asked: RoundInput, db: Db) -> RoundStarted:
     """Start a round for a handler, on the settings and models as they are now."""
     with db.begin():
@@ -361,7 +362,7 @@ def start_round(asked: RoundInput, db: Db) -> RoundStarted:
         return RoundStarted(round_id=db.execute(added).scalar_one())
 
 
-@router.get("/rounds/{round_id}/brief", operation_id="get_round_brief")
+@agent_routes.get("/rounds/{round_id}/brief", operation_id="get_round_brief")
 def get_round_brief(round_id: int, db: StatementDb) -> RoundBrief:
     """Read what the improver needs for a round, and whether it may go on."""
     row = load_round(db, round_id)
@@ -381,7 +382,7 @@ def get_round_brief(round_id: int, db: StatementDb) -> RoundBrief:
     )
 
 
-@router.post("/rounds/{round_id}/calls", operation_id="add_improver_call")
+@agent_routes.post("/rounds/{round_id}/calls", operation_id="add_improver_call")
 def add_improver_call(
     round_id: int, call: ImproverCallInput, db: StatementDb
 ) -> RoundCost:
@@ -391,7 +392,7 @@ def add_improver_call(
     return round_costs(db)[round_id]
 
 
-@router.get("/rounds/{round_id}/results", operation_id="read_results")
+@agent_routes.get("/rounds/{round_id}/results", operation_id="read_results")
 def read_results(round_id: int, db: StatementDb) -> Results:
     """Read how the current version does, its mistakes and what the round works to."""
     row = load_round(db, round_id)
@@ -436,7 +437,9 @@ def earlier_rounds(db: Connection, round_id: int) -> list[EarlierRound]:
     ]
 
 
-@router.post("/rounds/{round_id}/evaluations", operation_id="start_round_evaluation")
+@agent_routes.post(
+    "/rounds/{round_id}/evaluations", operation_id="start_round_evaluation"
+)
 def start_round_evaluation(round_id: int, db: Db) -> Run | None:
     """Start the next evaluation the round needs, or none when it can run no more."""
     with db.begin():
@@ -485,7 +488,7 @@ def why_not_tested(
     return None
 
 
-@router.post("/rounds/{round_id}/verdict", operation_id="settle_round")
+@agent_routes.post("/rounds/{round_id}/verdict", operation_id="settle_round")
 def settle_round(round_id: int, db: Db) -> Verdict:
     """Keep the round's new version or roll it back, by our rule."""
     with db.begin():
@@ -535,7 +538,7 @@ def judge_version(db: Connection, row: RowMapping) -> None:
     )
 
 
-@router.post("/rounds/{round_id}/proposals", operation_id="add_proposal")
+@agent_routes.post("/rounds/{round_id}/proposals", operation_id="add_proposal")
 def add_proposal(round_id: int, asked: ProposalInput, db: Db) -> Proposal:
     """Record what the improver proposes, to wait for a handler. It changes nothing."""
     with db.begin():
@@ -571,7 +574,7 @@ def require_allowed(row: RowMapping, asked: ChangeProposal) -> None:
         raise HTTPException(409, f"{asked.model} at {asked.effort} isn't allowed")
 
 
-@router.post("/rounds/{round_id}/decision", operation_id="decide_proposal")
+@agent_routes.post("/rounds/{round_id}/decision", operation_id="decide_proposal")
 def decide_proposal(round_id: int, given: ProposalDecision, db: Db) -> Proposal:
     """Record a handler's answer to a proposal; an approval saves it as a version."""
     with db.begin():
@@ -612,7 +615,7 @@ def save_approved(
     change_round(db, row["round_id"], version=version)
 
 
-@router.post("/rounds/{round_id}/finish", operation_id="finish_round")
+@agent_routes.post("/rounds/{round_id}/finish", operation_id="finish_round")
 def finish_round(round_id: int, db: Db) -> RoundStarted:
     """Record that the improver has nothing more to do in a round."""
     with db.begin():
@@ -620,7 +623,7 @@ def finish_round(round_id: int, db: Db) -> RoundStarted:
         return RoundStarted(round_id=round_id)
 
 
-@router.post("/rounds/{round_id}/stop", operation_id="stop_round")
+@handler_routes.post("/rounds/{round_id}/stop", operation_id="stop_round")
 def stop_round(round_id: int, handler: Senior, db: Db) -> RoundStarted:
     """Stop an open round as the signed-in handler; the claims in hand still finish."""
     with db.begin():
@@ -628,7 +631,7 @@ def stop_round(round_id: int, handler: Senior, db: Db) -> RoundStarted:
         return RoundStarted(round_id=round_id)
 
 
-@router.post("/rounds/stop", operation_id="stop_rounds")
+@agent_routes.post("/rounds/stop", operation_id="stop_rounds")
 def stop_rounds(stop: StopInput, db: Db) -> list[int]:
     """Stop a round whose work broke off; one waiting for a handler goes on waiting."""
     with db.begin():

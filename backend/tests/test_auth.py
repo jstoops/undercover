@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -7,13 +8,69 @@ from fastapi.testclient import TestClient
 
 from backend import auth
 from backend.main import app
-from backend.tests.stubs import DANA, MARCUS, SUPABASE_URL, headers, sign_in, token
+from backend.tests.stubs import (
+    API_KEY,
+    DANA,
+    MARCUS,
+    SUPABASE_URL,
+    headers,
+    sign_in,
+    token,
+)
 
-# Every operation a handler takes in the dashboard. An operation missing from this
-# list fails the test below if it asks for a sign-in, and one on it if it doesn't.
-HANDLERS_ACTIONS = {
+# Who may call each operation, as docs/PLAN_SECURE.md lists them. An operation missing
+# from here fails the tests below.
+OPEN = {"health"}
+AGENT_ONLY = {
+    "add_improver_call",
+    "add_model_call",
+    "add_proposal",
+    "add_step",
+    "calculate_payout",
+    "decide_proposal",
+    "fail_claim",
+    "finish_evaluation",
+    "finish_round",
+    "finish_run",
+    "finish_work",
+    "get_claim_history",
+    "get_configuration",
+    "get_round_brief",
+    "get_run",
+    "get_version",
+    "pay_claim",
+    "read_results",
+    "read_section",
+    "record_decision",
+    "search_documents",
+    "settle_round",
+    "start_claim",
+    "start_dispatch",
+    "start_evaluation",
+    "start_round",
+    "start_round_evaluation",
+    "start_work",
+    "stop_rounds",
+    "stop_runs",
+}
+AGENT_OR_HANDLER = {"get_claim", "get_policy"}
+HANDLER_ONLY = {
     "change_settings",
+    "get_current_dispatch",
+    "get_customer",
+    "get_evaluation",
+    "get_recipe_change",
+    "get_settings",
     "get_signed_in_handler",
+    "get_version_change",
+    "list_claims",
+    "list_evaluations",
+    "list_models",
+    "list_recipes",
+    "list_rounds",
+    "list_steps",
+    "list_version_scores",
+    "list_versions",
     "request_approval",
     "request_dispatch",
     "request_evaluation",
@@ -22,39 +79,64 @@ HANDLERS_ACTIONS = {
     "sign_off_claim",
     "stop_round",
 }
+WITH_KEY = {"X-API-Key": API_KEY}
+WRONG_KEY = {"X-API-Key": "not-the-agents-key"}
 
 
 def me(client, sent):
     return client.get("/api/me", headers={"Authorization": f"Bearer {sent}"})
 
 
-def operations():
-    """Each operation's id, its method, its path and whether it asks for a sign-in."""
+def refused(sent):
+    """The operations that answer 401 to a request with these headers and no body."""
+    names = set()
+    anyone = TestClient(app)
     for path, item in app.openapi()["paths"].items():
         for method, operation in item.items():
-            asks = bool(operation.get("security"))
-            yield operation["operationId"], method, path, asks
+            filled = re.sub(r"{\w+}", "1", path)
+            answer = anyone.request(method, filled, json={}, headers=sent)
+            if answer.status_code == 401:
+                names.add(operation["operationId"])
+    return names
 
 
-def test_every_handlers_action_asks_for_a_sign_in_and_nothing_else_does():
-    assert {name for name, _, _, asks in operations() if asks} == HANDLERS_ACTIONS
+def test_every_operation_is_listed_once():
+    listed = [*OPEN, *AGENT_ONLY, *AGENT_OR_HANDLER, *HANDLER_ONLY]
+    paths = app.openapi()["paths"].values()
+    assert sorted(listed) == sorted(
+        operation["operationId"] for item in paths for operation in item.values()
+    )
 
 
-def test_every_handlers_action_is_refused_without_a_valid_sign_in(client):
-    signed_out = TestClient(app)
-    tried = [
-        (method, path.replace("{round_id}", "1"))
-        for name, method, path, _ in operations()
-        if name in HANDLERS_ACTIONS
-    ]
-    for method, path in tried:
-        missing = signed_out.request(method, path, json={})
-        assert (missing.status_code, missing.json()["detail"]) == (401, "Sign in first")
-        wrong = signed_out.request(
-            method, path, json={}, headers={"Authorization": "Bearer nonsense"}
-        )
-        assert wrong.status_code == 401
-    assert len(tried) == len(HANDLERS_ACTIONS)
+@pytest.mark.parametrize("sent", [{}, WRONG_KEY, {"X-API-Key": ""}])
+def test_a_request_from_nobody_we_know_is_refused(client, sent):
+    assert refused(sent) == AGENT_ONLY | AGENT_OR_HANDLER | HANDLER_ONLY
+
+
+def test_the_key_never_stands_in_for_a_handler(client):
+    assert refused(WITH_KEY) == HANDLER_ONLY
+
+
+def test_a_handler_never_stands_in_for_the_agent(client):
+    assert refused(headers(DANA)) == AGENT_ONLY
+    assert refused(headers(DANA) | WRONG_KEY) == AGENT_ONLY
+
+
+@pytest.mark.parametrize("key", [None, ""])
+def test_with_no_key_set_only_handlers_get_in(client, monkeypatch, key):
+    monkeypatch.delenv("UNDERCOVER_API_KEY")
+    if key is not None:
+        monkeypatch.setenv("UNDERCOVER_API_KEY", key)
+    for sent in ({}, {"X-API-Key": ""}, WITH_KEY):
+        assert refused(sent) == AGENT_ONLY | AGENT_OR_HANDLER | HANDLER_ONLY
+    assert refused(headers(DANA)) == AGENT_ONLY
+    queue = TestClient(app).get("/api/claims", headers=headers(DANA)).json()
+    assert len(queue) == 25
+
+
+def test_an_invalid_sign_in_is_refused(client):
+    wrong = {"Authorization": "Bearer nonsense"}
+    assert refused(wrong) == AGENT_ONLY | AGENT_OR_HANDLER | HANDLER_ONLY
 
 
 def test_the_signed_in_handler(client):

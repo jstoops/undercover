@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import Connection, RowMapping, Select, func, insert, select, update
 
 from backend import agent_service
-from backend.auth import SignedIn
+from backend.auth import AGENT_ONLY, HANDLER_ONLY
 from backend.claims import claim_summaries, in_queue
 from backend.configuration import current_version
 from backend.db import Db, StatementDb, found, now
@@ -28,7 +28,8 @@ from backend.models import (
 from backend.tables import claims, run_claims, runs
 from backend.work import close_stopped, seconds_between, work_by_claim
 
-router = APIRouter()
+agent_routes = APIRouter(dependencies=AGENT_ONLY)
+handler_routes = APIRouter(dependencies=HANDLER_ONLY)
 
 
 def select_run_claims() -> Select[Any]:
@@ -142,14 +143,16 @@ def summarize(listed: list[RunClaim]) -> DispatchSummary:
     )
 
 
-@router.post("/agent/dispatches", operation_id="request_dispatch", status_code=202)
-def request_dispatch(asked: AgentsInput, _: SignedIn) -> AgentsInput:
+@handler_routes.post(
+    "/agent/dispatches", operation_id="request_dispatch", status_code=202
+)
+def request_dispatch(asked: AgentsInput) -> AgentsInput:
     """Ask the agent's service to start a dispatch with this many claim agents."""
     agent_service.start_dispatch(asked.agents)
     return asked
 
 
-@router.post("/dispatches", operation_id="start_dispatch")
+@agent_routes.post("/dispatches", operation_id="start_dispatch")
 def start_dispatch(asked: AgentsInput, db: Db) -> Run:
     """Start a dispatch of the current version on each claim still to be worked."""
     to_work = (
@@ -164,7 +167,7 @@ def start_dispatch(asked: AgentsInput, db: Db) -> Run:
         return load_run(db, run_id)
 
 
-@router.get("/dispatches/current", operation_id="get_current_dispatch")
+@handler_routes.get("/dispatches/current", operation_id="get_current_dispatch")
 def get_current_dispatch(db: StatementDb) -> Dispatch | None:
     """Read the latest dispatch with its claims, and its summary once it has ended."""
     dispatches = select(func.max(runs.c.run_id)).where(runs.c.kind == "dispatch")
@@ -176,13 +179,13 @@ def get_current_dispatch(db: StatementDb) -> Dispatch | None:
     return Dispatch(**run.model_dump(), summary=summary)
 
 
-@router.get("/runs/{run_id}", operation_id="get_run")
+@agent_routes.get("/runs/{run_id}", operation_id="get_run")
 def get_run(run_id: int, db: StatementDb) -> Run:
     """Read a run with its claims, its time and its cost."""
     return load_run(db, run_id)
 
 
-@router.post("/runs/{run_id}/finish", operation_id="finish_run")
+@agent_routes.post("/runs/{run_id}/finish", operation_id="finish_run")
 def finish_run(run_id: int, db: Db) -> Run:
     """Record that a dispatch worked all its claims and finished."""
     with db.begin():
@@ -192,7 +195,7 @@ def finish_run(run_id: int, db: Db) -> Run:
         return load_run(db, run_id)
 
 
-@router.post("/runs/stop", operation_id="stop_runs")
+@agent_routes.post("/runs/stop", operation_id="stop_runs")
 def stop_runs(stop: StopInput, db: Db) -> list[int]:
     """Mark any run still running as stopped, when its agents' last work ended."""
     with db.begin():

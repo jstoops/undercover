@@ -1,12 +1,17 @@
-"""Who is signed in: checks a Supabase Auth token and finds the handler it is for."""
+"""Who is calling: a handler, by a Supabase Auth token, or the agent, by its key.
+
+Every router names one of the three kinds of access below. The key never stands in
+for a handler.
+"""
 
 import os
+import secrets
 from functools import lru_cache
 from typing import Annotated, Any
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 
 from backend.db import Db, one
@@ -18,7 +23,8 @@ AUDIENCE = "authenticated"
 KEYS_TIMEOUT = 10
 
 bearer = HTTPBearer(auto_error=False)
-router = APIRouter()
+key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
 
 
 @lru_cache
@@ -48,10 +54,7 @@ def read_token(token: str) -> dict[str, Any]:
         ) from error
 
 
-def signed_in(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    db: Db,
-) -> Handler:
+def signed_in(credentials: Credentials, db: Db) -> Handler:
     """Return the handler who is signed in, or refuse the request."""
     if credentials is None:
         raise HTTPException(401, "Sign in first")
@@ -65,6 +68,34 @@ def signed_in(
 
 
 SignedIn = Annotated[Handler, Depends(signed_in)]
+
+
+def has_key(sent: Annotated[str | None, Depends(key_header)]) -> bool:
+    """Say whether a request has the agent's key; with none set, no request does."""
+    key = os.getenv("UNDERCOVER_API_KEY")
+    if not key or not sent:
+        return False
+    return secrets.compare_digest(sent.encode(), key.encode())
+
+
+HasKey = Annotated[bool, Depends(has_key)]
+
+
+def from_agent(right_key: HasKey) -> None:
+    """Refuse a request without the agent's key."""
+    if not right_key:
+        raise HTTPException(401, "This needs the agent's key in X-API-Key")
+
+
+def from_agent_or_handler(right_key: HasKey, credentials: Credentials, db: Db) -> None:
+    """Refuse a request with neither the agent's key nor a handler's sign-in."""
+    if not right_key:
+        signed_in(credentials, db)
+
+
+AGENT_ONLY = [Depends(from_agent)]
+AGENT_OR_HANDLER = [Depends(from_agent_or_handler)]
+HANDLER_ONLY = [Depends(signed_in)]
 
 
 def require_senior(handler: Handler) -> Handler:
@@ -86,7 +117,10 @@ def senior(handler: SignedIn) -> Handler:
 Senior = Annotated[Handler, Depends(senior)]
 
 
-@router.get("/me", operation_id="get_signed_in_handler")
+handler_routes = APIRouter(dependencies=HANDLER_ONLY)
+
+
+@handler_routes.get("/me", operation_id="get_signed_in_handler")
 def get_signed_in_handler(handler: SignedIn) -> Handler:
     """Read the handler who is signed in, and whether they can sign off any payout."""
     return handler

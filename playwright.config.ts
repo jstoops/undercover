@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import os from "node:os";
 import path from "node:path";
-import { AGENT_SERVICE, AUTH_SERVICE, JUDGE } from "./e2e/api";
+import { AGENT_SERVICE, API_KEY, AUTH_SERVICE, JUDGE } from "./e2e/api";
 import { DANA_SIGNED_IN } from "./e2e/handlers";
 
 // The end-to-end tests change claims, so they run on a backend and dashboard
@@ -45,6 +45,7 @@ export default defineConfig({
         UNDERCOVER_DB: database,
         DATABASE_URL: "",
         UNDERCOVER_AGENT: AGENT_SERVICE,
+        UNDERCOVER_API_KEY: API_KEY,
         VITE_SUPABASE_URL: AUTH_SERVICE,
         OPENROUTER_ORIGIN: JUDGE,
         OPENROUTER_API_KEY: "e2e",

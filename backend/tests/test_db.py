@@ -8,6 +8,7 @@ from sqlalchemy import event
 
 from backend import db
 from backend.main import app
+from backend.tests.stubs import DANA, sign_in
 
 REQUESTS = 60  # More than the 40 threads that answer requests.
 
@@ -28,6 +29,7 @@ def test_requests_wait_their_turn_for_a_connection(client):
     event.listen(db.engine(), "checkout", taken)
     event.listen(db.engine(), "checkin", returned)
     with TestClient(app) as one_loop, ThreadPoolExecutor(REQUESTS) as pool:
+        sign_in(one_loop, DANA)
         answers = pool.map(lambda _: one_loop.get("/api/claims"), range(REQUESTS))
         assert {answer.status_code for answer in answers} == {200}
     assert 1 < peak <= db.MAX_CONNECTIONS

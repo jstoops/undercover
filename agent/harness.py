@@ -477,6 +477,8 @@ def first_input(claim: api.Json, instructions: str) -> ClaimState:
 @contextmanager
 def open_claim_agent() -> Iterator[ClaimAgent]:
     """Open the claim agent on Supabase and Langfuse, for either entry point."""
+    if not os.getenv(api.KEY):
+        raise SystemExit(f"{api.KEY} is missing. Add it to .env, then start again")
     with open_checkpoints() as pool:
         yield ClaimAgent(
             new_model=make_model,

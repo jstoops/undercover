@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 
 from backend import agent_service
-from backend.auth import Senior
+from backend.auth import AGENT_ONLY, AGENT_OR_HANDLER, HANDLER_ONLY, Senior
 from backend.db import Db, StatementDb, found, now
 from backend.models import (
     Claim,
@@ -70,7 +70,9 @@ CLAIM = (
     .outerjoin(payments, claims.c.claim_id == payments.c.claim_id)
 )
 
-router = APIRouter()
+agent_routes = APIRouter(dependencies=AGENT_ONLY)
+shared_routes = APIRouter(dependencies=AGENT_OR_HANDLER)
+handler_routes = APIRouter(dependencies=HANDLER_ONLY)
 
 
 def cents(amount: float) -> int:
@@ -157,7 +159,7 @@ def insert_steps(db: Connection, claim_id: str, taken: list[StepInput]) -> list[
     return [Step.model_validate(dict(row)) for row in added.mappings()]
 
 
-@router.get("/claims", operation_id="list_claims")
+@handler_routes.get("/claims", operation_id="list_claims")
 def list_claims(db: StatementDb) -> list[ClaimSummary]:
     """List the claims queue with each claim's status and decision."""
     queue = claim_summaries().where(in_queue()).order_by(claims.c.claim_id)
@@ -165,13 +167,13 @@ def list_claims(db: StatementDb) -> list[ClaimSummary]:
     return [ClaimSummary.model_validate(dict(row)) for row in rows]
 
 
-@router.get("/claims/{claim_id}", operation_id="get_claim")
+@shared_routes.get("/claims/{claim_id}", operation_id="get_claim")
 def get_claim(claim_id: str, db: StatementDb) -> Claim:
     """Read a claim in full, with its decision, sign-off and payment."""
     return load_claim(db, claim_id)
 
 
-@router.post("/claims/{claim_id}/start", operation_id="start_claim")
+@agent_routes.post("/claims/{claim_id}/start", operation_id="start_claim")
 def start_claim(claim_id: str, start: StartInput, db: Db) -> Claim:
     """Mark a waiting claim as in progress, on the agent's thread for this try."""
     with db.begin():
@@ -184,14 +186,14 @@ def start_claim(claim_id: str, start: StartInput, db: Db) -> Claim:
         return load_claim(db, claim_id)
 
 
-@router.post("/claims/{claim_id}/steps", operation_id="add_step")
+@agent_routes.post("/claims/{claim_id}/steps", operation_id="add_step")
 def add_step(claim_id: str, step: StepInput, db: StatementDb) -> Step:
     """Record one step the agent took on a claim."""
     load_claim(db, claim_id)
     return insert_steps(db, claim_id, [step])[0]
 
 
-@router.get("/claims/{claim_id}/steps", operation_id="list_steps")
+@handler_routes.get("/claims/{claim_id}/steps", operation_id="list_steps")
 def list_steps(claim_id: str, db: StatementDb) -> list[Step]:
     """List the steps the agent has taken on a claim, oldest first."""
     load_claim(db, claim_id)
@@ -199,7 +201,7 @@ def list_steps(claim_id: str, db: StatementDb) -> list[Step]:
     return [Step.model_validate(dict(row)) for row in db.execute(taken).mappings()]
 
 
-@router.post("/claims/{claim_id}/failure", operation_id="fail_claim")
+@agent_routes.post("/claims/{claim_id}/failure", operation_id="fail_claim")
 def fail_claim(claim_id: str, failure: FailureInput, db: Db) -> Claim:
     """Record that the agent failed on a claim, which goes back in the queue."""
     with db.begin():
@@ -217,7 +219,7 @@ def fail_claim(claim_id: str, failure: FailureInput, db: Db) -> Claim:
         return load_claim(db, claim_id)
 
 
-@router.post("/claims/{claim_id}/decision", operation_id="record_decision")
+@agent_routes.post("/claims/{claim_id}/decision", operation_id="record_decision")
 def record_decision(claim_id: str, decision: DecisionInput, db: Db) -> Claim:
     """Record the decision on a claim in progress; repeating it changes nothing."""
     payout = round(decision.payout, 2)
@@ -269,7 +271,7 @@ def require_payable(claim: Claim, amount: float) -> None:
         )
 
 
-@router.post("/claims/{claim_id}/payment", operation_id="pay_claim")
+@agent_routes.post("/claims/{claim_id}/payment", operation_id="pay_claim")
 def pay_claim(claim_id: str, payment: PaymentInput, db: Db) -> Claim:
     """Pay an approved payout, once signed off if it is held; a repeat does nothing."""
     with db.begin():
@@ -290,7 +292,7 @@ def pay_claim(claim_id: str, payment: PaymentInput, db: Db) -> Claim:
         return load_claim(db, claim_id)
 
 
-@router.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
+@handler_routes.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
 def sign_off_claim(
     claim_id: str, handler: Senior, db: Db, background: BackgroundTasks
 ) -> Claim:

@@ -5,12 +5,13 @@ from datetime import datetime
 from fastapi import APIRouter
 from sqlalchemy import Connection, Subquery, func, insert, select, update
 
+from backend.auth import AGENT_ONLY
 from backend.claims import insert_steps, load_claim
 from backend.db import Db, StatementDb, found, now
 from backend.models import ModelCallInput, Work, WorkInput
 from backend.tables import model_calls, steps, work
 
-router = APIRouter()
+agent_routes = APIRouter(dependencies=AGENT_ONLY)
 
 
 def load_work(db: Connection, work_id: int) -> Work:
@@ -68,7 +69,7 @@ def work_by_claim() -> Subquery:
     )
 
 
-@router.post("/claims/{claim_id}/work", operation_id="start_work")
+@agent_routes.post("/claims/{claim_id}/work", operation_id="start_work")
 def start_work(claim_id: str, started: WorkInput, db: StatementDb) -> Work:
     """Record that the agent starts a stretch of work on a claim, in a run or none."""
     load_claim(db, claim_id)
@@ -77,14 +78,14 @@ def start_work(claim_id: str, started: WorkInput, db: StatementDb) -> Work:
     return Work.model_validate(dict(added.mappings().one()))
 
 
-@router.post("/work/{work_id}/finish", operation_id="finish_work")
+@agent_routes.post("/work/{work_id}/finish", operation_id="finish_work")
 def finish_work(work_id: int, db: StatementDb) -> Work:
     """Record that a stretch of work ended; repeating it changes nothing."""
     stretch = load_work(db, work_id)
     return stretch if stretch.finished_at else close(db, stretch, now())
 
 
-@router.post("/work/{work_id}/model-calls", operation_id="add_model_call")
+@agent_routes.post("/work/{work_id}/model-calls", operation_id="add_model_call")
 def add_model_call(work_id: int, call: ModelCallInput, db: Db) -> Work:
     """Record a model call's tokens and cost, with the steps its reply asked for."""
     with db.begin():

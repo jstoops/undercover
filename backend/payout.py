@@ -9,6 +9,7 @@ from math import ceil, inf
 from fastapi import APIRouter
 from sqlalchemy import select
 
+from backend.auth import AGENT_ONLY
 from backend.db import StatementDb, found, read_json
 from backend.models import Benefit, Line, Payout, PayoutInput, PayoutStep, Policy
 from backend.settings import current_settings
@@ -37,7 +38,7 @@ BENEFIT_MAXIMUM: dict[Benefit, str] = {
     "emergency_medical": "emergency_medical_max",
 }
 
-router = APIRouter()
+agent_routes = APIRouter(dependencies=AGENT_ONLY)
 
 
 def needs_sign_off(payout: float, approval_limit: float) -> bool:
@@ -127,7 +128,7 @@ def work_out_payout(
     )
 
 
-@router.post("/claims/{claim_id}/payout", operation_id="calculate_payout")
+@agent_routes.post("/claims/{claim_id}/payout", operation_id="calculate_payout")
 def calculate_payout(claim_id: str, claimed: PayoutInput, db: StatementDb) -> Payout:
     """Work out the payout on an approved claim with UnderCover's payout rules."""
     limit = current_settings(db).approval_limit

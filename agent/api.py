@@ -1,5 +1,6 @@
 """The UnderCover backend's API: every call the agent makes, and where it goes."""
 
+import os
 from typing import Any, Literal
 from urllib.parse import urlencode
 
@@ -7,6 +8,7 @@ import httpx
 
 BASE_URL = "http://127.0.0.1:8000/api"
 TIMEOUT = 30
+KEY = "UNDERCOVER_API_KEY"
 
 Document = Literal["policy_wording", "claims_manual"]
 DecisionKind = Literal["approve", "decline", "refer"]
@@ -42,9 +44,14 @@ class Refused(Exception):
 
 
 def call(method: str, path: str, body: Json | None = None) -> Any:
-    """Call the backend and return its reply, or raise Refused when it says no."""
-    response = client.request(method, path, json=body)
-    if response.is_client_error:
+    """Call the backend and return its reply, or raise Refused when it says no.
+
+    The key is read for each request, since .env may load after this module. A wrong
+    one is an error in our setup, so it stops the work rather than being a refusal.
+    """
+    headers = {"X-API-Key": os.environ[KEY]}
+    response = client.request(method, path, json=body, headers=headers)
+    if response.is_client_error and response.status_code != httpx.codes.UNAUTHORIZED:
         raise Refused(response.json()["detail"])
     return response.raise_for_status().json()
 

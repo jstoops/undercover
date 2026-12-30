@@ -88,8 +88,8 @@ def test_main_reports_what_it_loaded(database, capsys):
 
 
 def test_startup_seeds_an_empty_database(database):
-    with TestClient(app) as client:
-        assert len(client.get("/api/claims").json()) == 25
+    with TestClient(app), database.connect() as db:
+        assert db.execute(select(func.count()).select_from(claims)).scalar() == 25
 
 
 def test_supabase_only_when_database_url_is_set(monkeypatch):

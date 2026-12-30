@@ -20,7 +20,7 @@ from sqlalchemy import (
 )
 
 from backend import agent_service, judge
-from backend.auth import SignedIn
+from backend.auth import AGENT_ONLY, HANDLER_ONLY
 from backend.claims import add_copies
 from backend.configuration import current_version
 from backend.db import Db, StatementDb, found, now
@@ -78,7 +78,8 @@ WEAKEST = 5
 
 EVALUATIONS = select(runs).where(runs.c.kind == "evaluation")
 
-router = APIRouter()
+agent_routes = APIRouter(dependencies=AGENT_ONLY)
+handler_routes = APIRouter(dependencies=HANDLER_ONLY)
 
 
 def copy_id(run_id: int, position: int) -> str:
@@ -148,8 +149,10 @@ def select_evaluated() -> Select[Any]:
     )
 
 
-@router.post("/agent/evaluations", operation_id="request_evaluation", status_code=202)
-def request_evaluation(asked: EvaluationRequest, _: SignedIn) -> EvaluationRequest:
+@handler_routes.post(
+    "/agent/evaluations", operation_id="request_evaluation", status_code=202
+)
+def request_evaluation(asked: EvaluationRequest) -> EvaluationRequest:
     """Ask the agent's service to start an evaluation on a labelled set of claims."""
     agent_service.start_evaluation(asked.agents, asked.claim_set, asked.tiny)
     return asked
@@ -204,7 +207,7 @@ def add_evaluation(
     return run_id
 
 
-@router.post("/evaluations", operation_id="start_evaluation")
+@agent_routes.post("/evaluations", operation_id="start_evaluation")
 def start_evaluation(asked: EvaluationRequest, db: Db) -> Run:
     """Start an evaluation of the current version on a labelled set of claims."""
     with db.begin():
@@ -239,7 +242,7 @@ def why_cut_short(
     return why_no_claim(db, run_id) if unworked else None
 
 
-@router.post("/evaluations/{run_id}/finish", operation_id="finish_evaluation")
+@agent_routes.post("/evaluations/{run_id}/finish", operation_id="finish_evaluation")
 def finish_evaluation(run_id: int, db: Db) -> Run:
     """Record that an evaluation ended, and grade its explanations if it's complete."""
     with db.begin():
@@ -265,7 +268,7 @@ def finish_evaluation(run_id: int, db: Db) -> Run:
         return load_run(db, run_id)
 
 
-@router.get("/evaluations", operation_id="list_evaluations")
+@handler_routes.get("/evaluations", operation_id="list_evaluations")
 def list_evaluations(db: StatementDb) -> list[Evaluation]:
     """List the evaluations, newest first, with their measures once they end."""
     rows = db.execute(select_evaluated()).mappings()
@@ -279,7 +282,7 @@ def list_evaluations(db: StatementDb) -> list[Evaluation]:
     ]
 
 
-@router.get("/evaluations/{run_id}", operation_id="get_evaluation")
+@handler_routes.get("/evaluations/{run_id}", operation_id="get_evaluation")
 def get_evaluation(run_id: int, db: StatementDb) -> EvaluationDetails:
     """Read an evaluation with each claim beside the handler's decision."""
     row = found(db, EVALUATIONS.where(runs.c.run_id == run_id), f"Evaluation {run_id}")
@@ -358,7 +361,7 @@ def claims_to_review(db: Connection, version: int) -> ReviewedClaims:
     )
 
 
-@router.get("/scores", operation_id="list_version_scores")
+@handler_routes.get("/scores", operation_id="list_version_scores")
 def list_version_scores(db: StatementDb) -> list[VersionScores]:
     """List each version's average scores, over the evaluations that rounds ran."""
     scored = rounds_scores(db)

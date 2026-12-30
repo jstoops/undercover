@@ -3,6 +3,7 @@ import {
   type APIRequestContext,
   type APIResponse,
 } from "@playwright/test";
+import { DANA, PASSWORD } from "./handlers.ts";
 
 // The backend's API, driven the way the agent drives it: every path the
 // end-to-end tests call is here. The tests never run a model.
@@ -15,6 +16,11 @@ export const AUTH_SERVICE = "http://127.0.0.1:8004";
 
 /** The stand-in for the judge at OpenRouter, in e2e/judge.ts. */
 export const JUDGE = "http://127.0.0.1:8005";
+
+/** The agent's key on the test backend, which playwright.config.ts sets. */
+export const API_KEY = "the-agents-key-in-the-end-to-end-tests";
+
+const AS_AGENT = { "X-API-Key": API_KEY };
 
 /** Every path of the API, for a test that answers in its place. */
 export const EVERY_PATH = "/api/**";
@@ -31,6 +37,15 @@ export async function askedOfAgent(request: APIRequestContext, path: string) {
   return asked.filter((one) => one.path === path).map(({ body }) => body);
 }
 
+/** Dana's sign-in, for what a handler reads in the dashboard. */
+async function asDana(request: APIRequestContext) {
+  const session = await request.post(`${AUTH_SERVICE}/auth/v1/token`, {
+    data: { email: DANA, password: PASSWORD },
+  });
+  const { access_token } = (await session.json()) as { access_token: string };
+  return { Authorization: `Bearer ${access_token}` };
+}
+
 async function ok(response: Promise<APIResponse>) {
   expect((await response).ok()).toBe(true);
 }
@@ -38,6 +53,7 @@ async function ok(response: Promise<APIResponse>) {
 export async function startClaim(request: APIRequestContext, claimId: string) {
   await ok(
     request.post(`/api/claims/${claimId}/start`, {
+      headers: AS_AGENT,
       data: { thread_id: "e2e" },
     }),
   );
@@ -51,6 +67,7 @@ export async function decide(
 ) {
   await ok(
     request.post(`/api/claims/${claimId}/decision`, {
+      headers: AS_AGENT,
       data: {
         decision,
         payout,
@@ -67,7 +84,10 @@ export function pay(
   claimId: string,
   amount: number,
 ) {
-  return request.post(`/api/claims/${claimId}/payment`, { data: { amount } });
+  return request.post(`/api/claims/${claimId}/payment`, {
+    headers: AS_AGENT,
+    data: { amount },
+  });
 }
 
 export async function addStep(
@@ -77,6 +97,7 @@ export async function addStep(
 ) {
   await ok(
     request.post(`/api/claims/${claimId}/steps`, {
+      headers: AS_AGENT,
       data: { thread_id: "e2e", ...step },
     }),
   );
@@ -89,6 +110,7 @@ export async function failClaim(
 ) {
   await ok(
     request.post(`/api/claims/${claimId}/failure`, {
+      headers: AS_AGENT,
       data: { thread_id: "e2e", reason },
     }),
   );
@@ -101,6 +123,7 @@ export async function readSection(
 ) {
   const section = await request.get(
     `/api/documents/${document}/sections/${String(number)}`,
+    { headers: AS_AGENT },
   );
   return section.text();
 }
@@ -110,6 +133,7 @@ export async function startDispatch(
   agents: number,
 ) {
   const started = await request.post("/api/dispatches", {
+    headers: AS_AGENT,
     data: { agents },
   });
   return ((await started.json()) as { run_id: number }).run_id;
@@ -127,10 +151,13 @@ export async function startEvaluation(
   claimSet: string,
 ) {
   const started = await request.post("/api/evaluations", {
+    headers: AS_AGENT,
     data: { agents: 5, claim_set: claimSet, tiny: true },
   });
   const { run_id } = (await started.json()) as { run_id: number };
-  const evaluation = await request.get(`/api/evaluations/${String(run_id)}`);
+  const evaluation = await request.get(`/api/evaluations/${String(run_id)}`, {
+    headers: await asDana(request),
+  });
   const { claims } = (await evaluation.json()) as { claims: EvaluatedClaim[] };
   return { runId: run_id, claims };
 }
@@ -139,16 +166,23 @@ export async function finishEvaluation(
   request: APIRequestContext,
   runId: number,
 ) {
-  await ok(request.post(`/api/evaluations/${String(runId)}/finish`));
+  await ok(
+    request.post(`/api/evaluations/${String(runId)}/finish`, {
+      headers: AS_AGENT,
+    }),
+  );
 }
 
 export async function finishRun(request: APIRequestContext, runId: number) {
-  await ok(request.post(`/api/runs/${String(runId)}/finish`));
+  await ok(
+    request.post(`/api/runs/${String(runId)}/finish`, { headers: AS_AGENT }),
+  );
 }
 
 /** Start a round for Dana, as the agent's service does once she asks for one. */
 export async function startRound(request: APIRequestContext) {
   const started = await request.post("/api/rounds", {
+    headers: AS_AGENT,
     data: { handler_id: "HND-01" },
   });
   return ((await started.json()) as { round_id: number }).round_id;
@@ -160,12 +194,16 @@ export async function propose(
   roundId: number,
   line: string,
 ) {
-  const { instructions, model, effort } = (await (
-    await request.get("/api/configuration")
-  ).json()) as { instructions: string; model: string; effort: string };
+  const versions = await request.get("/api/versions", {
+    headers: await asDana(request),
+  });
+  const [{ instructions, model, effort }] = (await versions.json()) as [
+    { instructions: string; model: string; effort: string },
+  ];
   const proposed = await request.post(
     `/api/rounds/${String(roundId)}/proposals`,
     {
+      headers: AS_AGENT,
       data: {
         kind: "change",
         instructions: `${instructions}\n${line}`,
@@ -186,6 +224,7 @@ export async function answerProposal(
 ) {
   await ok(
     request.post(`/api/rounds/${String(roundId)}/decision`, {
+      headers: AS_AGENT,
       data: { handler_id: "HND-01", ...answer },
     }),
   );

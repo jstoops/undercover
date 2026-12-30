@@ -174,16 +174,16 @@ A handler's read now looks the handler up, a few more round trips on each refres
 
 **Success criteria**
 
-- [ ] A test holds the table above, calls every operation with nothing, a wrong key, the right key and Dana's sign-in, and gets a 401 exactly where the table says. An operation missing from the table fails it
-- [ ] An agent route answers 401 with no key and with a wrong key, and works with the right one
-- [ ] A shared read works with the key alone and with a sign-in alone, and answers 401 with neither
-- [ ] Every action a handler takes answers 401 with only the key
-- [ ] With no key set, and with an empty one, the backend starts, a signed-in handler reads the queue, and an agent route answers 401 whatever key is sent
-- [ ] The agent sends a key that was set after its modules were imported, and a 401 from the backend raises an error, not `Refused`
-- [ ] The service and the command refuse to start without the key, and the message names it
-- [ ] A round and a review that the service records for a handler still work, with the key
-- [ ] `.env` has a key of at least 32 characters (checked by length, not printed)
-- [ ] `npm run check` passes
+- [x] A test holds the table above, calls every operation with nothing, a wrong key, the right key and Dana's sign-in, and gets a 401 exactly where the table says. An operation missing from the table fails it
+- [x] An agent route answers 401 with no key and with a wrong key, and works with the right one
+- [x] A shared read works with the key alone and with a sign-in alone, and answers 401 with neither
+- [x] Every action a handler takes answers 401 with only the key
+- [x] With no key set, and with an empty one, the backend starts, a signed-in handler reads the queue, and an agent route answers 401 whatever key is sent
+- [x] The agent sends a key that was set after its modules were imported, and a 401 from the backend raises an error, not `Refused`
+- [x] The service and the command refuse to start without the key, and the message names it
+- [x] A round and a review that the service records for a handler still work, with the key
+- [x] `.env` has a key of at least 32 characters (checked by length, not printed)
+- [x] `npm run check` passes
 
 ## Phase 3: A check for instructions hidden in a claim
 
