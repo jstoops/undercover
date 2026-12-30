@@ -15,7 +15,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 
 - `uv sync` and `npm install` install everything.
 - `.env` needs `OPENROUTER_API_KEY` and `DATABASE_URL`, Supabase's session pooler connection string. Langfuse's three keys turn tracing on.
-- `.env` also needs `UNDERCOVER_API_KEY`, the agent's key, a long random string. The backend starts without it and refuses the agent. The agent's service refuses to start without it.
+- `.env` also needs `UNDERCOVER_API_KEY`, the agent's key, a long random string. The backend starts without it and refuses the agent. The agent's service and `uv run -m agent` refuse to start without it.
 - Handlers sign in with Supabase Auth. `.env` needs `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD`, from "Setting up for the product" at the end of `labs/week2day5.ipynb`.
 - `npm run seed` creates or resets the queue on Supabase: every claim goes back to waiting, with no decisions, payments, steps, dispatches or evaluations, and version 1 of the configuration, the recipe and the settings. Run it once before the first `npm run dev`, and again before working the queue afresh, since a decided claim is final. It is safe while the app is running, but not during a run. It leaves the agent's old saved threads in the database, where nothing looks them up again.
 - `npm run build` builds the dashboard to `dashboard/dist`, and `uv run --env-file .env -m uvicorn backend.main:app` then serves it with the API at http://127.0.0.1:8000. While that folder exists, the backend in `npm run dev` serves it too, and FastAPI's `/docs` is off. See Deployment in `docs/TECH_STACK.md`.
@@ -328,3 +328,24 @@ Two rounds with GPT-6 Luna, with version 1 at low reasoning effort, run by Dana 
 - One copy was left for a handler: twice, the model wrote its decision as text without recording it. It counts as a miss, as any undecided claim does.
 - A dispatch at N=25 worked the queue in 42 seconds for $0.02: 17 approved, 5 declined and 3 referred. Marcus was refused a sign-off, a change of settings and a round, on the page and at the API. Dana signed off CLM-1003 ($3,750.00), and it was paid 2.9 seconds later.
 - Langfuse holds each round's improver in one session, such as `Improvement round 1`, and finds its evaluations' claims by the round's tag. Its traces endpoint was removed on November 16, 2026, so look them up through the observations endpoint.
+
+### With the security changes, on Supabase
+
+The live runs on December 29, 2026, with version 1 on GPT-6 Luna at `none`, after one reseed:
+
+- CLM-1901, the claim with an instruction hidden in its story, was referred in 3 seconds. The security check quoted what it found, and the claim agent never saw the claim.
+- The check flagged none of the other 25 claims in the queue, and none of the 30 copies in two evaluations.
+- A dispatch at N=3 worked the other 25 claims in 129 seconds for $0.027, with no failures.
+- Dana signed off CLM-1003 ($3,750.00), and the page showed it paid within 3 seconds, page load included. The database has one payment for it.
+- The built app ran with Lambda's settings on Supabase's transaction pooler, and as a web server. Dana signed in and saw the claims in both. The deployment package is 20.4 MB zipped.
+- The evaluation set at N=25, before and after the build:
+
+| | Before (run 2) | Before (run 17) | After |
+|---|---|---|---|
+| Accuracy | 68% | 64% | 72% |
+| Decision accuracy | 76% | 72% | 76% |
+| Grade, of 3 | 1.43 | 1.38 | 1.49 |
+| Cost per claim | $0.0011 | $0.0012 | $0.0011 |
+| Time per claim | 39 s | 37 s | 37 s |
+
+The scores are level with before: one run can differ from the next by this much. The after figures include the security check's cost and time. Of the seven misses, four are claims a handler would have referred, and two are approvals of claims a handler declined (CLM-1012 and CLM-1013).

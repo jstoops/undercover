@@ -268,19 +268,21 @@ Lab 2 copies the whole of `data/` into the package, the handlers' decisions in `
 
 After one `npm run seed`, on the default model, with `npm run dev` running. Expect well under $0.25 in all, at about $0.001 a claim, with the evaluation before the build. The real figure will be reported.
 
-- [ ] `curl` to an agent route without the key gets a 401
-- [ ] Dana Whitfield signs in, and every page of the dashboard loads as before, with no errors in the console (Playwright MCP)
-- [ ] `uv run -m agent CLM-1001` decides CLM-1001
-- [ ] A dispatch then works the other 25 claims. CLM-1901 is referred with the check's reason, which its page shows first among its steps, and the other claims are decided as before
-- [ ] Dana signs off a held payout in the browser. It shows as paid, and the database has one payment for it
-- [ ] An evaluation of the evaluation set's tiny five flags none of them
-- [ ] An evaluation of the whole evaluation set at N=25 is compared with the one from before the build, and both are reported. One run can differ from the next by a few claims, so a clearly worse score is looked into and brought to you, not tuned away
-- [ ] The backend started with `AWS_LAMBDA_FUNCTION_NAME` set and `DATABASE_URL` on port 6543 serves the claims to a signed-in handler
-- [ ] With the dashboard built, `uv run --env-file .env -m uvicorn backend.main:app` serves it at `http://127.0.0.1:8000`, where Dana signs in, sees the claims and reloads a claim's page (Playwright MCP)
-- [ ] `npm run check` is green with `.env` moved out of the way, and `.env` is put back afterwards
-- [ ] The whole build's diff is reviewed against `docs/CODE_STANDARDS.md`
+- [x] `curl` to an agent route without the key gets a 401
+- [x] Dana Whitfield signs in, and every page of the dashboard loads as before, with no errors in the console (Playwright MCP)
+- [x] `uv run -m agent CLM-1001` decides CLM-1001
+- [x] A dispatch then works the other 25 claims. CLM-1901 is referred with the check's reason, which its page shows first among its steps, and the other claims are decided as before
+- [x] Dana signs off a held payout in the browser. It shows as paid, and the database has one payment for it
+- [x] An evaluation of the evaluation set's tiny five flags none of them
+- [x] An evaluation of the whole evaluation set at N=25 is compared with the one from before the build, and both are reported. One run can differ from the next by a few claims, so a clearly worse score is looked into and brought to you, not tuned away
+- [x] The backend started with `AWS_LAMBDA_FUNCTION_NAME` set and `DATABASE_URL` on port 6543 serves the claims to a signed-in handler
+- [x] With the dashboard built, `uv run --env-file .env -m uvicorn backend.main:app` serves it at `http://127.0.0.1:8000`, where Dana signs in, sees the claims and reloads a claim's page (Playwright MCP)
+- [x] `npm run check` is green with `.env` moved out of the way, and `.env` is put back afterwards
+- [x] The whole build's diff is reviewed against `docs/CODE_STANDARDS.md`
 
 `docs/PROCESS.md` also lists runs for a change to how claims are worked, such as a dispatch killed partway. The brief names its own, so this plan keeps to those, with the one evaluation added for Phase 1. The tests cover work that is stopped and carried on.
+
+**Results, December 29, 2026.** They are in `docs/STATUS.md`, under "With the security changes". The live runs cost $0.09 in all, with the evaluation before the build.
 
 ## Not settled until Lab 2
 
