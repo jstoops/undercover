@@ -154,6 +154,7 @@ def test_the_signed_in_handler(client):
     "wrong",
     [
         {"exp": datetime.now(UTC) - timedelta(minutes=1)},
+        {"iat": datetime.now(UTC) + timedelta(minutes=5)},
         {"key": ec.generate_private_key(ec.SECP256R1())},
         {"aud": "anon"},
         {"iss": "https://another.supabase.test/auth/v1"},
@@ -161,6 +162,11 @@ def test_the_signed_in_handler(client):
 )
 def test_a_token_that_isnt_ours_is_refused(client, wrong):
     assert me(client, token(DANA, **wrong)).status_code == 401
+
+
+def test_a_new_token_is_accepted_when_our_clock_is_a_little_behind(client):
+    issued = datetime.now(UTC) + timedelta(seconds=5)
+    assert me(client, token(DANA, iat=issued)).status_code == 200
 
 
 def test_a_token_signed_with_our_public_key_as_a_secret_is_refused(client):

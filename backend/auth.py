@@ -21,6 +21,8 @@ from backend.tables import handlers
 ALGORITHMS = ["ES256", "RS256"]
 AUDIENCE = "authenticated"
 KEYS_TIMEOUT = 10
+# Seconds our clock may differ from Supabase's, so a new token isn't refused.
+CLOCK_LEEWAY = 30
 
 bearer = HTTPBearer(auto_error=False)
 key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
@@ -43,6 +45,7 @@ def read_token(token: str) -> dict[str, Any]:
             algorithms=ALGORITHMS,
             audience=AUDIENCE,
             issuer=issuer,
+            leeway=CLOCK_LEEWAY,
             options={"require": ["exp", "email"]},
         )
     except jwt.PyJWKClientConnectionError as error:
