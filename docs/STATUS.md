@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md` the security changes from `docs/PLAN_SECURE.md` and the context layer from `docs/PLAN_CONTEXT.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs in the context layer, decides its claim and pays it. Every decision record holds what claims manual section 14 asks for. A payout over $1,000 waits for a handler, whose sign-off pays it. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
+The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md`, the security changes from `docs/PLAN_SECURE.md` and the context layer from `docs/PLAN_CONTEXT.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs in the context layer, decides its claim and pays it. Every decision record holds what claims manual section 14 asks for. A payout over $1,000 waits for a handler, whose sign-off pays it. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
 
 After the harness build, a code review (`docs/HUMAN_REVIEW_HARNESS.md`) found problems in the code and the instructions:
 
@@ -380,3 +380,39 @@ The live runs on December 29, 2026, with version 1 on GPT-6 Luna at `none`, afte
 | Time per claim | 39 s | 37 s | 37 s |
 
 The scores are level with before: one run can differ from the next by this much. The after figures include the security check's cost and time. Of the seven misses, four are claims a handler would have referred, and two are approvals of claims a handler declined (CLM-1012 and CLM-1013).
+
+### With the context layer, on Supabase
+
+The live runs on December 30, 2026, with version 1 on GPT-6 Luna at `none`, after one reseed. They used the direct route, with no Gateway and no memory. Nothing has run yet against the real Gateway, its Policy or AgentCore Memory: the lab does that.
+
+- CLM-1001 was approved for $420.00, then CLM-1005 for $243.00 and CLM-1006 for $425.00, and all three were paid. Dana saw each step, the lookups with their sources, the context used and the calculation on the pages of CLM-1005 and CLM-1006, with no errors in the console.
+- A dispatch at N=25 worked the other 23 claims in 43 seconds for $0.027: 17 approved (3 waiting for sign-off), 3 declined and 3 referred. The security check referred CLM-1901. No claim has two decisions or two payments, and every approval has its calculation.
+- The evaluation set's five `tiny` claims finished with all five right.
+- Ctrl-C stops all four parts of `npm run dev` on Windows and frees their ports.
+- The context layer's package is 10.4 MB zipped.
+- The live runs cost $0.07.
+- The evaluation set at N=25, before and after the build:
+
+| | Before (run 2) | Before (run 5) | After |
+|---|---|---|---|
+| Accuracy | 64% | 76% | 76% |
+| Decision accuracy | 72% | 76% | 80% |
+| Grade, of 3 | 1.45 | 1.49 | 1.46 |
+| Cost of mistakes | $3,415 | $1,356 | $1,926 |
+| Cost per claim | $0.0010 | $0.0011 | $0.0014 |
+| Time per claim | 43 s | 37 s | 37 s |
+
+The scores are level with before, and a claim costs about a quarter more. The claims that came out differently:
+
+| Claim | Before (run 2) | Before (run 5) | After | The handler |
+|---|---|---|---|---|
+| CLM-1008 | approve $2,040 | approve $2,240 | approve $2,240 | approve $2,240 |
+| CLM-1012 | approve $620 | approve $620 | approve $920 | decline |
+| CLM-1013 | approve $123 | approve $64 | approve $64 | decline |
+| CLM-1018 | approve $330 | approve $330 | refer | refer |
+| CLM-1021 | approve $525 | approve $825 | approve $225 | approve $825 |
+| CLM-1024 | decline | refer | refer | refer |
+
+The other three misses are CLM-1019, CLM-1023 and CLM-1025, which a handler would have referred and the agent approved, as before.
+
+Most of the agent's document searches find nothing: 122 of 153 in these runs, and 688 of 952 in the runs before the build. `search_documents` looks for the exact phrase, and the model often asks for several words at once. It then reads sections by number from the contents in its instructions. Nothing has been changed in answer to this.

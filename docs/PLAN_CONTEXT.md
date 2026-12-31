@@ -325,18 +325,18 @@ A commit of its own, after the evaluation above, so that no phase's diff is mixe
 
 On the default model and the direct route, with memory off. First check that `.env` sets neither `UNDERCOVER_GATEWAY_URL` nor `UNDERCOVER_MEMORY_ID`, by name and without printing any value. At about $0.0011 a claim, expect less than $0.15 in all, with the evaluation before the build. The real figure will be reported.
 
-- [ ] The records on Supabase are copied to `undercover-before-context.db`, then `npm run seed` runs once
-- [ ] `npm run dev` starts all four parts on Windows, and Ctrl-C leaves none of their ports in use
-- [ ] The context layer's seven tools answer on the direct route, called from the agent's own code
-- [ ] `uv run -m agent CLM-1001` records a complete decision
-- [ ] `uv run -m agent CLM-1005`, then `uv run -m agent CLM-1006`, are each decided, with no memory tool
-- [ ] A dispatch at N=25 works the other 23 claims. CLM-1901 is referred by the security check, no claim has two decisions or payments, and every approval has its calculation
-- [ ] An evaluation of the evaluation set's five tiny claims finishes with its scores
-- [ ] An evaluation of the whole evaluation set at N=25 is compared with the one from before the build, and both are reported, with the claims whose decision or payout changed. One run can differ from the next by a few claims, so a clearly worse score is looked into and brought to you, not tuned away
-- [ ] Dana Whitfield sees on CLM-1005's and CLM-1006's pages the tool calls, the lookups with their sources, the Context used panel, and the decision with its calculation if it is an approval, with no errors in the console (Playwright MCP)
-- [ ] The context layer's package, built in a temporary folder the way the lab builds it, is under 50 MB
-- [ ] `npm run check` is green with `.env` moved out of the way, and `.env` is put back afterwards
-- [ ] The whole build's diff is reviewed against `docs/CODE_STANDARDS.md`
-- [ ] `docs/STATUS.md` has the results and what the runs spent
+- [x] The records on Supabase are copied to `undercover-before-context.db`, then `npm run seed` runs once
+- [x] `npm run dev` starts all four parts on Windows, and Ctrl-C leaves none of their ports in use
+- [x] The context layer's seven tools answer on the direct route, called from the agent's own code
+- [x] `uv run -m agent CLM-1001` records a complete decision
+- [x] `uv run -m agent CLM-1005`, then `uv run -m agent CLM-1006`, are each decided, with no memory tool
+- [x] A dispatch at N=25 works the other 23 claims. CLM-1901 is referred by the security check, no claim has two decisions or payments, and every approval has its calculation
+- [x] An evaluation of the evaluation set's five tiny claims finishes with its scores
+- [x] An evaluation of the whole evaluation set at N=25 is compared with the one from before the build, and both are reported, with the claims whose decision or payout changed. One run can differ from the next by a few claims, so a clearly worse score is looked into and brought to you, not tuned away
+- [x] Dana Whitfield sees on CLM-1005's and CLM-1006's pages the tool calls, the lookups with their sources, the Context used panel, and the decision with its calculation if it is an approval, with no errors in the console (Playwright MCP)
+- [x] The context layer's package, built in a temporary folder the way the lab builds it, is under 50 MB
+- [x] `npm run check` is green with `.env` moved out of the way, and `.env` is put back afterwards
+- [x] The whole build's diff is reviewed against `docs/CODE_STANDARDS.md`
+- [x] `docs/STATUS.md` has the results and what the runs spent
 
 `docs/PROCESS.md` also lists runs for a change to how claims are worked, such as a dispatch killed partway. The brief names its own, so this plan keeps to those, with the two evaluations you added. The tests cover work that is stopped and carried on, and a sign-off that pays.
