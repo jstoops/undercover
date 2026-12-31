@@ -191,6 +191,7 @@ decisions = Table(
     Column("reason", String, nullable=False),
     Column("section", String, nullable=False),
     Column("approval_limit", MONEY, nullable=False),
+    Column("held_for", String),
     Column("decided_at", String, nullable=False),
 )
 

@@ -52,8 +52,8 @@ def test_approves_and_pays(backend):
             content="I will read the claim first.",
             tool_calls=[{"name": "get_claim", "args": {}, "id": "1"}],
         ),
-        calls("get_policy", {"policy_id": "POL-2001"}, "2"),
-        calls("get_claim_history", {"customer_id": "CUS-3001"}, "3"),
+        calls("get_policy", {}, "2"),
+        calls("get_claim_history", {}, "3"),
         calls("record_decision", decision("approve", 420), "4"),
     )
     line = work("CLM-1001", model)
@@ -338,8 +338,8 @@ def test_the_tools_and_what_the_model_gives_them():
     given = {tool.name: set(tool.args) for tool in tools.CLAIM_TOOLS}
     assert given == {
         "get_claim": set(),
-        "get_policy": {"policy_id"},
-        "get_claim_history": {"customer_id"},
+        "get_policy": set(),
+        "get_claim_history": set(),
         "search_documents": {"query"},
         "read_section": {"document", "number"},
         "calculate_payout": {"benefit", "lines", "paid_by_others"},
@@ -390,7 +390,7 @@ def test_the_key_is_read_for_each_request(backend, monkeypatch):
 
 def test_a_wrong_key_stops_the_work(monkeypatch):
     refuses = httpx.MockTransport(lambda request: httpx.Response(401))
-    client = httpx.Client(base_url=api.BASE_URL, transport=refuses)
+    client = httpx.Client(transport=refuses)
     monkeypatch.setattr(api, "client", client)
     monkeypatch.setenv("UNDERCOVER_API_KEY", "wrong")
     with pytest.raises(httpx.HTTPStatusError, match="401"):

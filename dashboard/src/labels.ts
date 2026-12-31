@@ -7,6 +7,7 @@ import type {
   Letter,
   ProposalKind,
   ProposalStatus,
+  RefusedBy,
   RunStatus,
   Settings,
   Stage,
@@ -62,6 +63,13 @@ export const TOOL_LABELS: Partial<Record<string, string>> = {
   calculate_payout: "Worked out the payout",
   record_decision: "Recorded the decision",
   pay_claim: "Paid the claim",
+};
+
+/** Who refused something the agent asked for. */
+export const REFUSED_BY_LABELS: Record<RefusedBy, string> = {
+  app: "the app",
+  gateway: "the Gateway",
+  tools: "the agent's own tools",
 };
 
 /** Where a version stands once it isn't the current one. */

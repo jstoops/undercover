@@ -20,6 +20,7 @@ from backend.db import Db, StatementDb, found, now, one
 from backend.models import (
     Claim,
     ClaimSummary,
+    Decision,
     DecisionInput,
     FailureInput,
     PaymentInput,
@@ -249,13 +250,18 @@ def require_undecided(claim: Claim) -> None:
     require_status(claim, "in_progress")
 
 
-def require_payable(claim: Claim, amount: float) -> None:
-    """Refuse a payment the claim's record doesn't allow, such as one still held."""
-    decision = claim.decision
-    if decision is None or decision.decision != "approve":
+def approval(claim: Claim) -> Decision:
+    """Return a claim's approval, or refuse to pay a claim that has none."""
+    if claim.decision is None or claim.decision.decision != "approve":
         raise HTTPException(
             409, f"Claim {claim.claim_id} is not approved, so it can't be paid"
         )
+    return claim.decision
+
+
+def require_payable(claim: Claim, amount: float) -> None:
+    """Refuse a payment the claim's record doesn't allow, such as one still held."""
+    decision = approval(claim)
     if claim.status == "waiting_for_sign_off":
         raise HTTPException(
             403, f"Claim {claim.claim_id} is held until a handler signs it off"
@@ -275,6 +281,12 @@ def add_payment(
     set_status(db, claim_id, "decided")
 
 
+def hold(db: Connection, claim_id: str, **why: Any) -> None:
+    """Have a handler sign off an approval, in the caller's transaction."""
+    db.execute(update(decisions).where(decisions.c.claim_id == claim_id).values(why))
+    set_status(db, claim_id, "waiting_for_sign_off")
+
+
 def hold_under_limit(db: Connection, claim_id: str, limit: float) -> None:
     """Have a handler sign off an approval, if the limit fell below it before it paid.
 
@@ -286,9 +298,7 @@ def hold_under_limit(db: Connection, claim_id: str, limit: float) -> None:
     if claim.status != "in_progress" or claim.decision is None:
         return
     if needs_sign_off(claim.decision.payout, limit):
-        decided = update(decisions).where(decisions.c.claim_id == claim_id)
-        db.execute(decided.values(approval_limit=limit))
-        set_status(db, claim_id, "waiting_for_sign_off")
+        hold(db, claim_id, approval_limit=limit)
 
 
 @agent_routes.post("/claims/{claim_id}/payment", operation_id="pay_claim")
@@ -307,6 +317,17 @@ def pay_claim(claim_id: str, payment: PaymentInput, db: Db) -> Claim:
     raise HTTPException(
         403, f"A payment over {money(limit)} needs a handler's sign-off"
     )
+
+
+@agent_routes.post("/claims/{claim_id}/hold", operation_id="hold_payment")
+def hold_payment(claim_id: str, db: Db) -> Claim:
+    """Leave a payment the Gateway refused to a handler; a repeat does nothing."""
+    with db.begin():
+        claim = lock_claim(db, claim_id)
+        if approval(claim).held_for is None or claim.payment:
+            require_status(claim, "in_progress")
+            hold(db, claim_id, held_for="gateway")
+        return load_claim(db, claim_id)
 
 
 @handler_routes.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")

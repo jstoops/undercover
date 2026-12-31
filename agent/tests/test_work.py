@@ -97,8 +97,8 @@ def test_a_reply_and_its_steps_reach_the_backend_in_one_call(backend, monkeypatc
 
     monkeypatch.setattr(api, "call", call)
     both = [
-        {"name": "get_policy", "args": {"policy_id": "POL-2001"}, "id": "1"},
-        {"name": "get_claim_history", "args": {"customer_id": "CUS-3001"}, "id": "2"},
+        {"name": "get_policy", "args": {}, "id": "1"},
+        {"name": "get_claim_history", "args": {}, "id": "2"},
     ]
     reply = AIMessage(content="I will read the records.", tool_calls=both)
     work_claim(CLAIM, claim_agent(script(reply, approve(420))))

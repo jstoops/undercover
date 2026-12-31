@@ -66,6 +66,7 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 | `fail_claim` | `POST /api/claims/{claim_id}/failure` |
 | `record_decision` | `POST /api/claims/{claim_id}/decision` |
 | `pay_claim` | `POST /api/claims/{claim_id}/payment` |
+| `hold_payment` | `POST /api/claims/{claim_id}/hold` |
 | `get_claim` | `GET /api/claims/{claim_id}` |
 | `list_claims` | `GET /api/claims` |
 | `sign_off_claim` | `POST /api/claims/{claim_id}/sign-off` |
@@ -128,6 +129,7 @@ The rules the backend enforces:
 - Repeating the decision or the payment already recorded returns the claim and changes nothing. A different one is refused. Each change locks the claim, checks it and writes in one transaction.
 - An approval needs a payout above zero. A decline or a referral has a payout of zero.
 - `pay_claim` refuses an amount over the approval limit in force with a 403, the same for every claim, before it checks the claim. Within the limit, it pays only an approved claim that isn't held, and only the exact payout. If the limit falls between an approval and its payment, the claim then waits for a handler's sign-off.
+- `hold_payment` leaves an approved payment that the Gateway refused to a handler. Only the agent's key can call it, and it only moves an approved, unpaid claim in progress to waiting for sign-off. The decision's `held_for` then says `gateway`.
 - `sign_off_claim` records a handler's sign-off and the payment, and decides the claim, in one transaction. The agent takes no part. The payment says who signed off and when.
 - A run has a number of claim agents, the model and its effort, a status (`running`, `finished` or `stopped`), its times and its claims in order, chosen when it starts. Its cost and time on each claim are its own, failed attempts included.
 - `request_dispatch` asks the agent's service to start a dispatch and creates nothing itself. It passes on the service's 409 while a run is going, and answers 503 when the service isn't running. The service then calls `start_dispatch`.
@@ -142,10 +144,14 @@ The documents (`backend/documents.py`): `read_section` serves the policy wording
 
 ### `agent/`
 
-The UnderCover Agent, in nine modules, each with one job:
+The UnderCover Agent, in modules with one job each:
 
-- `api.py`: every call to the backend, with the base URL (`http://127.0.0.1:8000/api`) and the key once. A refusal (a 4xx) raises `api.Refused` with the backend's reason.
-- `tools.py`: the claim agent's seven tools, each a call to `api.py`: `get_claim`, `get_policy`, `get_claim_history`, `search_documents`, `read_section`, `calculate_payout` and `record_decision`. They have the names and inputs of the course's build. Those about the claim take its id from the graph, so the model can't name another claim.
+- `api.py`: every call to the backend over HTTP, with its address (`UNDERCOVER_API`, or `http://127.0.0.1:8000`) and the key once. A refusal (a 4xx) raises `api.Refused` with the backend's reason.
+- `routes.py`: which route a claim's tools and payment take. With `UNDERCOVER_GATEWAY_URL` set it is the AgentCore Gateway (`gateway.py`), which signs each request and names each tool after its target, such as `undercover-app___get_claim`. Otherwise it is `direct.py`, which calls the app through `api.py`. The bookkeeping and the security check always use `api.py`.
+- `mcp_calls.py`: calling one tool on an MCP server from the synchronous agent.
+- `tools.py`: the claim agent's tools, each a thin layer over the route: `get_claim`, `get_policy`, `get_claim_history`, `search_documents`, `read_section`, `calculate_payout` and `record_decision`. Those about the claim take its id, its policy and its customer from the graph, so the model can't name another's.
+- `state.py`: what the graph keeps for a claim, and what each run of it is given.
+- `steps.py`: recording what the agent does, as steps on the claim. A refusal is a kind of its own and says who refused: the app, the Gateway or the agent's own tools.
 - `screening.py`: the security check, which reads a claim for hidden instructions.
 - `harness.py`: the model, the claim agent's graph and checkpointers, running it on a claim, and tracing.
 - `dispatcher.py`: works a run's claims, up to N at once, with no model.

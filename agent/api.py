@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-BASE_URL = "http://127.0.0.1:8000/api"
+LAPTOP = "http://127.0.0.1:8000"
 TIMEOUT = 30
 KEY = "UNDERCOVER_API_KEY"
 
@@ -29,30 +29,65 @@ Json = dict[str, Any]
 # The service may start before the backend, so a refused connection is tried again.
 # The backend closes an idle connection after 5 seconds, so we let go of it first.
 client = httpx.Client(
-    base_url=BASE_URL,
     timeout=TIMEOUT,
     transport=httpx.HTTPTransport(retries=3, limits=httpx.Limits(keepalive_expiry=2)),
 )
 
 
 class Refused(Exception):
-    """The backend refused a request and said why, such as a claim already decided."""
+    """The app refused a request and said why, such as a claim already decided."""
 
-    def __init__(self, detail: Any) -> None:
+    by = "app"
+
+    def __init__(self, detail: str) -> None:
         super().__init__(detail)
         self.detail = detail
+
+    def as_shown(self) -> Json:
+        """Return the refusal as the model and the claim's page read it."""
+        return {"detail": self.detail, "refused_by": self.by}
+
+
+class GatewayRefused(Refused):
+    """The Gateway's Policy refused a call, which never reached the app."""
+
+    by = "gateway"
+
+
+def is_refusal(status: int) -> bool:
+    """Say whether an answer is a refusal. A wrong key is an error in our setup."""
+    return httpx.codes.is_client_error(status) and status != httpx.codes.UNAUTHORIZED
+
+
+def refusal_text(answer: Json) -> str:
+    """Return why the app refused, with its list of wrong inputs as one sentence."""
+    detail = answer["detail"]
+    if isinstance(detail, str):
+        return detail
+    said = []
+    for wrong in detail:
+        # Where it is starts with "body", and a check of the whole body has no field.
+        field = ".".join(str(part) for part in wrong["loc"][1:])
+        message = wrong["msg"].removeprefix("Value error, ")
+        said.append(f"{field}: {message}" if field else message)
+    return "; ".join(said)
+
+
+def address() -> str:
+    """Return the API's address: at UNDERCOVER_API, or the backend on the laptop."""
+    return f"{os.getenv('UNDERCOVER_API') or LAPTOP}/api"
 
 
 def call(method: str, path: str, body: Json | None = None) -> Any:
     """Call the backend and return its reply, or raise Refused when it says no.
 
-    The key is read for each request, since .env may load after this module. A wrong
-    one is an error in our setup, so it stops the work rather than being a refusal.
+    The address and the key are read for each request, since .env may load after this
+    module. A wrong key stops the work rather than being a refusal.
     """
     headers = {"X-API-Key": os.environ[KEY]}
-    response = client.request(method, path, json=body, headers=headers)
-    if response.is_client_error and response.status_code != httpx.codes.UNAUTHORIZED:
-        raise Refused(response.json()["detail"])
+    response = client.request(method, address() + path, json=body, headers=headers)
+    if is_refusal(response.status_code):
+        raise Refused(refusal_text(response.json()))
     return response.raise_for_status().json()
 
 
@@ -166,6 +201,11 @@ def record_decision(
 def pay_claim(claim_id: str, amount: float) -> Json:
     """Pay a claim's approved payout."""
     return call("POST", f"/claims/{claim_id}/payment", {"amount": amount})
+
+
+def hold_payment(claim_id: str) -> Json:
+    """Have a handler sign off an approved payment that the Gateway refused."""
+    return call("POST", f"/claims/{claim_id}/hold")
 
 
 def start_dispatch(agents: int) -> Json:

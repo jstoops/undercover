@@ -189,9 +189,8 @@ it("shows the agent's steps in plain words", async () => {
   expect(list.getByText("Read the customer's claim history")).toBeDefined();
   expect(list.getByText("Recorded the decision")).toBeDefined();
   expect(list.getByText("Paid the claim")).toBeDefined();
-  expect(
-    list.getByText("Refused: The payment is held until a handler signs off"),
-  ).toBeDefined();
+  expect(list.getByText("Refused by the app: Paid the claim")).toBeDefined();
+  expect(list.getByText("Claim CLM-1001 is not approved")).toBeDefined();
   expect(list.getByText("search_web")).toBeDefined();
   expect(list.getByText("Result: search_web")).toBeDefined();
   expect(list.getByText("Not JSON at all")).toBeDefined();
@@ -294,6 +293,36 @@ it("lets a handler sign off a held payment, which pays it", async () => {
   expect(screen.queryByRole("button", { name: "Sign off and pay" })).toBeNull();
   const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
   expect(post?.[1]?.body).toBe("{}");
+});
+
+it("says when it was the Gateway that refused a payment", async () => {
+  const refusal = {
+    ...steps[0],
+    kind: "refusal",
+    name: "undercover-app___pay_claim",
+    content: JSON.stringify({
+      detail: "Tool Execution Denied: the payment is over $1,000",
+      refused_by: "gateway",
+    }),
+  };
+  stubApi({
+    ...records,
+    "GET /api/claims/CLM-1003": {
+      ...heldClaim,
+      decision: { ...heldClaim.decision, held_for: "gateway" },
+    },
+    "GET /api/claims/CLM-1003/steps": [refusal],
+  });
+  renderAt("/claims/CLM-1003");
+  const decision = await screen.findByText(/The payment is held until/);
+  expect(decision.textContent).toContain(
+    "The Gateway refused the agent's payment.",
+  );
+  expect(decision.textContent).not.toContain("The payout is over");
+  expect(
+    screen.getByText("Refused by the Gateway: Paid the claim"),
+  ).toBeDefined();
+  expect(screen.getByText(/Tool Execution Denied/)).toBeDefined();
 });
 
 it("tells a handler who can't sign off a held payment why", async () => {

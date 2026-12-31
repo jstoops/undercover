@@ -107,6 +107,7 @@ The claim agent's graph:
 | `mcp_calls.py` (new) | Calling one tool on an MCP server, synchronously | Used by both routes |
 | `memory.py` (new) | Saving to a customer's memory and searching it | Phase 4 |
 | `steps.py` (new) | Recording what the agent does as steps on the claim | Moved out of `harness.py`, which is 546 lines, then grows the new kinds |
+| `state.py` (new) | What the graph keeps for a claim, and what each run of it is given | Moved out of `harness.py`, so `steps.py` can use it |
 | `tools.py` | Every tool of the claim agent | Calls the route in place of `api.py`, and fills in the policy and the customer |
 | `harness.py` | The model, the graph and running it | `remember`, `pay` through the route, and what each graph is built with |
 | `api.py` | Every call to the backend over HTTP | `UNDERCOVER_API`, `hold_payment`, `decided_by`. Loses the documents |
@@ -188,19 +189,19 @@ A commit of its own, after the evaluation above, so that no phase's diff is mixe
 
 **Success criteria**
 
-- [ ] Through the stand-in Gateway, a claim is worked from `get_claim` to its payment. Every tool call and the payment arrive as `undercover-app___<operation>`, signed for `bedrock-agentcore`, and none of the bookkeeping does
-- [ ] The same script on the direct route gives the same decision, payment and tool results, word for word
-- [ ] A test holds the tools' names and inputs on both routes. `get_claim`, `get_policy`, `get_claim_history` and `calculate_payout` take no id
-- [ ] `get_claim` gives the model exactly what the security check read, on both routes, and nothing marks a copy
-- [ ] The app's refusal reaches the model with the same reason on both routes, and is recorded as a refusal
-- [ ] A tool that the Gateway refuses is recorded as the Gateway's refusal, and the claim goes on to its decision
-- [ ] With the approval limit at $2,000, a payment of $1,500 that the Gateway refuses leaves the claim waiting for sign-off. Its page says the Gateway refused it, and Dana's sign-off pays it once
-- [ ] A Gateway that times out or is away doesn't hold the claim. It stays in progress, and the next run pays it
-- [ ] `hold_payment` refuses a claim that is waiting, declined, paid or not approved, changes nothing when repeated, and answers 401 without the key
-- [ ] A setting made after the agent's modules were imported is used, for `UNDERCOVER_API`, `UNDERCOVER_GATEWAY_URL` and `UNDERCOVER_CONTEXT`
-- [ ] After a tool call on the main thread, that thread still has its event loop
-- [ ] Structure tests: an MCP client only in `mcp_calls.py`, the signature only in `gateway.py`, and an HTTP client only in `api.py`
-- [ ] `npm run check` passes
+- [x] Through the stand-in Gateway, a claim is worked from `get_claim` to its payment. Every tool call and the payment arrive as `undercover-app___<operation>`, signed for `bedrock-agentcore`, and none of the bookkeeping does
+- [x] The same script on the direct route gives the same decision, payment and tool results, word for word
+- [x] A test holds the tools' names and inputs on both routes. `get_claim`, `get_policy`, `get_claim_history` and `calculate_payout` take no id
+- [x] `get_claim` gives the model exactly what the security check read, on both routes, and nothing marks a copy
+- [x] The app's refusal reaches the model with the same reason on both routes, and is recorded as a refusal
+- [x] A tool that the Gateway refuses is recorded as the Gateway's refusal, and the claim goes on to its decision
+- [x] With the approval limit at $2,000, a payment of $1,500 that the Gateway refuses leaves the claim waiting for sign-off. Its page says the Gateway refused it, and Dana's sign-off pays it once
+- [x] A Gateway that times out or is away doesn't hold the claim. It stays in progress, and the next run pays it
+- [x] `hold_payment` refuses a claim that is waiting, declined, paid or not approved, changes nothing when repeated, and answers 401 without the key
+- [x] A setting made after the agent's modules were imported is used, for `UNDERCOVER_API` and `UNDERCOVER_GATEWAY_URL`. Phase 2 checks `UNDERCOVER_CONTEXT`
+- [x] After a tool call on the main thread, that thread still has its event loop
+- [x] Structure tests: an MCP client only in `mcp_calls.py`, the signature only in `gateway.py`, and an HTTP client only in `api.py`
+- [x] `npm run check` passes
 
 ## Phase 2: The context layer
 

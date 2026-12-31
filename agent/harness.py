@@ -1,8 +1,8 @@
 """The UnderCover Agent's harness: its model, its graph, and running it on a claim.
 
 The claim agent is a LangGraph graph that works one claim, saving its progress
-after every step. Its tools are in agent/tools.py, and every call to the backend is
-in agent/api.py.
+after every step. Its tools are in agent/tools.py, and what it does is recorded by
+agent/steps.py.
 """
 
 import json
@@ -13,10 +13,9 @@ from contextlib import contextmanager
 from contextvars import Context
 from dataclasses import dataclass
 from functools import partial
-from typing import Annotated, Any, TypedDict, cast
+from typing import Any, cast
 
 import httpx
-from langchain.agents.middleware import ToolCallRequest
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.exceptions import (
     ModelAPIError,
@@ -27,10 +26,8 @@ from langchain_core.exceptions import (
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
-    AnyMessage,
     HumanMessage,
     SystemMessage,
-    ToolMessage,
 )
 from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_openai import ChatOpenAI
@@ -38,18 +35,19 @@ from langfuse.langchain import CallbackHandler
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolInvocationError
 from langgraph.runtime import get_runtime
-from langgraph.types import Command, RetryPolicy
+from langgraph.types import RetryPolicy
 from openai import APIStatusError
 from psycopg import Connection
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import SecretStr
 
-from agent import api, screening, tools
+from agent import api, routes, screening, tools
+from agent.state import ClaimState, Work
+from agent.steps import record, record_reply, record_result, record_usage, step
 
 SCHEMA = "undercover"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
@@ -78,7 +76,6 @@ ClaimGraph = StateGraph[Any, Any, Any, Any]
 Saver = BaseCheckpointSaver[Any]
 Connections = ConnectionPool[Connection[DictRow]]
 NewModel = Callable[[str, str], BaseChatModel]
-ToolHandler = Callable[[ToolCallRequest], ToolMessage | Command[Any]]
 
 
 class OutOfCredit(Exception):
@@ -166,71 +163,10 @@ def tracing() -> list[BaseCallbackHandler]:
 def show_refusal(error: Exception) -> str:
     """Show the model a refusal or its own bad arguments; anything else is an error."""
     if isinstance(error, api.Refused):
-        return json.dumps({"detail": error.detail})
+        return tools.as_text(error.as_shown())
     if isinstance(error, ToolInvocationError):
-        return json.dumps({"detail": error.message})
+        return tools.as_text({"detail": error.message, "refused_by": "tools"})
     raise error
-
-
-class ClaimState(TypedDict):
-    """What the graph keeps for one claim."""
-
-    messages: Annotated[list[AnyMessage], add_messages]
-    claim_id: str
-    instructions_found: str | None  # The security check's reason, when it found any.
-    status: str
-    decision: str | None
-    payout: float
-
-
-@dataclass(frozen=True)
-class Work:
-    """The stretch of work a graph runs in, which isn't saved with its state."""
-
-    work_id: int
-
-
-def step(config: RunnableConfig, kind: str, name: str, content: str) -> api.Json:
-    """Make one step on the thread being run."""
-    return api.step(config.get("configurable", {})["thread_id"], kind, name, content)
-
-
-def record(
-    state: ClaimState, config: RunnableConfig, kind: str, name: str, content: str
-) -> None:
-    """Record one step on the claim being worked."""
-    api.add_step(state["claim_id"], step(config, kind, name, content))
-
-
-def record_call(usage: api.Json, steps: list[api.Json]) -> None:
-    """Record a model call in this stretch of work: its tokens, cost and steps."""
-    api.add_model_call(
-        get_runtime(Work).context.work_id,
-        usage["prompt_tokens"],
-        usage["completion_tokens"],
-        usage["cost"],
-        steps,
-    )
-
-
-def record_reply(reply: AIMessage, config: RunnableConfig) -> None:
-    """Record one of the claim agent's model calls, with the steps of its reply."""
-    steps = [step(config, "reply", "", reply.text)] if reply.text else []
-    for call in reply.tool_calls:
-        args = json.dumps(call["args"])
-        steps.append(step(config, "tool_call", call["name"], args))
-    record_call(reply.response_metadata["token_usage"], steps)
-
-
-def record_result(
-    request: ToolCallRequest, handler: ToolHandler
-) -> ToolMessage | Command[Any]:
-    """Run a tool and record what it returned, refusals included."""
-    result = handler(request)
-    if isinstance(result, ToolMessage):
-        state, config = cast(ClaimState, request.state), request.runtime.config
-        record(state, config, "tool_result", result.name or "", result.text)
-    return result
 
 
 def after_screen(state: ClaimState) -> str:
@@ -247,8 +183,8 @@ def refer(state: ClaimState, config: RunnableConfig) -> None:
         "section": SECURITY_CHECK,
     }
     record(state, config, "tool_call", "record_decision", json.dumps(decision))
-    decided = tools.as_shown(api.record_decision(state["claim_id"], **decision))
-    record(state, config, "tool_result", "record_decision", tools.as_text(decided))
+    decided = tools.claim_text(api.record_decision(state["claim_id"], **decision))
+    record(state, config, "tool_result", "record_decision", decided)
 
 
 def check(state: ClaimState) -> dict[str, Any]:
@@ -265,17 +201,22 @@ def check(state: ClaimState) -> dict[str, Any]:
 def pay(state: ClaimState, config: RunnableConfig) -> None:
     """Pay the claim; the backend pays it once, however often this runs.
 
-    A handler signs it off instead if the approval limit fell since the decision.
+    A handler signs it off instead if the Gateway's Policy refuses the payment, or if
+    the approval limit fell since the decision.
     """
-    amount = state["payout"]
-    record(state, config, "tool_call", "pay_claim", json.dumps({"amount": amount}))
+    claim_id, route = state["claim_id"], get_runtime(Work).context.route
+    name, asked = tools.shown_name(tools.PAY, route), {"amount": state["payout"]}
+    record(state, config, "tool_call", name, json.dumps(asked))
     try:
-        answer = api.pay_claim(state["claim_id"], amount)["payment"]
+        paid = route.call_app(tools.PAY, {"claim_id": claim_id, **asked})
     except api.Refused as refused:
-        if api.get_claim(state["claim_id"])["status"] != "waiting_for_sign_off":
+        if isinstance(refused, api.GatewayRefused):
+            api.hold_payment(claim_id)
+        elif api.get_claim(claim_id)["status"] != "waiting_for_sign_off":
             raise
-        answer = {"detail": refused.detail}
-    record(state, config, "tool_result", "pay_claim", json.dumps(answer))
+        record(state, config, "refusal", name, tools.as_text(refused.as_shown()))
+        return
+    record(state, config, "tool_result", name, json.dumps(paid["payment"]))
 
 
 def last_calls(state: ClaimState) -> list[str]:
@@ -330,9 +271,9 @@ def claim_graph(model: BaseChatModel, new_model: NewModel) -> ClaimGraph:
             """Record one call, and what the check found once it can be read."""
             content = found.model_dump_json() if found else ""
             taken = [step(config, "check", "", content)] if found else []
-            record_call(usage, taken)
+            record_usage(usage, taken)
 
-        claim = tools.read_claim(state["claim_id"])
+        claim = tools.claim_text(api.get_claim(state["claim_id"]))
         with spending_refusals():
             found = screening.screen(
                 with_retries(checker), brief["instructions"], claim, record_check
@@ -469,9 +410,11 @@ class ClaimAgent:
         """Run a claim's thread as far as it goes, print a line and settle a failure."""
         claim_id, thread_id = claim["claim_id"], claim["thread_id"]
         error = None
+        # Before the try: with no AWS credentials, no claim could be worked.
+        route = routes.choose()
         work_id = api.start_work(claim_id, run["run_id"] if run else None)
         try:
-            self.run_graph(claim, run, Work(work_id))
+            self.run_graph(claim, run, Work(work_id, route))
         except (ModelRateLimitError, ModelTimeoutError, OutOfCredit):
             raise
         except Exception as raised:  # One bad claim must never stop the run.
@@ -508,7 +451,7 @@ class ClaimAgent:
         )
         saved = graph.get_state(config)
         new = saved.created_at is None
-        given = first_input(claim, version["instructions"]) if new else None
+        given = first_input(claim, version) if new else None
         # A clean context: under the dispatcher this would run as a child of its
         # worker, and Langfuse gives a session only to a top-level run.
         Context().run(graph.invoke, given, config, context=work, durability="sync")
@@ -520,12 +463,15 @@ def run_tags(run: api.Json) -> list[str]:
     return [*tags, f"round-{run['round_id']}"] if run["round_id"] else tags
 
 
-def first_input(claim: api.Json, instructions: str) -> ClaimState:
-    """Return what a new thread starts with: the instructions and the claim."""
+def first_input(claim: api.Json, version: api.Json) -> ClaimState:
+    """Return what a new thread starts with: a version's instructions and the claim."""
     request = HumanMessage(f"Please decide {claim['claim_id']}.")
     return {
-        "messages": [SystemMessage(instructions), request],
+        "messages": [SystemMessage(version["instructions"]), request],
         "claim_id": claim["claim_id"],
+        "policy_id": claim["policy_id"],
+        "customer_id": claim["customer_id"],
+        "version": version["version"],
         "instructions_found": None,
         "status": claim["status"],
         "decision": None,

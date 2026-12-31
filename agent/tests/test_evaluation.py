@@ -61,8 +61,8 @@ def test_a_held_claim_in_a_dispatch_keeps_its_progress(backend):
 
 def test_the_agent_cant_tell_a_copy_from_another_claim(backend, evaluated):
     assert api.get_claim(DECLINED)["evaluation_id"] == 1
-    copy = json.loads(tools.read_claim(DECLINED))
-    assert set(copy) == set(json.loads(tools.read_claim("CLM-1001")))
+    copy = json.loads(tools.claim_text(api.get_claim(DECLINED)))
+    assert set(copy) == set(json.loads(tools.claim_text(api.get_claim("CLM-1001"))))
     assert not [name for name in copy if "evaluation" in name]
 
 

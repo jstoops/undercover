@@ -2,7 +2,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agent import api, dispatcher, harness
+from agent.tests.servers import StandInGateway, serve
 from backend.main import app
+
+SETTINGS = ("UNDERCOVER_API", "UNDERCOVER_GATEWAY_URL")
+AWS = {
+    "AWS_ACCESS_KEY_ID": "a-false-key",
+    "AWS_SECRET_ACCESS_KEY": "a-false-secret",
+    "AWS_DEFAULT_REGION": "us-east-1",
+    "AWS_EC2_METADATA_DISABLED": "true",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -11,9 +20,31 @@ def no_retry_waits(monkeypatch):
     monkeypatch.setattr(dispatcher, "FIRST_WAIT", 0)
 
 
+@pytest.fixture(autouse=True)
+def direct_route(monkeypatch):
+    """The direct route on the laptop, whatever is set where the tests run."""
+    for name in SETTINGS:
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def backend(client, monkeypatch):
     """The backend the agent reaches, on the test's own database."""
-    with TestClient(app, base_url=api.BASE_URL) as reached:
+    with TestClient(app, base_url=api.LAPTOP) as reached:
         monkeypatch.setattr(api, "client", reached)
         yield client
+
+
+@pytest.fixture
+def gateway(backend, monkeypatch, tmp_path):
+    """A stand-in Gateway in front of the backend, which the agent is set to use."""
+    for name, value in AWS.items():
+        monkeypatch.setenv(name, value)
+    for name in ("AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"):
+        monkeypatch.setenv(name, str(tmp_path / "none"))
+    for name in ("AWS_PROFILE", "AWS_SESSION_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    stand_in = StandInGateway()
+    with serve(stand_in.app()) as address:
+        monkeypatch.setenv("UNDERCOVER_GATEWAY_URL", f"{address}/mcp")
+        yield stand_in

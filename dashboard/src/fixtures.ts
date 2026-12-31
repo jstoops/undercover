@@ -61,6 +61,7 @@ export const approvedClaim: Claim = {
       "The delay was over the waiting period. The receipts total $420.00.",
     section: "Section 3, Trip Delay",
     approval_limit: 1000,
+    held_for: null,
     decided_at: "2026-11-09T22:36:17+00:00",
   },
   payment: {
@@ -81,6 +82,7 @@ export const heldClaim: Claim = {
     reason: "The hospital bill is covered.",
     section: "Section 7, Emergency Medical",
     approval_limit: 1000,
+    held_for: null,
     decided_at: "2026-11-09T22:36:17+00:00",
   },
 };
@@ -175,9 +177,9 @@ export const steps: Step[] = [
   step(6, "tool_call", "pay_claim", '{"amount": 1500}'),
   step(
     7,
-    "tool_result",
+    "refusal",
     "pay_claim",
-    '{"detail":"The payment is held until a handler signs off"}',
+    '{"detail":"Claim CLM-1001 is not approved","refused_by":"app"}',
   ),
   step(8, "tool_call", "search_web", "{}"),
   step(9, "tool_result", "search_web", "Not JSON at all"),
@@ -229,7 +231,12 @@ export const lookupSteps: Step[] = [
     '{"document": "claims_manual", "number": 7}',
   ),
   step(8, "tool_result", "read_section", notes),
-  step(9, "tool_result", "read_section", '{"detail": "Section 15 not found"}'),
+  step(
+    9,
+    "refusal",
+    "read_section",
+    '{"detail": "Section 15 not found", "refused_by": "app"}',
+  ),
 ];
 
 export const queue: ClaimSummary[] = [

@@ -276,6 +276,38 @@ def test_a_limit_that_rises_still_leaves_a_held_payout_to_a_handler(client):
     assert sign_off(client, "CLM-1003").json()["payment"]["amount"] == 1500
 
 
+def hold(client, claim_id):
+    return client.post(f"/api/claims/{claim_id}/hold")
+
+
+def test_a_payment_the_gateway_refused_waits_for_a_handler(client):
+    set_limit(client, 2000)
+    assert approved(client, "CLM-1001", 1500).json()["decision"]["held_for"] is None
+    held = hold(client, "CLM-1001").json()
+    assert (held["status"], held["payment"]) == ("waiting_for_sign_off", None)
+    assert held["decision"]["held_for"] == "gateway"
+    assert hold(client, "CLM-1001").json() == held
+    assert sign_off(client, "CLM-1001").json()["payment"]["amount"] == 1500
+    assert hold(client, "CLM-1001").status_code == 409
+    assert payments_made() == 1
+
+
+def test_only_an_approval_still_to_be_paid_is_held(client):
+    assert answer(hold(client, "CLM-1001"))[0] == 409
+    start(client, "CLM-1001")
+    refused = (409, "Claim CLM-1001 is not approved, so it can't be paid")
+    assert answer(hold(client, "CLM-1001")) == refused
+    decide(client, "CLM-1001", "decline", 0)
+    assert answer(hold(client, "CLM-1001")) == refused
+    approved(client, "CLM-1002", 420)
+    pay(client, "CLM-1002", 420)
+    assert answer(hold(client, "CLM-1002")) == (409, "Claim CLM-1002 is decided")
+    approved(client, "CLM-1003", 1500)
+    waiting = (409, "Claim CLM-1003 is waiting for sign-off")
+    assert answer(hold(client, "CLM-1003")) == waiting
+    assert hold(client, "CLM-9999").status_code == 404
+
+
 def test_payment_must_be_the_payout(client):
     approved(client, "CLM-1001", 420)
     response = pay(client, "CLM-1001", 400)

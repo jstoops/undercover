@@ -1,20 +1,35 @@
-import type { Step } from "./api";
+import type { RefusedBy, Step } from "./api";
 import { time } from "./format";
-import { TOOL_LABELS } from "./labels";
-import { documentName, field, parse } from "./steps";
+import { REFUSED_BY_LABELS, TOOL_LABELS } from "./labels";
+import { documentName, field, parse, toolName } from "./steps";
 
-function refusal(value: unknown): string | null {
-  const detail = field(value, "detail");
-  return typeof detail === "string" ? detail : null;
+/** A tool in plain words. */
+function toolLabel(step: Step): string {
+  const tool = toolName(step.name);
+  return TOOL_LABELS[tool] ?? tool;
 }
 
 /** A tool call in plain words, naming what a lookup asked for. */
 function callLabel(step: Step, value: unknown): string {
-  if (step.name === "search_documents")
+  const tool = toolName(step.name);
+  if (tool === "search_documents")
     return `Searched the documents for '${String(field(value, "query"))}'`;
-  if (step.name === "read_section")
+  if (tool === "read_section")
     return `Read the ${documentName(field(value, "document")).toLowerCase()}, section ${String(field(value, "number"))}`;
-  return TOOL_LABELS[step.name] ?? step.name;
+  return toolLabel(step);
+}
+
+/** Who refused what, and why. */
+function Refusal({ step, value }: Readonly<{ step: Step; value: unknown }>) {
+  const by = field(value, "refused_by") as RefusedBy;
+  return (
+    <div>
+      <p className="step-error">
+        Refused by {REFUSED_BY_LABELS[by]}: {toolLabel(step)}
+      </p>
+      <p className="step-reply">{String(field(value, "detail"))}</p>
+    </div>
+  );
 }
 
 /** What the security check found, with its reason when it found an instruction. */
@@ -35,13 +50,8 @@ function SecurityCheck({ found }: Readonly<{ found: unknown }>) {
 
 function StepItem({ step }: Readonly<{ step: Step }>) {
   const value = parse(step.content);
-  const label =
-    step.kind === "tool_call"
-      ? callLabel(step, value)
-      : (TOOL_LABELS[step.name] ?? step.name);
   const shown =
     typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  const refused = step.kind === "tool_result" ? refusal(value) : null;
 
   return (
     <li className={`step step-${step.kind}`}>
@@ -53,15 +63,16 @@ function StepItem({ step }: Readonly<{ step: Step }>) {
         </div>
       )}
       {step.kind === "check" && <SecurityCheck found={value} />}
+      {step.kind === "refusal" && <Refusal step={step} value={value} />}
       {step.kind === "error" && (
         <p className="step-error">Failed: {step.content}</p>
       )}
       {(step.kind === "tool_call" || step.kind === "tool_result") && (
         <details>
-          <summary className={refused ? "step-refused" : undefined}>
-            {step.kind === "tool_call" && label}
-            {step.kind === "tool_result" &&
-              (refused ? `Refused: ${refused}` : `Result: ${label}`)}
+          <summary>
+            {step.kind === "tool_call"
+              ? callLabel(step, value)
+              : `Result: ${toolLabel(step)}`}
           </summary>
           <pre>{shown}</pre>
         </details>

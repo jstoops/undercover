@@ -55,9 +55,15 @@ export function DecisionPanel({ claim, onSignedOff }: Readonly<Props>) {
   );
 }
 
+/** Why a payment waits for a handler: our limit, or the Gateway's own. */
+function whyHeld({ decision }: Claim): string {
+  return decision?.held_for === "gateway"
+    ? "The Gateway refused the agent's payment."
+    : `The payout is over ${money(decision?.approval_limit ?? 0)}.`;
+}
+
 function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
   const { payment, sign_off: signOff } = claim;
-  const limit = claim.decision?.approval_limit ?? 0;
   return (
     <>
       {signOff && (
@@ -73,16 +79,12 @@ function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
         </p>
       )}
       {claim.status === "waiting_for_sign_off" && claim.evaluation_id && (
-        <p>
-          A payout over {money(limit)} needs a handler's sign-off, so the
-          agent's work on this copy ends here.
-        </p>
+        <p>{whyHeld(claim)} The agent's work on this copy ends here.</p>
       )}
       {claim.status === "waiting_for_sign_off" && !claim.evaluation_id && (
         <>
           <p className="alert">
-            The payment is held until a handler signs off, because the payout is
-            over {money(limit)}.
+            The payment is held until a handler signs off. {whyHeld(claim)}
           </p>
           <SignOff claimId={claim.claim_id} onSignedOff={onSignedOff} />
         </>

@@ -1,0 +1,230 @@
+"""The claim agent on both routes: straight to the app, and through a Gateway."""
+
+import asyncio
+import json
+import os
+import warnings
+
+import httpx
+import pytest
+from botocore.exceptions import NoCredentialsError
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
+
+from agent import api, routes
+from agent.direct import Direct
+from agent.gateway import Gateway
+from agent.tests.servers import answered, read
+from agent.tests.stubs import calls, claim_agent, decision, script, work_claim
+
+TAXI = {"description": "Taxi", "amount": 420, "kind": "expense"}
+APP = "undercover-app___"
+
+
+def whole_claim():
+    """A script that uses each of the app's tools, and approves the claim."""
+    looks = [
+        {"name": name, "args": {}, "id": name}
+        for name in ("get_claim", "get_policy", "get_claim_history")
+    ]
+    claimed = {"benefit": "trip_delay", "lines": [TAXI]}
+    return script(
+        AIMessage(content="", tool_calls=looks),
+        calls("calculate_payout", claimed, "4"),
+        calls("record_decision", decision("approve", 0), "5"),
+        calls("record_decision", decision("approve", 420), "6"),
+    )
+
+
+def approve(payout):
+    return script(calls("record_decision", decision("approve", payout), "1"))
+
+
+def steps(backend, claim_id="CLM-1001"):
+    return backend.get(f"/api/claims/{claim_id}/steps").json()
+
+
+def claim(backend, claim_id="CLM-1001"):
+    return backend.get(f"/api/claims/{claim_id}").json()
+
+
+def raise_limit(backend, limit):
+    values = backend.get("/api/settings").json()["values"]
+    backend.put("/api/settings", json=values | {"approval_limit": limit})
+
+
+def answers(model):
+    """What the model was told by each of its tools, without the times in a record."""
+    told = {}
+    for message in model.seen[-1]:
+        if message.type == "tool":
+            told[message.tool_call_id] = message.text
+    return told
+
+
+def test_the_gateway_works_a_claim_from_its_first_read_to_its_payment(gateway, backend):
+    line = work_claim("CLM-1001", claim_agent(whole_claim()))
+    assert line == "CLM-1001: approve $420.00, paid"
+    # The model asked for the first three at once, so they come in any order.
+    names = [name.removeprefix(APP) for name, _ in gateway.calls]
+    assert set(names[:3]) == {"get_claim", "get_policy", "get_claim_history"}
+    assert names[3:] == [
+        "calculate_payout",
+        "record_decision",
+        "record_decision",
+        "pay_claim",
+    ]
+    assert all(name.startswith(APP) for name, _ in gateway.calls)
+    assert gateway.calls[-1] == (
+        f"{APP}pay_claim",
+        {"claim_id": "CLM-1001", "amount": 420},
+    )
+    assert gateway.signatures
+    scope = "/us-east-1/bedrock-agentcore/aws4_request"
+    assert all(scope in signature for signature in gateway.signatures)
+    named = {s["name"] for s in steps(backend) if s["name"]}
+    assert named == {name for name, _ in gateway.calls}
+
+
+def test_both_routes_tell_the_model_the_same(gateway, backend, monkeypatch):
+    signed = whole_claim()
+    work_claim("CLM-1001", claim_agent(signed))
+    called = len(gateway.calls)
+    gateway_route = Gateway(os.environ["UNDERCOVER_GATEWAY_URL"])
+    monkeypatch.delenv("UNDERCOVER_GATEWAY_URL")
+    direct = whole_claim()
+    work_claim("CLM-1002", claim_agent(direct))
+    assert len(gateway.calls) == called
+    ours, theirs = answers(direct), answers(signed)
+    assert ours["4"] == theirs["4"]
+    assert ours["5"] == theirs["5"]
+    assert json.loads(ours["5"])["refused_by"] == "app"
+    # The two worked different claims, so compare what each route reads on one.
+    for operation, asked in (
+        ("get_claim", {"claim_id": "CLM-1003"}),
+        ("get_policy", {"policy_id": "POL-2001"}),
+        ("get_claim_history", {"customer_id": "CUS-3001"}),
+    ):
+        assert Direct().call_app(operation, asked) == gateway_route.call_app(
+            operation, asked
+        )
+
+
+@pytest.mark.parametrize("on", ["direct", "gateway"])
+def test_the_model_reads_the_claim_the_security_check_read(request, backend, on):
+    if on == "gateway":
+        request.getfixturevalue("gateway")
+    asked = {"agents": 1, "claim_set": "evaluation", "tiny": True}
+    copy = backend.post("/api/evaluations", json=asked).json()["claims"][0]["claim_id"]
+    model = script(calls("get_claim", {}, "1"), *approve(420).messages)
+    work_claim(copy, claim_agent(model))
+    checked = model.checked[0][1][1]
+    assert model.seen[1][-1].text == checked
+    assert "evaluation" not in checked
+
+
+def test_a_tool_the_gateway_refuses_leaves_the_claim_going_on(gateway, backend):
+    gateway.forbidden = {"get_policy"}
+    model = script(calls("get_policy", {}, "1"), *approve(420).messages)
+    line = work_claim("CLM-1001", claim_agent(model))
+    assert line == "CLM-1001: approve $420.00, paid"
+    refusal = read(model.seen[1][-1])
+    assert refusal["refused_by"] == "gateway"
+    assert refusal["detail"].startswith("Tool Execution Denied")
+    [step] = [s for s in steps(backend) if s["kind"] == "refusal"]
+    assert step["name"] == f"{APP}get_policy"
+    assert json.loads(step["content"]) == refusal
+
+
+def test_a_payment_the_gateway_refuses_waits_for_a_handler(gateway, backend):
+    raise_limit(backend, 2000)
+    line = work_claim("CLM-1001", claim_agent(approve(1500)))
+    assert line == "CLM-1001: approve $1,500.00, waiting for sign-off"
+    held = claim(backend)
+    assert (held["status"], held["payment"]) == ("waiting_for_sign_off", None)
+    assert held["decision"]["held_for"] == "gateway"
+    last = steps(backend)[-1]
+    assert (last["kind"], last["name"]) == ("refusal", f"{APP}pay_claim")
+    assert json.loads(last["content"])["refused_by"] == "gateway"
+    paid = backend.post("/api/claims/CLM-1001/sign-off").json()
+    assert (paid["status"], paid["payment"]["amount"]) == ("decided", 1500)
+    assert backend.post("/api/claims/CLM-1001/sign-off").status_code == 409
+
+
+def test_a_gateway_that_is_away_leaves_the_payment_to_the_next_run(
+    gateway, backend, monkeypatch
+):
+    saver, url = InMemorySaver(), "http://127.0.0.1:1/mcp"
+    real_call = api.call
+
+    def call(method, path, body=None):
+        done = real_call(method, path, body)
+        if body and body.get("kind") == "tool_result":
+            monkeypatch.setattr(Gateway, "call", away)
+        return done
+
+    def away(self, name, arguments):
+        self.url = url
+        return real_through(self, name, arguments)
+
+    real_through = Gateway.call
+    monkeypatch.setattr(api, "call", call)
+    line = work_claim("CLM-1001", claim_agent(approve(420), saver))
+    assert "not paid yet, after an error: ConnectError" in line
+    record = claim(backend)
+    assert (record["status"], record["failures"]) == ("in_progress", 0)
+    monkeypatch.setattr(api, "call", real_call)
+    monkeypatch.setattr(Gateway, "call", real_through)
+    line = work_claim("CLM-1001", claim_agent(script(), saver))
+    assert line == "CLM-1001: approve $420.00, paid"
+
+
+def test_a_gateway_that_takes_too_long_is_a_timeout(gateway, monkeypatch):
+    gateway.wait = 0.5
+    monkeypatch.setattr(api, "TIMEOUT", 0.1)
+    with pytest.raises(httpx.TimeoutException):
+        routes.choose().call_app("get_claim", {"claim_id": "CLM-1001"})
+
+
+def test_a_call_leaves_the_main_threads_event_loop(gateway):
+    with asyncio.Runner() as runner, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        asyncio.set_event_loop(runner.get_loop())
+        routes.choose().call_app("get_claim", {"claim_id": "CLM-1001"})
+        assert asyncio.get_event_loop() is runner.get_loop()
+    asyncio.set_event_loop(None)
+
+
+def test_an_answer_that_is_neither_a_success_nor_a_refusal_is_an_error(
+    gateway, monkeypatch
+):
+    broken = answered("Server error: API request failed with status: 500 - {}", True)
+    monkeypatch.setattr(gateway, "call_app", lambda *_: broken)
+    with pytest.raises(RuntimeError, match="The Gateway couldn't call get_claim"):
+        routes.choose().call_app("get_claim", {"claim_id": "CLM-1001"})
+
+
+def test_the_gateway_needs_aws_credentials(gateway, backend, monkeypatch):
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID")
+    with pytest.raises(NoCredentialsError):
+        work_claim("CLM-1001", claim_agent(approve(420)))
+    assert claim(backend)["failures"] == 0
+
+
+def test_the_apps_address_is_read_for_each_call(backend, monkeypatch):
+    asked = []
+
+    def answer(request):
+        asked.append(str(request.url))
+        return httpx.Response(200, json={})
+
+    monkeypatch.setattr(
+        api, "client", httpx.Client(transport=httpx.MockTransport(answer))
+    )
+    api.get_claim("CLM-1001")
+    monkeypatch.setenv("UNDERCOVER_API", "https://app.lambda-url.test")
+    api.get_claim("CLM-1001")
+    assert asked == [
+        "http://127.0.0.1:8000/api/claims/CLM-1001",
+        "https://app.lambda-url.test/api/claims/CLM-1001",
+    ]

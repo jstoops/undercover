@@ -39,6 +39,7 @@ AGENT_ONLY = {
     "get_run",
     "get_screening",
     "get_version",
+    "hold_payment",
     "pay_claim",
     "read_results",
     "read_section",

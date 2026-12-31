@@ -23,6 +23,11 @@ export function field(value: unknown, key: string): unknown {
     : undefined;
 }
 
+/** A tool's own name, without the target that the Gateway puts before it. */
+export function toolName(shown: string): string {
+  return shown.split("___").at(-1) ?? shown;
+}
+
 /** A document's name, such as "Claims manual". */
 export function documentName(document: unknown): string {
   return (
@@ -32,7 +37,8 @@ export function documentName(document: unknown): string {
 }
 
 function sectionIn(step: Step): SectionRead | null {
-  if (step.kind !== "tool_result" || step.name !== "read_section") return null;
+  if (step.kind !== "tool_result" || toolName(step.name) !== "read_section")
+    return null;
   const value = parse(step.content);
   const document = field(value, "document");
   const number = field(value, "number");
