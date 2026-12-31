@@ -85,3 +85,16 @@ test("the queue doesn't move as the page refreshes", async ({ page }) => {
   }).toPass({ timeout: 10_000 });
   expect(await table.boundingBox()).toEqual(before);
 });
+
+test("a page's introduction is as wide as its panels", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/improvement");
+  await expect(page.locator(".panel").first()).toBeVisible();
+  // Measured together, since a scrollbar may appear as the page loads.
+  const [introduction, panel] = await page.evaluate(() =>
+    [".lead", ".panel"].map(
+      (part) => document.querySelector(part)?.getBoundingClientRect().width,
+    ),
+  );
+  expect(introduction).toBe(panel);
+});

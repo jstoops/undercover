@@ -132,7 +132,6 @@ h1 .mono {
 .lead {
   font-family: var(--font-accent);
   font-size: 1.05rem;
-  max-width: 48rem;
 }
 
 .alert {
