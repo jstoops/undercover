@@ -172,31 +172,36 @@ export function VersionChart({ versions, scores, settings }: Readonly<Props>) {
           }))}
         />
       </div>
-      <table className="visually-hidden">
-        <caption>Held-out scores of each version tried</caption>
-        <thead>
-          <tr>
-            <th scope="col">Version</th>
-            <th scope="col">Status</th>
-            <th scope="col">Accuracy</th>
-            <th scope="col">Average grade</th>
-          </tr>
-        </thead>
-        <tbody>
-          {tried.map(({ version, held }) => (
-            <tr key={version.version}>
-              <th scope="row">Version {version.version}</th>
-              <td>{version.status === "kept" ? "Kept" : "Not kept"}</td>
-              <td>{percent(held?.accuracy ?? 0)}</td>
-              <td>
-                {typeof held?.grade === "number"
-                  ? gradeScore(held.grade)
-                  : "Not graded"}
-              </td>
+      <p id="scores-label" className="chart-note">
+        Held-out scores of each version tried
+      </p>
+      {/* A table ignores the hidden style's size, so an element around it has the style. */}
+      <div className="visually-hidden">
+        <table aria-labelledby="scores-label">
+          <thead>
+            <tr>
+              <th scope="col">Version</th>
+              <th scope="col">Status</th>
+              <th scope="col">Accuracy</th>
+              <th scope="col">Average grade</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {tried.map(({ version, held }) => (
+              <tr key={version.version}>
+                <th scope="row">Version {version.version}</th>
+                <td>{version.status === "kept" ? "Kept" : "Not kept"}</td>
+                <td>{percent(held?.accuracy ?? 0)}</td>
+                <td>
+                  {typeof held?.grade === "number"
+                    ? gradeScore(held.grade)
+                    : "Not graded"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

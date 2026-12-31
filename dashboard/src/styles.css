@@ -1523,6 +1523,12 @@ caption {
   stroke-width: 3;
 }
 
+.chart-note {
+  margin: 1rem 0 0;
+  color: var(--ink-strong);
+  font-weight: 600;
+}
+
 .chart-key {
   display: flex;
   gap: 1.5rem;

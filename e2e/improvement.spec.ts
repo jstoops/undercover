@@ -1,5 +1,11 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { answerProposal, askedOfAgent, propose, startRound } from "./api";
+import {
+  SCORES,
+  answerProposal,
+  askedOfAgent,
+  propose,
+  startRound,
+} from "./api";
 
 // This test drives the API the way the agent's service does; it never runs a
 // model. It is the only test that starts a round, and it leaves none open.
@@ -12,6 +18,11 @@ function offCenter(dialog: Locator): Promise<number> {
     const across = Math.abs(left + right - clientWidth);
     return Math.max(across, Math.abs(top + bottom - clientHeight)) / 2;
   });
+}
+
+/** Where an element ends, in pixels from the top of the window. */
+function bottomOf(element: Locator): Promise<number> {
+  return element.evaluate((shown) => shown.getBoundingClientRect().bottom);
 }
 
 test("a senior handler runs a round, and answers what it proposes", async ({
@@ -82,4 +93,16 @@ test("a senior handler runs a round, and answers what it proposes", async ({
   await expect(
     page.getByRole("button", { name: "Start a round" }),
   ).toBeVisible();
+});
+
+test("the chart's words stay inside its panel", async ({ page }) => {
+  const held_out = { accuracy: 0.8, grade: 1.6 };
+  await page.route(SCORES, (route) =>
+    route.fulfill({ json: [{ version: 1, held_out }] }),
+  );
+  await page.goto("/improvement");
+  const panel = page.getByRole("region", { name: "Each version tried" });
+  const words = panel.getByText("Held-out scores of each version tried");
+  await expect(words).toBeVisible();
+  expect(await bottomOf(words)).toBeLessThan(await bottomOf(panel));
 });

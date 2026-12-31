@@ -28,6 +28,9 @@ export const EVERY_PATH = "/api/**";
 /** The queue's claims, for a test that counts how often the page asks. */
 export const CLAIMS = "/api/claims";
 
+/** Each version's scores, for a test that answers in its place. */
+export const SCORES = "/api/scores";
+
 /** What the backend has asked the agent's service to do at a path. */
 export async function askedOfAgent(request: APIRequestContext, path: string) {
   const asked = (await (await request.get(AGENT_SERVICE)).json()) as {
