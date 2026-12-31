@@ -18,7 +18,7 @@ import type { Theme } from "./theme";
 export const STATUS_LABELS: Record<Status, string> = {
   waiting: "Waiting",
   in_progress: "In progress",
-  awaiting_sign_off: "Waiting for sign-off",
+  waiting_for_sign_off: "Waiting for sign-off",
   decided: "Decided",
   left_for_handler: "Left for a handler",
 };

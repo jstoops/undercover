@@ -447,7 +447,7 @@ td .mono {
   --badge-ink: var(--in-progress-ink);
 }
 
-.status-awaiting_sign_off {
+.status-waiting_for_sign_off {
   --badge-dot: var(--sign-off);
   --badge-bg: var(--sign-off-bg);
   --badge-ink: var(--sign-off-ink);

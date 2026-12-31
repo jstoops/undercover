@@ -110,7 +110,7 @@ def test_nobody_signs_off_a_copy(client):
     refused = client.post(f"/api/claims/{copy}/sign-off")
     assert refused.status_code == 409
     assert "evaluation's copy" in refused.json()["detail"]
-    assert client.get(f"/api/claims/{copy}").json()["status"] == "awaiting_sign_off"
+    assert client.get(f"/api/claims/{copy}").json()["status"] == "waiting_for_sign_off"
 
 
 def test_the_measures_match_ones_worked_out_by_hand(client):

@@ -4,7 +4,7 @@ import { accessToken, signOut } from "./auth";
 export const STATUSES = [
   "waiting",
   "in_progress",
-  "awaiting_sign_off",
+  "waiting_for_sign_off",
   "decided",
   "left_for_handler",
 ] as const;
@@ -236,7 +236,7 @@ export interface DispatchSummary {
   approved: number;
   declined: number;
   referred: number;
-  awaiting_sign_off: { claim_id: string; payout: number }[];
+  waiting_for_sign_off: { claim_id: string; payout: number }[];
   left_for_handler: string[];
   in_progress: string[];
   waiting: string[];

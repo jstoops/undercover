@@ -45,7 +45,7 @@ TRIES = 2
 STATUS_TEXT: dict[Status, str] = {
     "waiting": "waiting",
     "in_progress": "in progress",
-    "awaiting_sign_off": "waiting for sign-off",
+    "waiting_for_sign_off": "waiting for sign-off",
     "decided": "decided",
     "left_for_handler": "left for a handler",
 }
@@ -234,7 +234,7 @@ def record_decision(claim_id: str, decision: DecisionInput, db: Db) -> Claim:
         if decision.decision != "approve":
             set_status(db, claim_id, "decided")
         elif needs_sign_off(payout, limit):
-            set_status(db, claim_id, "awaiting_sign_off")
+            set_status(db, claim_id, "waiting_for_sign_off")
         return load_claim(db, claim_id)
 
 
@@ -256,7 +256,7 @@ def require_payable(claim: Claim, amount: float) -> None:
         raise HTTPException(
             409, f"Claim {claim.claim_id} is not approved, so it can't be paid"
         )
-    if claim.status == "awaiting_sign_off":
+    if claim.status == "waiting_for_sign_off":
         raise HTTPException(
             403, f"Claim {claim.claim_id} is held until a handler signs it off"
         )
@@ -288,7 +288,7 @@ def hold_under_limit(db: Connection, claim_id: str, limit: float) -> None:
     if needs_sign_off(claim.decision.payout, limit):
         decided = update(decisions).where(decisions.c.claim_id == claim_id)
         db.execute(decided.values(approval_limit=limit))
-        set_status(db, claim_id, "awaiting_sign_off")
+        set_status(db, claim_id, "waiting_for_sign_off")
 
 
 @agent_routes.post("/claims/{claim_id}/payment", operation_id="pay_claim")
@@ -318,7 +318,7 @@ def sign_off_claim(claim_id: str, handler: Senior, db: Db) -> Claim:
             raise HTTPException(
                 409, f"Claim {claim_id} is an evaluation's copy, so it can't be signed"
             )
-        require_status(claim, "awaiting_sign_off")
+        require_status(claim, "waiting_for_sign_off")
         held = select(decisions.c.payout).where(decisions.c.claim_id == claim_id)
         payout, who, when = db.execute(held).scalar_one(), handler.handler_id, now()
         signed = {"claim_id": claim_id, "handler_id": who, "signed_off_at": when}

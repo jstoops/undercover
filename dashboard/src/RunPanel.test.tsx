@@ -108,7 +108,7 @@ it("shows the summary when the dispatch ends", async () => {
         approved: 2,
         declined: 1,
         referred: 0,
-        awaiting_sign_off: [{ claim_id: "CLM-1003", payout: 3750 }],
+        waiting_for_sign_off: [{ claim_id: "CLM-1003", payout: 3750 }],
         left_for_handler: ["CLM-1008", "CLM-1009"],
         in_progress: ["CLM-1002"],
         waiting: [],

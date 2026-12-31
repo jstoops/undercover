@@ -74,7 +74,7 @@ export const approvedClaim: Claim = {
 export const heldClaim: Claim = {
   ...claim,
   claim_id: "CLM-1003",
-  status: "awaiting_sign_off",
+  status: "waiting_for_sign_off",
   decision: {
     decision: "approve",
     payout: 1500,
@@ -264,7 +264,7 @@ export const queue: ClaimSummary[] = [
     summary: "Broken wrist in Lisbon",
     submitted_on: "2026-07-08",
     amount_claimed: 3800,
-    status: "awaiting_sign_off",
+    status: "waiting_for_sign_off",
     failures: 0,
     decision: "approve",
     payout: 3750,
@@ -286,7 +286,7 @@ export const dispatch: Dispatch = {
   claims: queue.map((claim) => ({
     ...claim,
     started_at: claim.status === "waiting" ? null : "2026-11-11T22:00:01.000Z",
-    seconds: claim.status === "awaiting_sign_off" ? 41.5 : 0,
+    seconds: claim.status === "waiting_for_sign_off" ? 41.5 : 0,
     cost: claim.status === "waiting" ? 0 : 0.004,
   })),
   summary: null,

@@ -145,14 +145,14 @@ def test_the_summary_comes_from_the_records(client):
         "approved": 2,
         "declined": 1,
         "referred": 1,
-        "awaiting_sign_off": [{"claim_id": kept[1], "payout": 3750}],
+        "waiting_for_sign_off": [{"claim_id": kept[1], "payout": 3750}],
         "left_for_handler": [kept[4]],
         "in_progress": [kept[5]],
     }
     assert (len(waiting), kept[6] in waiting) == (20, True)
     client.post(f"/api/claims/{kept[1]}/sign-off")
     after = current(client)["summary"]
-    assert (after["approved"], after["awaiting_sign_off"]) == (2, [])
+    assert (after["approved"], after["waiting_for_sign_off"]) == (2, [])
     assert after["in_progress"] == [kept[5]]
 
 

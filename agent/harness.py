@@ -272,7 +272,7 @@ def pay(state: ClaimState, config: RunnableConfig) -> None:
     try:
         answer = api.pay_claim(state["claim_id"], amount)["payment"]
     except api.Refused as refused:
-        if api.get_claim(state["claim_id"])["status"] != "awaiting_sign_off":
+        if api.get_claim(state["claim_id"])["status"] != "waiting_for_sign_off":
             raise
         answer = {"detail": refused.detail}
     record(state, config, "tool_result", "pay_claim", json.dumps(answer))
@@ -298,7 +298,7 @@ def after_check(state: ClaimState) -> str:
     """Pay an approval, unless it waits for a handler, whose sign-off pays it."""
     if state["decision"] is None:
         return "agent"
-    held = state["status"] == "awaiting_sign_off"
+    held = state["status"] == "waiting_for_sign_off"
     return "pay" if state["decision"] == "approve" and not held else END
 
 
@@ -416,7 +416,7 @@ def outcome(claim: api.Json) -> str:
         return f"{claim['claim_id']}: {decision['decision']}"
     if claim["payment"]:
         state = "paid"
-    elif claim["status"] == "awaiting_sign_off":
+    elif claim["status"] == "waiting_for_sign_off":
         state = "waiting for sign-off"
     else:
         state = "not paid yet"

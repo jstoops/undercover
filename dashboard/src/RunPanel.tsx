@@ -36,7 +36,7 @@ function ClaimList({
 }
 
 function Summary({ summary }: Readonly<{ summary: DispatchSummary }>) {
-  const held = summary.awaiting_sign_off;
+  const held = summary.waiting_for_sign_off;
   return (
     <section className="run-summary" aria-labelledby="summary-heading">
       <h3 id="summary-heading">Summary</h3>

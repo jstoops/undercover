@@ -176,7 +176,7 @@ def test_a_dispatch_leaves_a_held_or_signed_off_claim_alone(queue, backend):
     backend.post("/api/claims/CLM-1001/sign-off")
     assert dispatch(agent)["claims"] == []
     assert claim()["payment"]["signed_off_by"] == "HND-01"
-    assert claim("CLM-1002")["status"] == "awaiting_sign_off"
+    assert claim("CLM-1002")["status"] == "waiting_for_sign_off"
 
 
 def test_a_dispatch_with_nothing_to_work_finishes(queue):

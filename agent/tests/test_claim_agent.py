@@ -96,7 +96,7 @@ def test_an_approval_over_the_limit_waits_for_a_handler(backend):
     line = work("CLM-1003", approve(3750))
     assert line == "CLM-1003: approve $3,750.00, waiting for sign-off"
     record = claim(backend, "CLM-1003")
-    assert record["status"] == "awaiting_sign_off"
+    assert record["status"] == "waiting_for_sign_off"
     assert record["payment"] is None
     assert steps(backend, "CLM-1003")[-1]["name"] == "record_decision"
 

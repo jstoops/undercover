@@ -132,10 +132,10 @@ def summarize(listed: list[RunClaim]) -> DispatchSummary:
         approved=decided["approve"],
         declined=decided["decline"],
         referred=decided["refer"],
-        awaiting_sign_off=[
+        waiting_for_sign_off=[
             HeldPayout(claim_id=claim.claim_id, payout=claim.payout or 0)
             for claim in listed
-            if claim.status == "awaiting_sign_off"
+            if claim.status == "waiting_for_sign_off"
         ],
         left_for_handler=ids.get("left_for_handler", []),
         in_progress=ids.get("in_progress", []),

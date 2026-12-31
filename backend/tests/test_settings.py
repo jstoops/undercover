@@ -64,7 +64,7 @@ def test_a_new_approval_limit_applies_to_the_next_decision(client):
     assert pay(client, "CLM-1001", 1500).status_code == 200
     change(client, approval_limit=100)
     held = approved(client, "CLM-1002", 150).json()
-    assert held["status"] == "awaiting_sign_off"
+    assert held["status"] == "waiting_for_sign_off"
     assert held["decision"]["approval_limit"] == 100
     lines = [{"description": "Bill", "amount": 150, "quantity": 1, "kind": "expense"}]
     claimed = {

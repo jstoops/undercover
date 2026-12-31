@@ -38,7 +38,7 @@ def test_every_copy_is_worked_and_its_progress_cleared(backend, evaluated):
     assert evaluation["cost"] > 0
     statuses = {copy: api.get_claim(copy)["status"] for copy in COPIES}
     assert (statuses[HELD], statuses[FAILS], statuses[DECLINED]) == (
-        "awaiting_sign_off",
+        "waiting_for_sign_off",
         "left_for_handler",
         "decided",
     )

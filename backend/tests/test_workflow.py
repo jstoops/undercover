@@ -218,14 +218,14 @@ def payments_made():
 
 
 def test_payment_over_the_limit_waits_for_sign_off(client):
-    assert approved(client, "CLM-1003", 1500).json()["status"] == "awaiting_sign_off"
+    assert approved(client, "CLM-1003", 1500).json()["status"] == "waiting_for_sign_off"
     assert answer(pay(client, "CLM-1003", 1500)) == OVER_LIMIT
     held = pay(client, "CLM-1003", 900)
     assert held.status_code == 403
     assert "held until a handler signs it off" in held.json()["detail"]
     claim = client.get("/api/claims/CLM-1003").json()
     assert claim["payment"] is None
-    assert claim["status"] == "awaiting_sign_off"
+    assert claim["status"] == "waiting_for_sign_off"
 
 
 def test_a_payment_over_the_limit_gets_one_answer_on_any_claim(client):
@@ -261,7 +261,7 @@ def test_a_limit_that_falls_before_the_payment_has_a_handler_sign_it_off(client)
     set_limit(client, 500)
     assert "over $500.00" in pay(client, "CLM-1001", 800).json()["detail"]
     held = client.get("/api/claims/CLM-1001").json()
-    assert (held["status"], held["payment"]) == ("awaiting_sign_off", None)
+    assert (held["status"], held["payment"]) == ("waiting_for_sign_off", None)
     assert held["decision"]["approval_limit"] == 500
     assert sign_off(client, "CLM-1001").json()["payment"]["amount"] == 800
     assert pay(client, "CLM-1002", 800).status_code == 403
@@ -314,7 +314,7 @@ def test_only_a_handler_who_can_approve_over_the_limit_signs_off(client):
         " over the approval limit"
     )
     claim = client.get("/api/claims/CLM-1003").json()
-    assert (claim["status"], claim["sign_off"]) == ("awaiting_sign_off", None)
+    assert (claim["status"], claim["sign_off"]) == ("waiting_for_sign_off", None)
 
 
 @pytest.mark.parametrize(
