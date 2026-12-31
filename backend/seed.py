@@ -35,7 +35,7 @@ DECISIONS: dict[str, ClaimSet] = {
 CONTEXT = ROOT / "context"
 PAYOUT_RULES = ("plans", "deductible_applies_to", "add_ons")
 INSTRUCTIONS = Path(__file__).parent / "instructions"
-FIRST_MODEL = {"model": "openai/gpt-6-luna", "effort": "none"}
+FIRST_MODEL = {"model": "openai/gpt-6-luna", "effort": "low"}
 
 
 def load(name: str) -> list[dict[str, Any]]:
@@ -76,7 +76,7 @@ def add_first_versions(db: Connection) -> None:
     first = {"version": 1, "proposed_by": "UnderCover", "created_at": now()}
     agent = {
         "instructions": (INSTRUCTIONS / "claim.md").read_text(encoding="utf-8"),
-        "reason": "The claim agent before the improver, now at no reasoning effort.",
+        "reason": "The claim agent before the improver, at low reasoning effort.",
         "status": "kept",
         **FIRST_MODEL,
     }

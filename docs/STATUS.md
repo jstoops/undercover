@@ -23,7 +23,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 - `npm run dev` starts the backend on port 8000, the context layer on port 8006, the agent's service on port 8002 and the dashboard at http://localhost:5173. The service doesn't reload when its code changes, so restart it.
 - A dispatch works every claim in progress and every waiting claim, oldest submitted first. Start one on the queue page, with 1 to 25 claim agents at once. Only one runs at a time. The service prints a line per claim, such as "CLM-1001: approve $420.00, paid".
 - `uv run -m agent CLM-1001` works one claim, or carries on with it, outside any dispatch.
-- The backend must be running for any of these. Each claim makes several model calls on your OpenRouter key: `openai/gpt-6-luna` at the reasoning effort of the current version, `none` in version 1, or the model in `MODEL_NAME`, which runs with no reasoning effort set.
+- The backend must be running for any of these. Each claim makes several model calls on your OpenRouter key: `openai/gpt-6-luna` at the reasoning effort of the current version, `low` in version 1, or the model in `MODEL_NAME`, which runs with no reasoning effort set.
 - `OPENROUTER_IGNORE` in `.env` lists the OpenRouter providers to skip, separated by commas. It defaults to `wafer`, which ignored GLM 5.3 Flash's low reasoning setting in the Week 1 Day 4 lab. Set it to nothing to skip none.
 - `MAX_REPLY_TOKENS` in `.env` caps each model reply, reasoning included, for the claim agent, the security check and the improver. It defaults to 8000, and a normal reply is under 2,000. A claim whose reply is cut off fails and is tried once more, and the improver asks its model again. Raise it if replies are cut off at a higher reasoning effort, then restart `npm run dev`.
 - Without `DATABASE_URL` in its environment, the backend uses a local SQLite file, which `uv run -m backend.seed` resets. An `undercover.db` from before durable state has the old tables, so reset it first. The tests work this way. The agent itself always needs Supabase, to save its progress.
@@ -343,7 +343,7 @@ Three of the five are claims a handler would have referred, which the agent deci
 
 ### With self-improvement, on Supabase
 
-Two rounds with GPT-6 Luna, with version 1 at low reasoning effort, run by Dana from the Improvement page on December 28, 2026. Both new versions were rolled back, because no measure on the held-out set improved by more than the noise, so version 1 is still current. Seeding has since changed to start version 1 at `none`, which these scores don't cover.
+Two rounds with GPT-6 Luna, with version 1 at low reasoning effort, run by Dana from the Improvement page on December 28, 2026. Both new versions were rolled back, because no measure on the held-out set improved by more than the noise, so version 1 is still current. Seeding started version 1 at `none` for the runs of December 29 and 30 below, and starts it at `low` again since.
 
 | Held-out scores | Accuracy | Grade, of 3 | Cost per claim | Time per claim |
 |---|---|---|---|---|

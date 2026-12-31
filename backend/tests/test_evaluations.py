@@ -163,7 +163,7 @@ def test_an_evaluation_records_what_it_ran_with(client, monkeypatch):
     assert (newest["run_id"], newest["claim_set"], newest["tiny"]) == (2, QUEUE, False)
     assert (newest["agents"], newest["effort"], newest["claim_count"]) == (
         5,
-        "none",
+        "low",
         25,
     )
     assert (newest["version"], newest["model"]) == (1, "openai/gpt-6-luna")
