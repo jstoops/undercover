@@ -276,7 +276,7 @@ A commit of its own, after the evaluation above, so that no phase's diff is mixe
 
 **What it builds.** What the agent keeps about each customer, on when `UNDERCOVER_MEMORY_ID` is set.
 
-- **The store** is chosen as the model and the saver are: `ClaimAgent` is given a function that opens it, and the tests give it a stand-in. The function returns nothing when memory is off.
+- **The store** is opened once, with the model and the saver, and `ClaimAgent` is given it, or none when memory is off. The tests give it a stand-in. One store serves every claim, since its AWS client can be shared and is slow to make.
 - **`remember`** saves the two events: the claim as the customer's message, and the decision as the agent's. The claim is its summary, benefit, date, place and items. The story and the documents are never read there.
 - **Evaluations.** A copy of a claim gets no store. The plan tests the claim's own `evaluation_id` rather than the kind of run, which also covers a copy worked by the command outside a run.
 - **`search_memory(query)`** searches under `/customers/<this claim's customer>` and leaves out results from this claim's own summary. It is in the list of tools only when there is a store.
@@ -286,16 +286,16 @@ A commit of its own, after the evaluation above, so that no phase's diff is mixe
 
 **Success criteria**
 
-- [ ] After a decision, a stand-in store holds two events under the customer and the claim, the first from the customer and the second from the agent, with nothing from the story or the documents
-- [ ] An approval that waits for sign-off is saved too. A claim that fails without a decision isn't
-- [ ] Nothing is saved for a claim the check referred, or for an evaluation's copy
-- [ ] A search asks only for this claim's customer, whatever the query says, and leaves out this claim's summary
-- [ ] With memory off, and in an evaluation, there is no `search_memory` and no store
-- [ ] With the store failing, the claim keeps its decision and is paid, with one warning logged. A search gives the model a refusal
-- [ ] A claim carried on after `remember` doesn't save again
-- [ ] A test with botocore's calls caught checks the real store's two events and its search, without a network
-- [ ] The instructions name every tool and still pass the test for a goal and no numbered steps
-- [ ] `npm run check` passes
+- [x] After a decision, a stand-in store holds two events under the customer and the claim, the first from the customer and the second from the agent, with nothing from the story or the documents
+- [x] An approval that waits for sign-off is saved too. A claim that fails without a decision isn't
+- [x] Nothing is saved for a claim the check referred, or for an evaluation's copy
+- [x] A search asks only for this claim's customer, whatever the query says, and leaves out this claim's summary
+- [x] With memory off, and in an evaluation, there is no `search_memory` and no store
+- [x] With the store failing, the claim keeps its decision and is paid, with one warning logged. A search gives the model a refusal
+- [x] A claim carried on after `remember` doesn't save again
+- [x] A test with botocore's calls caught checks the real store's two events and its search, without a network
+- [x] The instructions name every tool and still pass the test for a goal and no numbered steps
+- [x] `npm run check` passes
 
 ## Phase 5: Every step on the claim page
 

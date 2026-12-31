@@ -6,7 +6,12 @@ from agent.tests.servers import StandInGateway, serve
 from backend.main import app
 from context.server import build_server
 
-SETTINGS = ("UNDERCOVER_API", "UNDERCOVER_GATEWAY_URL", "UNDERCOVER_CONTEXT")
+SETTINGS = (
+    "UNDERCOVER_API",
+    "UNDERCOVER_GATEWAY_URL",
+    "UNDERCOVER_CONTEXT",
+    "UNDERCOVER_MEMORY_ID",
+)
 AWS = {
     "AWS_ACCESS_KEY_ID": "a-false-key",
     "AWS_SECRET_ACCESS_KEY": "a-false-secret",
@@ -45,14 +50,19 @@ def context_layer(monkeypatch):
 
 
 @pytest.fixture
-def gateway(backend, monkeypatch, tmp_path):
-    """A stand-in Gateway in front of the backend, which the agent is set to use."""
+def aws(monkeypatch, tmp_path):
+    """False credentials for AWS, in place of any on this computer."""
     for name, value in AWS.items():
         monkeypatch.setenv(name, value)
     for name in ("AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"):
         monkeypatch.setenv(name, str(tmp_path / "none"))
     for name in ("AWS_PROFILE", "AWS_SESSION_TOKEN"):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture
+def gateway(backend, aws, monkeypatch):
+    """A stand-in Gateway in front of the backend, which the agent is set to use."""
     stand_in = StandInGateway()
     with serve(stand_in.app()) as address:
         monkeypatch.setenv("UNDERCOVER_GATEWAY_URL", f"{address}/mcp")

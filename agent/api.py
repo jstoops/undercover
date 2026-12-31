@@ -52,6 +52,12 @@ class ContextRefused(Refused):
     by = "context"
 
 
+class MemoryRefused(Refused):
+    """The memory of a claim's customer couldn't be searched."""
+
+    by = "memory"
+
+
 class GatewayRefused(Refused):
     """The Gateway's Policy refused a call, which never reached the app."""
 

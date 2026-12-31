@@ -53,10 +53,11 @@ def result_step(asked: ToolCall, result: ToolMessage) -> tuple[str, str]:
     """Return the kind of step a tool's result makes, and what the step holds."""
     if result.status == "error":
         return "refusal", result.text
-    if asked["name"] in tools.LOOKUPS:
-        found = {"asked": asked["args"], "found": json.loads(result.text)}
-        return "lookup", tools.as_text(found)
-    return "tool_result", result.text
+    searched = asked["name"] == tools.search_memory.name
+    if not searched and asked["name"] not in tools.LOOKUPS:
+        return "tool_result", result.text
+    found = {"asked": asked["args"], "found": json.loads(result.text)}
+    return "memory_search" if searched else "lookup", tools.as_text(found)
 
 
 def record_result(

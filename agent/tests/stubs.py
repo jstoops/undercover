@@ -88,8 +88,10 @@ class StubModel(Checks, GenericFakeChatModel):
 
     errors: list[Any] = []
     seen: list[Any] = []
+    bound: list[Any] = []
 
     def bind_tools(self, tools, **kwargs):
+        self.bound.extend(tool.name for tool in tools)
         return self
 
     def _generate(self, messages, *args, **kwargs):
@@ -119,13 +121,14 @@ class Trace(BaseCallbackHandler):
             self.sessions[found.get("langfuse_session_id")] = tags
 
 
-def claim_agent(model, saver=None, callbacks=()):
+def claim_agent(model, saver=None, callbacks=(), store=None):
     """The claim agent on a stub model; two with one saver are two processes."""
     kept = saver or InMemorySaver()
     return harness.ClaimAgent(
         new_model=lambda name, effort: model,
         new_saver=lambda: kept,
         callbacks=list(callbacks),
+        store=store,
     )
 
 

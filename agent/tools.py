@@ -1,13 +1,14 @@
 """The claim agent's tools, each a thin layer over the route its claim uses."""
 
 import json
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
+from langgraph.store.base import BaseStore
 from pydantic import BaseModel, Field
 
-from agent import api
+from agent import api, memory
 from agent.routes import Route
 
 # A tool reads its claim, policy and customer from the graph's state, so the model
@@ -186,6 +187,15 @@ def record_decision(
         "decided_by": f"UnderCover Agent, version {runtime.state['version']}",
     }
     return claim_text(runtime.context.route.call_app("record_decision", asked))
+
+
+@tool
+def search_memory(runtime: Working, query: str) -> str:
+    """Search what we remember about this claim's customer from their earlier claims."""
+    customer_id, claim_id = runtime.state["customer_id"], runtime.state["claim_id"]
+    store = cast(BaseStore, runtime.store)  # The model has this tool only with one.
+    found = memory.search(store, customer_id, claim_id, query)
+    return as_text({"memories": found})
 
 
 APP_TOOLS = [

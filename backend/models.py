@@ -9,7 +9,15 @@ Status = Literal[
 ]
 DecisionKind = Literal["approve", "decline", "refer"]
 StepKind = Literal[
-    "tool_call", "tool_result", "reply", "error", "check", "lookup", "refusal"
+    "tool_call",
+    "tool_result",
+    "reply",
+    "error",
+    "check",
+    "lookup",
+    "memory_search",
+    "memory_save",
+    "refusal",
 ]
 RunStatus = Literal["running", "finished", "stopped"]
 RunKind = Literal["dispatch", "evaluation"]

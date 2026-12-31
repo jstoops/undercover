@@ -38,6 +38,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolInvocationError
 from langgraph.runtime import get_runtime
+from langgraph.store.base import BaseStore
 from langgraph.types import RetryPolicy
 from openai import APIStatusError
 from psycopg import Connection
@@ -45,7 +46,7 @@ from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import SecretStr
 
-from agent import api, routes, screening, tools
+from agent import api, memory, routes, screening, tools
 from agent.state import ClaimState, Work
 from agent.steps import record, record_reply, record_result, record_usage, step
 
@@ -199,6 +200,15 @@ def check(state: ClaimState) -> dict[str, Any]:
     }
 
 
+def remember(state: ClaimState, config: RunnableConfig) -> None:
+    """Save the claim and its decision to the customer's memory, when there is one."""
+    store = get_runtime(Work).store
+    if store is None:
+        return
+    if saved := memory.save(store, api.get_claim(state["claim_id"])):
+        record(state, config, "memory_save", "", tools.as_text(saved))
+
+
 def pay(state: ClaimState, config: RunnableConfig) -> None:
     """Pay the claim; the backend pays it once, however often this runs.
 
@@ -237,9 +247,12 @@ def after_tools(state: ClaimState) -> str:
 
 
 def after_check(state: ClaimState) -> str:
+    """Remember a claim that is decided, or go back to the model."""
+    return "remember" if state["decision"] else "agent"
+
+
+def after_remember(state: ClaimState) -> str:
     """Pay an approval, unless it waits for a handler, whose sign-off pays it."""
-    if state["decision"] is None:
-        return "agent"
     held = state["status"] == "waiting_for_sign_off"
     return "pay" if state["decision"] == "approve" and not held else END
 
@@ -253,9 +266,15 @@ def with_retries(model: Runnable[Any, Any]) -> Runnable[Any, Any]:
     )
 
 
-def claim_graph(model: BaseChatModel, new_model: NewModel) -> ClaimGraph:
-    """Build the claim agent's graph, for each claim to compile with its own saver."""
-    model_with_tools = with_retries(model.bind_tools(tools.CLAIM_TOOLS))
+def claim_graph(
+    model: BaseChatModel, new_model: NewModel, remembers: bool
+) -> ClaimGraph:
+    """Build the claim agent's graph, for each claim to compile with its own saver.
+
+    The model can search the customer's memory only on a graph that has a store.
+    """
+    given = [*tools.CLAIM_TOOLS, *([tools.search_memory] if remembers else [])]
+    model_with_tools = with_retries(model.bind_tools(given))
 
     def screen(state: ClaimState, config: RunnableConfig) -> dict[str, Any]:
         """Have the security check read the claim, and record each of its calls."""
@@ -295,7 +314,7 @@ def claim_graph(model: BaseChatModel, new_model: NewModel) -> ClaimGraph:
         return {"messages": [reply]}
 
     run_tools = ToolNode(
-        tools.CLAIM_TOOLS,
+        given,
         handle_tool_errors=show_refusal,
         wrap_tool_call=record_result,
     )
@@ -312,13 +331,15 @@ def claim_graph(model: BaseChatModel, new_model: NewModel) -> ClaimGraph:
     builder.add_node("agent", agent)
     builder.add_node("tools", run_tools)
     builder.add_node("check", check)
+    builder.add_node("remember", remember)
     builder.add_node("pay", pay)
     builder.add_edge(START, "screen")
     builder.add_conditional_edges("screen", after_screen, ["refer", "agent"])
     builder.add_edge("refer", END)
     builder.add_conditional_edges("agent", after_agent, ["tools", END])
     builder.add_conditional_edges("tools", after_tools, ["check", "agent"])
-    builder.add_conditional_edges("check", after_check, ["agent", "pay", END])
+    builder.add_conditional_edges("check", after_check, ["agent", "remember"])
+    builder.add_conditional_edges("remember", after_remember, ["pay", END])
     builder.add_edge("pay", END)
     return builder
 
@@ -374,7 +395,9 @@ def failure(claim: api.Json, reason: str) -> str:
 
 @dataclass(frozen=True)
 class ClaimAgent:
-    """The claim agent: its model, where it saves its progress, and what watches it.
+    """The claim agent: its model, what it saves its progress in, and what watches it.
+
+    The store is its memory of each customer, or None when it has none.
 
     Each claim is worked by the version of the agent that its run uses.
 
@@ -385,6 +408,7 @@ class ClaimAgent:
     new_model: NewModel
     new_saver: Callable[[], Saver]
     callbacks: list[BaseCallbackHandler]
+    store: BaseStore | None = None
 
     def run_claim(self, claim_id: str, run: api.Json | None) -> bool:
         """Carry on a claim in progress or start a waiting one, in a run or none.
@@ -447,8 +471,10 @@ class ClaimAgent:
         }
         version = api.get_version(run["version"]) if run else api.get_configuration()
         model = self.new_model(version["model"], version["effort"])
-        graph = claim_graph(model, self.new_model).compile(
-            checkpointer=self.new_saver()
+        # An evaluation mustn't depend on memory, nor its copies add to it.
+        store = None if claim["evaluation_id"] else self.store
+        graph = claim_graph(model, self.new_model, remembers=store is not None).compile(
+            checkpointer=self.new_saver(), store=store
         )
         saved = graph.get_state(config)
         new = saved.created_at is None
@@ -490,4 +516,5 @@ def open_claim_agent() -> Iterator[ClaimAgent]:
             new_model=partial(make_model, max_tokens=max_reply_tokens()),
             new_saver=partial(PostgresSaver, pool),
             callbacks=tracing(),
+            store=memory.open_store(),
         )
