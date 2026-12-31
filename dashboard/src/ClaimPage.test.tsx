@@ -6,18 +6,23 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { Step } from "./api";
 import {
-  checkStep,
   approvedClaim,
   claim,
   customer,
   heldClaim,
-  lookupSteps,
   marcus,
   paidClaim,
   policy,
-  steps,
 } from "./fixtures";
+import {
+  checkStep,
+  lookupSteps,
+  memorySteps,
+  refusalStep,
+  steps,
+} from "./stepFixtures";
 import { renderAt, stubApi } from "./testing";
 
 afterEach(() => {
@@ -134,6 +139,17 @@ it("shows the decision and the payment", async () => {
   ).toBeDefined();
   expect(decision.getByText(/The receipts total \$420\.00/)).toBeDefined();
   expect(decision.getByText("Section 3, Trip Delay")).toBeDefined();
+  expect(decision.getByText("UnderCover Agent, version 1")).toBeDefined();
+  expect(decision.getByText("2026.2")).toBeDefined();
+  const table = decision.getByRole("table", {
+    name: "How the payout was worked out",
+  });
+  const rows = within(table).getAllByRole("row");
+  expect(rows.map((row) => row.textContent)).toEqual([
+    "Airport hotel, one night$245.00",
+    "Meals and taxis$175.00",
+    "Payout$420.00",
+  ]);
   expect(decision.getByText(/^Paid/)).toBeDefined();
   expect(decision.queryByRole("button")).toBeNull();
 });
@@ -154,13 +170,16 @@ it("says when an approval is being paid", async () => {
   ).toBeDefined();
 });
 
-it("shows a decline without a payout or a payment", async () => {
+it.each([
+  ["decline", "Declined", "UnderCover Agent, version 1"],
+  ["refer", "Referred", "Security check"],
+])("shows a %s with no payout", async (kind, label, maker) => {
   const decision = {
-    decision: "decline",
+    ...approvedClaim.decision,
+    decision: kind,
     payout: 0,
-    reason: "Not covered.",
-    section: "Section 9, General exclusions",
-    decided_at: "2026-11-09T22:36:17+00:00",
+    decided_by: maker,
+    calculation: null,
   };
   stubApi({
     ...records,
@@ -168,8 +187,11 @@ it("shows a decline without a payout or a payment", async () => {
     "GET /api/claims/CLM-1001/steps": [],
   });
   renderAt("/claims/CLM-1001");
-  expect(await screen.findByText("Declined")).toBeDefined();
-  expect(region("The agent's decision").queryByText(/^Paid/)).toBeNull();
+  expect(await screen.findByText(label)).toBeDefined();
+  const panel = region("The agent's decision");
+  expect(panel.getByText(maker)).toBeDefined();
+  expect(panel.queryByRole("table")).toBeNull();
+  expect(panel.queryByText(/^Paid/)).toBeNull();
   expect(screen.queryByText("The agent is paying this claim.")).toBeNull();
 });
 
@@ -182,22 +204,21 @@ it("shows the agent's steps in plain words", async () => {
   renderAt("/claims/CLM-1001");
   const list = within(await screen.findByRole("list", { name: "Steps" }));
   const labels = list.getAllByRole("listitem").map((item) => item.textContent);
-  expect(labels).toHaveLength(10);
-  expect(list.getByText("Read the claim")).toBeDefined();
-  expect(list.getByText("Result: Read the claim")).toBeDefined();
-  expect(list.getByText("Read the policy")).toBeDefined();
-  expect(list.getByText("Read the customer's claim history")).toBeDefined();
-  expect(list.getByText("Recorded the decision")).toBeDefined();
-  expect(list.getByText("Paid the claim")).toBeDefined();
-  expect(list.getByText("Refused by the app: Paid the claim")).toBeDefined();
-  expect(list.getByText("Claim CLM-1001 is not approved")).toBeDefined();
-  expect(list.getByText("search_web")).toBeDefined();
-  expect(list.getByText("Result: search_web")).toBeDefined();
-  expect(list.getByText("Not JSON at all")).toBeDefined();
-  expect(list.getByText("The agent said")).toBeDefined();
-  expect(
-    list.getByText("Approved $1,500.00; waiting for sign-off."),
-  ).toBeDefined();
+  const said = [
+    "Read the claim get_claim",
+    "Result: Read the claim get_claim",
+    "Read the policy get_policy",
+    "Read the customer's claim history get_claim_history",
+    "Recorded the decision record_decision",
+    "Paid the claim pay_claim",
+    "Refused by the app: Paid the claim pay_claimClaim CLM-1001 is not approved",
+    "search_web search_web",
+    "Result: search_web search_webNot JSON at all",
+    "The agent saidApproved $1,500.00; waiting for sign-off.",
+  ];
+  expect(labels).toHaveLength(said.length);
+  for (const [index, words] of said.entries())
+    expect(labels[index]).toContain(words);
   expect(list.getAllByText(/"claim_id": "CLM-1001"/)).toHaveLength(2);
 });
 
@@ -218,54 +239,152 @@ it.each([
   expect(first.textContent.includes(reason)).toBe(showsReason);
 });
 
-it("names what each lookup asked for", async () => {
+/** The text of each step on the page, once it shows them. */
+async function shownSteps(taken: Step[]) {
   stubApi({
     ...records,
     "GET /api/claims/CLM-1001": claim,
-    "GET /api/claims/CLM-1001/steps": lookupSteps,
+    "GET /api/claims/CLM-1001/steps": taken,
   });
   renderAt("/claims/CLM-1001");
-  const list = within(await screen.findByRole("list", { name: "Steps" }));
-  expect(
-    list.getByText("Searched the documents for 'wild animal'"),
-  ).toBeDefined();
-  expect(list.getByText("Result: Searched the documents")).toBeDefined();
-  expect(list.getAllByText("Read the claims manual, section 7")).toHaveLength(
-    2,
-  );
-  expect(list.getByText("Read the policy wording, section 5")).toBeDefined();
-  expect(list.getAllByText("Result: Read a section")).toHaveLength(3);
-});
+  const list = await screen.findByRole("list", { name: "Steps" });
+  return within(list)
+    .getAllByRole("listitem")
+    .map((item) => item.textContent);
+}
 
-it("lists what the agent read, once each, in order", async () => {
-  stubApi({
-    ...records,
-    "GET /api/claims/CLM-1001": claim,
-    "GET /api/claims/CLM-1001/steps": lookupSteps,
-  });
-  renderAt("/claims/CLM-1001");
-  const read = within(
-    await screen.findByRole("list", { name: "Sections read" }),
-  );
-  expect(read.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
+it.each(["", "undercover-context___"])(
+  "says what each lookup asked for, found and came from",
+  async (target) => {
+    const shown = await shownSteps(lookupSteps(target));
+    const expected = [
+      ["Looked up 'unattended'", "lookup_term", "Glossary, Unattended"],
+      [
+        "Looked up 'zeppelin'",
+        "lookup_term",
+        "Glossary, 'zeppelin': not defined",
+      ],
+      [
+        "Read what the fields of a previous claim mean",
+        "describe_fields",
+        "Data dictionary, The fields of a previous claim",
+      ],
+      [
+        "Read the Premium plan",
+        "get_plan",
+        "Plans, The Premium plan and the add-ons",
+      ],
+      [
+        "Read the claim rules",
+        "get_claim_rules",
+        "Claim rules, All the claim rules",
+      ],
+      [
+        "Searched the reference data for 'Lisbon strike'",
+        "search_reference_data",
+        "Reference data, 'Lisbon strike': 1 fact",
+      ],
+      [
+        "Searched the reference data for 'monkeys'",
+        "search_reference_data",
+        "Reference data, 'monkeys': 0 facts",
+      ],
+      [
+        "Searched the documents for 'deductible'",
+        "search_documents",
+        "Claims manual, 'deductible': section 6",
+      ],
+      [
+        "Searched the documents for 'zeppelin'",
+        "search_documents",
+        "Claims manual, 'zeppelin': nothing found",
+      ],
+      [
+        "Read the Claims manual, section 7",
+        "read_section",
+        "Claims manual, 7. Interpretation notes",
+      ],
+    ];
+    for (const [index, [asked, tool, found]] of expected.entries()) {
+      expect(shown[2 * index]).toContain(`${asked} ${target}${tool}`);
+      expect(shown[2 * index + 1]).toContain(found);
+    }
+    expect(shown[1]).toContain(
+      "The system behind glossary.yaml. Owner: Legal. Reviewed Sep 1, 2026.",
+    );
+  },
+);
+
+it("lists the context used once each, by file, with its source", async () => {
+  await shownSteps(lookupSteps());
+  const used = region("Context used");
+  const files = used.getAllByRole("list").map((list) => [
+    list.getAttribute("aria-label"),
+    ...within(list)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ]);
+  expect(files).toEqual([
+    ["Glossary", "Unattended", "'zeppelin': not defined"],
+    ["Data dictionary", "The fields of a previous claim"],
+    ["Plans", "The Premium plan and the add-ons"],
+    ["Claim rules", "All the claim rules"],
+    ["Reference data", "'Lisbon strike': 1 fact", "'monkeys': 0 facts"],
     [
-      "Claims manual, 7. Interpretation notes",
-      "Policy wording, 5. Baggage and Personal Effects",
+      "Policy wording",
+      "'deductible': sections 1, 10",
+      "'zeppelin': nothing found",
     ],
+    [
+      "Claims manual",
+      "'deductible': section 6",
+      "'zeppelin': nothing found",
+      "7. Interpretation notes",
+    ],
+  ]);
+  expect(
+    used.getByText(
+      "The system behind plans.yaml. Owner: Legal. Reviewed Sep 1, 2026.",
+    ),
+  ).toBeDefined();
+});
+
+it("says when the agent hasn't used any context yet", async () => {
+  await shownSteps(steps);
+  expect(region("Context used").getByText("Nothing yet.")).toBeDefined();
+});
+
+it.each([
+  [["An earlier delay was paid."], "Found in the memory of this customer"],
+  [[], "Nothing found in the memory of this customer"],
+])("shows what memory found and what was saved", async (memories, label) => {
+  const [asked, found, saved] = await shownSteps(memorySteps(memories));
+  expect(asked).toContain(
+    "Searched the memory of this customer for 'earlier delays'",
+  );
+  expect(found).toContain(label + memories.join(""));
+  expect(saved).toContain(
+    "Saved to the memory of this customerClaim CLM-1001.It was paid.",
   );
 });
 
-it("says when the agent hasn't read anything yet", async () => {
-  stubApi({
-    ...records,
-    "GET /api/claims/CLM-1001": claim,
-    "GET /api/claims/CLM-1001/steps": [],
-  });
-  renderAt("/claims/CLM-1001");
-  const read = within(
-    await screen.findByRole("region", { name: "What the agent read" }),
-  );
-  expect(read.getByText("Nothing yet.")).toBeDefined();
+it.each([
+  ["app", "record_decision", "Refused by the app: Recorded the decision"],
+  ["context", "read_section", "Refused by the context layer: Read a section"],
+  [
+    "gateway",
+    "undercover-app___pay_claim",
+    "Refused by the Gateway: Paid the claim",
+  ],
+  [
+    "memory",
+    "search_memory",
+    "Refused by the memory: Searched the memory of this customer",
+  ],
+  ["tools", "get_plan", "Refused by the agent's own tools: Read a plan"],
+])("says that the %s refused, and why", async (by, tool, label) => {
+  const [refusal] = await shownSteps([refusalStep(tool, by, "Not allowed")]);
+  expect(refusal).toContain(`${label} ${tool}Not allowed`);
 });
 
 it("lets a handler sign off a held payment, which pays it", async () => {
@@ -296,15 +415,11 @@ it("lets a handler sign off a held payment, which pays it", async () => {
 });
 
 it("says when it was the Gateway that refused a payment", async () => {
-  const refusal = {
-    ...steps[0],
-    kind: "refusal",
-    name: "undercover-app___pay_claim",
-    content: JSON.stringify({
-      detail: "Tool Execution Denied: the payment is over $1,000",
-      refused_by: "gateway",
-    }),
-  };
+  const refusal = refusalStep(
+    "undercover-app___pay_claim",
+    "gateway",
+    "Tool Execution Denied: the payment is over $1,000",
+  );
   stubApi({
     ...records,
     "GET /api/claims/CLM-1003": {
@@ -320,7 +435,7 @@ it("says when it was the Gateway that refused a payment", async () => {
   );
   expect(decision.textContent).not.toContain("The payout is over");
   expect(
-    screen.getByText("Refused by the Gateway: Paid the claim"),
+    screen.getByText(/^Refused by the Gateway: Paid the claim/),
   ).toBeDefined();
   expect(screen.getByText(/Tool Execution Denied/)).toBeDefined();
 });

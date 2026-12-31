@@ -50,11 +50,16 @@ async function ok(response: Promise<APIResponse>) {
   expect((await response).ok()).toBe(true);
 }
 
+/** Each claim is worked on a thread of its own, as the agent works it. */
+function threadOf(claimId: string) {
+  return `e2e-${claimId}`;
+}
+
 export async function startClaim(request: APIRequestContext, claimId: string) {
   await ok(
     request.post(`/api/claims/${claimId}/start`, {
       headers: AS_AGENT,
-      data: { thread_id: "e2e" },
+      data: { thread_id: threadOf(claimId) },
     }),
   );
 }
@@ -77,6 +82,25 @@ async function calculate(
   return ((await worked.json()) as { payout: number }).payout;
 }
 
+/** Send a decision record as it is, whether or not it's complete. */
+export function recordDecision(
+  request: APIRequestContext,
+  claimId: string,
+  decision: string,
+  payout: number,
+) {
+  return request.post(`/api/claims/${claimId}/decision`, {
+    headers: AS_AGENT,
+    data: {
+      decision,
+      payout,
+      reason: "The wording covers the claim. The receipts support the amount.",
+      section: "Section 5, Baggage and Personal Effects",
+      decided_by: "UnderCover Agent, version 1",
+    },
+  });
+}
+
 /** Record a decision; an approval first has the payout worked out, as it must. */
 export async function decide(
   request: APIRequestContext,
@@ -88,19 +112,7 @@ export async function decide(
     const deductible = payout - (await calculate(request, claimId, payout));
     await calculate(request, claimId, payout + deductible);
   }
-  await ok(
-    request.post(`/api/claims/${claimId}/decision`, {
-      headers: AS_AGENT,
-      data: {
-        decision,
-        payout,
-        reason:
-          "The wording covers the claim. The receipts support the amount.",
-        section: "Section 5, Baggage and Personal Effects",
-        decided_by: "UnderCover Agent, version 1",
-      },
-    }),
-  );
+  await ok(recordDecision(request, claimId, decision, payout));
 }
 
 export function pay(
@@ -122,7 +134,7 @@ export async function addStep(
   await ok(
     request.post(`/api/claims/${claimId}/steps`, {
       headers: AS_AGENT,
-      data: { thread_id: "e2e", ...step },
+      data: { thread_id: threadOf(claimId), ...step },
     }),
   );
 }
@@ -135,7 +147,7 @@ export async function failClaim(
   await ok(
     request.post(`/api/claims/${claimId}/failure`, {
       headers: AS_AGENT,
-      data: { thread_id: "e2e", reason },
+      data: { thread_id: threadOf(claimId), reason },
     }),
   );
 }

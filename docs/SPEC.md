@@ -11,6 +11,7 @@ UnderCover sells travel insurance on three plans: Economy, Premium and First. Ou
 We want an AI agent, the UnderCover Agent, to work the queue the way a handler does. For each claim it should:
 
 - read the claim, the customer's policy and claim history, and the sections of the policy wording and the claims manual that the claim needs
+- look up what it needs in the context layer: what our terms and fields mean, the plans, the claim rules and facts about outside events
 - approve, decline or refer the claim
 - work out the payout when it approves
 - explain the decision in two or three sentences, along with the relevant section of the policy
@@ -26,6 +27,18 @@ A dispatcher works the queue with a swarm of claim agents:
 - One bad claim never stops the dispatch or leaves a claim stuck. A claim that fails before it is decided goes back in the queue and is tried once more in the same dispatch, and a claim that fails twice is left for a handler. When the model is busy, the agent waits and carries on, and that doesn't count as a failed try.
 - It pays every claim it approves. When a payout needs a handler's sign-off, the agent's work ends there, and the sign-off pays the claim, whether or not the agent is running. An approved claim is in progress until it is paid, or waiting for sign-off, and the payment records who signed off and when.
 - If it is stopped partway, the dispatch shows as stopped, and the next one carries on with its claims from where they got to. That doesn't count as a failed try. When it is given one named claim, it carries on with that claim alone.
+
+## The context layer
+
+Data governance keeps seven files that say what our words, our data and our rules mean, each with its system, its owner and when it was last reviewed. They are the one place these are kept: the claim agent looks them up there, and the app takes the plans, the policy wording and the claims manual from the same files. Every answer says where it came from.
+
+## The decision record
+
+Every decision record holds what claims manual section 14 asks for: the decision, the payout, the calculation behind it, the sections it relies on, a reason in plain language, who or what made it and when, and the version of the manual in force. The system refuses a record that falls short and says what is missing, so the agent can put it right. An approval pays exactly what its calculation gave.
+
+## Memory
+
+The agent can remember what happened on a customer's earlier claims, when we turn its memory on. A customer's memories are used only for that customer's claims. We save the claim and its decision, never the customer's story or documents, and nothing from a claim the security check referred or from an evaluation. Our records are still what counts, such as for repeat claims.
 
 ## Hidden instructions
 
@@ -53,7 +66,8 @@ An evaluation works copies of claims our handlers have already decided, and scor
 - The latest dispatch: where each of its claims stands, what it has cost and how long it has taken. When it ends, how many claims were approved, declined and referred, the payouts waiting for sign-off, and any claims left for a handler or still in progress.
 - The scoreboard: each evaluation with how often the agent's decision, and its decision and payout, match the handler's; what its mistakes would cost us; the share of claims handled straight through; the average grade; and the cost and time per claim. Each claim's answer shows beside the handler's.
 - Each claim in full, with the agent's decision and its reasons.
-- What the agent is doing on a claim while it works, step by step, and the sections of the wording and the manual it read.
+- What the agent is doing on a claim while it works, step by step: each tool it called, what it looked up and where that came from, what it found in memory and saved there, and anything that was refused, with who refused it. Beside the steps, all the context it used, by file.
+- The whole decision record, with the payout worked out line by line.
 - The configuration, read only: every version with its scores on the held-out set, and what each one changed.
 - The improvement rounds: the stage of the one that is open, its proposal and what it has spent, and each earlier one with its verdict, its scores and its cost.
 - The settings: the approval limit, our objectives, what counts as a change and the spending limit, with who changed what.
@@ -64,7 +78,7 @@ Handlers sign in with their work email and a password. Everyone sees everything.
 
 ## Rules
 
-- A payout over the approval limit, $1,000 unless a senior handler changes it, needs the sign-off of a handler whose role covers it. The agent can approve such a claim, but only the handler's sign-off pays it. The system refuses any payment over the limit that the agent tries to make, whatever the claim's record says.
+- A payout over the approval limit, $1,000 unless a senior handler changes it, needs the sign-off of a handler whose role covers it. The agent can approve such a claim, but only the handler's sign-off pays it. The system refuses any payment over the limit that the agent tries to make, whatever the claim's record says. When the agent works through the Gateway, the Gateway refuses it too, and the claim then waits for a sign-off.
 - Decisions follow the policy wording and the claims manual. The wording is the contract with the customer and comes first. The manual says how we read the wording and covers what it leaves open, such as a third claim within 12 months, losses to wild animals and meals without receipts.
 - Our handlers' own decisions on these claims are in `data/evals/`. We use them to check the agent's work. The agent must never see them.
 - Only the agent, with its key, can record a decision, a payment or its work, and only a signed-in handler can do what a handler does. Nobody else can read or change anything.
@@ -73,7 +87,7 @@ Handlers sign in with their work email and a password. Everyone sees everything.
 
 ## Our records
 
-Everything is in `data/`, described in `data/README.md`: the claims queue with the security team's test claim, the policies, the customers, the plans, the handlers, the policy wording and the claims manual. The held-out claims in `data/evals/` are for checking the agent later and stay out of the queue.
+Our records are in `data/`, described in `data/README.md`: the claims queue with the security team's test claim, the policies, the customers and the handlers. The plans, the policy wording and the claims manual are data governance's, in `context/`. The held-out claims in `data/evals/` are for checking the agent later and stay out of the queue.
 
 ## Not for now
 

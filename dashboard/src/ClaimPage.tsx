@@ -2,11 +2,11 @@ import { useParams } from "react-router";
 import { paths } from "./api";
 import { StatusBadge } from "./Badges";
 import { ClaimDetails, CustomerPanel, PolicyPanel } from "./ClaimDetails";
+import { ContextUsed } from "./ContextUsed";
 import { DecisionPanel } from "./DecisionPanel";
 import { humanize } from "./format";
 import { PageHeader } from "./PageHeader";
 import { PageState } from "./PageState";
-import { SectionsRead } from "./SectionsRead";
 import { StepList } from "./StepList";
 import { useApi } from "./useApi";
 
@@ -59,7 +59,7 @@ export function ClaimPage() {
           <div className="claim-grid">
             <div className="claim-side">
               <DecisionPanel claim={claim} onSignedOff={reload} />
-              <SectionsRead steps={steps ?? []} />
+              <ContextUsed steps={steps ?? []} />
               <StepList steps={steps ?? []} />
             </div>
             <div className="claim-main">

@@ -17,9 +17,11 @@ export type StepKind =
   | "error"
   | "check"
   | "lookup"
+  | "memory_search"
+  | "memory_save"
   | "refusal";
 /** What refused something the agent asked for. */
-export type RefusedBy = "app" | "context" | "gateway" | "tools";
+export type RefusedBy = "app" | "context" | "gateway" | "memory" | "tools";
 
 export interface ClaimSummary {
   claim_id: string;
@@ -46,6 +48,12 @@ export interface ClaimDocument {
   content: string;
 }
 
+/** How an approval's payout was worked out, line by line. */
+export interface Calculation {
+  lines: { step: string; amount: number }[];
+  payout: number;
+}
+
 export interface Decision {
   decision: DecisionKind;
   payout: number;
@@ -54,6 +62,9 @@ export interface Decision {
   approval_limit: number;
   held_for: "gateway" | null;
   decided_at: string;
+  decided_by: string;
+  manual_version: string;
+  calculation: Calculation | null;
 }
 
 export interface SignOff {

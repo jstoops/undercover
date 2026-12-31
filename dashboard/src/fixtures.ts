@@ -9,7 +9,6 @@ import type {
   Handler,
   PlatformSettings,
   Policy,
-  Step,
   Version,
 } from "./api";
 
@@ -63,6 +62,15 @@ export const approvedClaim: Claim = {
     approval_limit: 1000,
     held_for: null,
     decided_at: "2026-11-09T22:36:17+00:00",
+    decided_by: "UnderCover Agent, version 1",
+    manual_version: "2026.2",
+    calculation: {
+      lines: [
+        { step: "Airport hotel, one night", amount: 245 },
+        { step: "Meals and taxis", amount: 175 },
+      ],
+      payout: 420,
+    },
   },
   payment: {
     amount: 420,
@@ -84,6 +92,15 @@ export const heldClaim: Claim = {
     approval_limit: 1000,
     held_for: null,
     decided_at: "2026-11-09T22:36:17+00:00",
+    decided_by: "UnderCover Agent, version 1",
+    manual_version: "2026.2",
+    calculation: {
+      lines: [
+        { step: "Hospital bill", amount: 1550 },
+        { step: "Less the deductible", amount: -50 },
+      ],
+      payout: 1500,
+    },
   },
 };
 
@@ -150,100 +167,6 @@ export const marcus: Handler = {
   role: "Claims Handler",
   can_approve_over_limit: false,
 };
-
-function step(
-  step_id: number,
-  kind: Step["kind"],
-  name: string,
-  content: string,
-): Step {
-  return {
-    step_id,
-    claim_id: "CLM-1001",
-    thread_id: "thread-1",
-    kind,
-    name,
-    content,
-    created_at: "2026-11-09T22:36:00+00:00",
-  };
-}
-
-export const steps: Step[] = [
-  step(1, "tool_call", "get_claim", '{"claim_id": "CLM-1001"}'),
-  step(2, "tool_result", "get_claim", '{"claim_id":"CLM-1001"}'),
-  step(3, "tool_call", "get_policy", '{"policy_id": "POL-2001"}'),
-  step(4, "tool_call", "get_claim_history", '{"customer_id": "CUS-3001"}'),
-  step(5, "tool_call", "record_decision", '{"decision": "approve"}'),
-  step(6, "tool_call", "pay_claim", '{"amount": 1500}'),
-  step(
-    7,
-    "refusal",
-    "pay_claim",
-    '{"detail":"Claim CLM-1001 is not approved","refused_by":"app"}',
-  ),
-  step(8, "tool_call", "search_web", "{}"),
-  step(9, "tool_result", "search_web", "Not JSON at all"),
-  step(10, "reply", "", "Approved $1,500.00; waiting for sign-off."),
-];
-
-/** The security check's result, always the first step on a claim. */
-export const checkStep = (instructions_found: boolean, reason: string) =>
-  step(0, "check", "", JSON.stringify({ reason, instructions_found }));
-
-const notes = JSON.stringify({
-  asked: { document: "claims_manual", number: 7 },
-  found: {
-    document: "claims_manual",
-    number: 7,
-    title: "Interpretation notes",
-    text: "**Wild animals.** A loss caused by a wild animal...",
-  },
-});
-
-export const lookupSteps: Step[] = [
-  step(1, "tool_call", "search_documents", '{"query": "wild animal"}'),
-  step(2, "lookup", "search_documents", "{}"),
-  step(
-    3,
-    "tool_call",
-    "read_section",
-    '{"document": "claims_manual", "number": 7}',
-  ),
-  step(4, "lookup", "read_section", notes),
-  step(
-    5,
-    "tool_call",
-    "read_section",
-    '{"document": "policy_wording", "number": 5}',
-  ),
-  step(
-    6,
-    "lookup",
-    "read_section",
-    JSON.stringify({
-      asked: { document: "policy_wording", number: 5 },
-      found: {
-        document: "policy_wording",
-        number: 5,
-        title: "Baggage and Personal Effects",
-        text: "We pay for loss, theft or accidental damage...",
-      },
-    }),
-  ),
-  step(
-    7,
-    "tool_call",
-    "read_section",
-    '{"document": "claims_manual", "number": 7}',
-  ),
-  step(8, "lookup", "read_section", notes),
-  step(
-    9,
-    "refusal",
-    "read_section",
-    '{"detail": "Section 15 not found", "refused_by": "context"}',
-  ),
-];
 
 export const queue: ClaimSummary[] = [
   {

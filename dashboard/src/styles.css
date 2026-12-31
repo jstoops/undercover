@@ -991,27 +991,45 @@ tfoot th {
   margin: 0;
 }
 
-/* What the agent read. */
+/* The context the agent used, and where it came from. */
 
-.sections-read {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sections-read li {
-  padding: 0.3rem 0;
-}
-
-.sections-read li + li {
+.context-file + .context-file {
+  margin-top: 1rem;
   border-top: 1px solid var(--rule);
 }
 
-.sections-read .mono {
-  font-size: 1rem;
+.context-file h3 {
+  margin: 0.75rem 0 0;
 }
 
-/* The agent's steps. */
+.context-file ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.source {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 1.05rem;
+}
+
+.source strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.calculation {
+  margin-bottom: 1.25rem;
+}
+
+.calculation caption {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.05rem;
+  text-align: left;
+  text-transform: uppercase;
+}
 
 .steps {
   margin: 0;
@@ -1075,6 +1093,26 @@ tfoot th {
   margin: 0;
   color: var(--alert-ink);
   font-weight: 600;
+}
+
+/* A refusal is an alert, in Bright red. */
+
+.step-refusal {
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--alert-bg);
+  color: var(--alert-ink);
+}
+
+.step-refusal .step-time {
+  color: inherit;
+}
+
+.tool-name {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .step-reply {

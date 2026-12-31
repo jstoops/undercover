@@ -1,4 +1,4 @@
-import { paths, type Claim } from "./api";
+import { paths, type Calculation, type Claim } from "./api";
 import { DecisionBadge } from "./Badges";
 import { dateTime, money } from "./format";
 import { useHandler } from "./useHandler";
@@ -47,11 +47,48 @@ export function DecisionPanel({ claim, onSignedOff }: Readonly<Props>) {
               <dt>Decided</dt>
               <dd className="mono">{dateTime(decision.decided_at)}</dd>
             </div>
+            <div>
+              <dt>Decided by</dt>
+              <dd>{decision.decided_by}</dd>
+            </div>
+            <div>
+              <dt>Claims manual</dt>
+              <dd>
+                Version <span className="mono">{decision.manual_version}</span>
+              </dd>
+            </div>
           </dl>
+          {decision.calculation && (
+            <CalculationTable calculation={decision.calculation} />
+          )}
           <PaymentState claim={claim} onSignedOff={onSignedOff} />
         </>
       )}
     </section>
+  );
+}
+
+function CalculationTable({
+  calculation,
+}: Readonly<{ calculation: Calculation }>) {
+  return (
+    <table className="calculation">
+      <caption>How the payout was worked out</caption>
+      <tbody>
+        {calculation.lines.map(({ step, amount }, index) => (
+          <tr key={index}>
+            <td>{step}</td>
+            <td className="number">{money(amount)}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">Payout</th>
+          <td className="number">{money(calculation.payout)}</td>
+        </tr>
+      </tfoot>
+    </table>
   );
 }
 

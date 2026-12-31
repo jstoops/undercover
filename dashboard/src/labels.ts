@@ -53,6 +53,17 @@ export const DOCUMENT_NAMES: Partial<Record<string, string>> = {
   claims_manual: "Claims manual",
 };
 
+/** Data governance's files in the context layer, by the name a source gives them. */
+export const FILE_LABELS: Partial<Record<string, string>> = {
+  "data_dictionary.yaml": "Data dictionary",
+  "glossary.yaml": "Glossary",
+  "plans.yaml": "Plans",
+  "claim_rules.yaml": "Claim rules",
+  "reference_data.yaml": "Reference data",
+  "policy_wording.md": "Policy wording",
+  "claims_manual.md": "Claims manual",
+};
+
 /** The agent's tools, by the name a step gives them. */
 export const TOOL_LABELS: Partial<Record<string, string>> = {
   get_claim: "Read the claim",
@@ -65,6 +76,7 @@ export const TOOL_LABELS: Partial<Record<string, string>> = {
   search_reference_data: "Searched the reference data",
   search_documents: "Searched the documents",
   read_section: "Read a section",
+  search_memory: "Searched the memory of this customer",
   calculate_payout: "Worked out the payout",
   record_decision: "Recorded the decision",
   pay_claim: "Paid the claim",
@@ -75,6 +87,7 @@ export const REFUSED_BY_LABELS: Record<RefusedBy, string> = {
   app: "the app",
   context: "the context layer",
   gateway: "the Gateway",
+  memory: "the memory",
   tools: "the agent's own tools",
 };
 

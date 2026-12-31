@@ -312,14 +312,14 @@ A commit of its own, after the evaluation above, so that no phase's diff is mixe
 
 **Success criteria**
 
-- [ ] vitest covers each kind of step, with and without the Gateway's names, and a refusal from each layer
-- [ ] vitest covers the Context used panel: nothing yet, the same lookup twice shown once, and a search that found sections in both documents
-- [ ] vitest covers the decision panel for an approval with its calculation, a decline and the security check's referral
-- [ ] Playwright: a claim driven through the API shows its lookups, a section 14 refusal followed by the agent's next attempt, the Context used panel and the calculation
-- [ ] The look tests pass with the new panels: light and dark mode, nothing scrolls sideways and all text can be read
-- [ ] A search of the docs finds no operation, file or count that is no longer true
-- [ ] `docs/STATUS.md` lists where the data dictionary and our app still differ
-- [ ] `npm run check` passes
+- [x] vitest covers each kind of step, with and without the Gateway's names, and a refusal from each layer
+- [x] vitest covers the Context used panel: nothing yet, the same lookup twice shown once, and a search that found sections in both documents
+- [x] vitest covers the decision panel for an approval with its calculation, a decline and the security check's referral
+- [x] Playwright: a claim driven through the API shows its lookups, a section 14 refusal followed by the agent's next attempt, the Context used panel and the calculation
+- [x] The look tests pass with the new panels: light and dark mode, nothing scrolls sideways and all text can be read
+- [x] A search of the docs finds no operation, file or count that is no longer true
+- [x] `docs/STATUS.md` lists where the data dictionary and our app still differ
+- [x] `npm run check` passes
 
 ## The live checks
 

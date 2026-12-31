@@ -1,15 +1,15 @@
 # Process
 
-`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run seed` resets the queue on Supabase, and is needed once before the first `npm run dev`. `npm run dev` starts the backend, the agent's service and the dashboard, and needs `.env`. `npm run build` builds the dashboard for deployment (see `docs/TECH_STACK.md`).
+`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run seed` resets the queue on Supabase, and is needed once before the first `npm run dev`. `npm run dev` starts the backend, the context layer, the agent's service and the dashboard, and needs `.env`. `npm run build` builds the dashboard for deployment (see `docs/TECH_STACK.md`).
 
 `npm run check` runs every check:
 
 - Python: ruff (lint and format), pyright, and pytest with 80% coverage
-- The server's packages: the backend imports with the `server` dependency group alone, in an environment of its own
+- The server's packages: the backend imports with the `server` dependency group alone, in an environment of its own, and the context layer with the `context` group alone
 - TypeScript: ESLint, Prettier, tsc, and vitest with 80% coverage
 - Playwright end-to-end tests
 
-It needs no `.env`, and no network once uv has the server's packages in its cache: the tests use SQLite, stub models and stand-ins for the agent's service, Supabase Auth and the judge.
+It needs no `.env`, and no network once uv has those two groups' packages in its cache: the tests use SQLite, stub models and stand-ins for the agent's service, Supabase Auth, the judge, the Gateway and AgentCore Memory.
 
 The pre-commit hook runs the format, lint, type and unit test checks on every commit.
 
@@ -52,7 +52,7 @@ If a phase stretches a module past its job, refactor it in that phase rather tha
 
 ## Rules
 
-- Add tests with each change. Tests never call a model; use a stub model, passed in the way the product passes its model.
+- Add tests with each change. Tests never call a model or AWS; use a stub model, passed in the way the product passes its model.
 - Outside a plan, commit each change once you have checked it.
 - Run `npm run check` before you hand work over.
 - For live runs with the real model, run `npm run seed` once first and keep to the runs the brief or the plan names. For a change to how claims are worked, those are:
@@ -64,5 +64,6 @@ If a phase stretches a module past its job, refactor it in that phase rather tha
 - Never lower a threshold, turn off a rule or exclude a file to get a green run. If a rule looks wrong, stop and ask.
 - Keep `docs/STATUS.md` up to date.
 - Never push.
+- Never change the seven files in `context/`, which are data governance's. After they change, run `npm run seed`, since the app takes the plans and the documents from them.
 - Don't open `data/evals/` unless you're asked to.
 - Everything must work on Windows: write `package.json` scripts as `uv run` commands or `.mjs` files.

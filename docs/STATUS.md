@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md` and the security changes from `docs/PLAN_SECURE.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs, decides its claim and pays it. A payout over $1,000 waits for a handler, whose sign-off pays it. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
+The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md` the security changes from `docs/PLAN_SECURE.md` and the context layer from `docs/PLAN_CONTEXT.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs in the context layer, decides its claim and pays it. Every decision record holds what claims manual section 14 asks for. A payout over $1,000 waits for a handler, whose sign-off pays it. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
 
 After the harness build, a code review (`docs/HUMAN_REVIEW_HARNESS.md`) found problems in the code and the instructions:
 
@@ -200,7 +200,7 @@ The instructions (`backend/instructions/claim.md`) are written from the policy w
 React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`), following the system's light or dark mode. The title and the menu are in a bar across the top.
 
 - The queue (`/`): a form to start a dispatch; the latest dispatch, with its status, N, model cost, time, where each of its claims stands and, once it ends, its summary; a count for each status (Waiting, In progress, Waiting for sign-off, Decided and Left for a handler, in Bright red), which you can click to filter, and the claims with their status, decision and payout. It refreshes every 2 seconds.
-- A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment with a button to sign it off and pay it; what the agent read, such as "Claims manual, 7. Interpretation notes"; the agent's steps as they arrive, in plain words, such as "Read the claims manual, section 7", with the security check first, and any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
+- A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment with a button to sign it off and pay it; the whole decision record, with the payout worked out line by line; the context the agent used, once each and grouped by file, with each file's source; the agent's steps as they arrive, in plain words beside the tool's name, such as "Read the Claims manual, section 7", with the security check first; what each lookup found and where it came from; what was found in memory and saved there; each refusal in red with who refused; any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
 - The Scoreboard (`/scoreboard`): a form to start an evaluation on either set, whole or its five `tiny` claims, and the evaluations, newest first, with every measure.
 - An evaluation (`/scoreboard/:runId`): each claim with the agent's and the handler's decision, payout and reason side by side, its cost and time. Misses have a badge and what they cost, and can be shown on their own. A copy's page links back here and has no sign-off form.
 - The configuration (`/configuration`): every version with its status, why it was made and its held-out scores, and the current one in full, read only. A version's page shows what it changed, line by line.
@@ -213,13 +213,26 @@ React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`),
 
 ### `e2e/`
 
-Playwright tests of signing in, how every page looks, the queue, the settings, the configuration, a round of improvement, a claim in full, the agent's steps arriving, what the agent read, a claim left for a handler, a claim the security check refers, a handler's sign-off that pays, a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
+Playwright tests of signing in, how every page looks, the queue, the settings, the configuration, a round of improvement, a claim in full, the agent's steps arriving, the context it used with a refusal and its next attempt, a claim left for a handler, a claim the security check refers, a handler's sign-off that pays, a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
 
 ### Other
 
 - `.prettierrc.json` pins Prettier to its defaults, so a Prettier config in a parent folder can't change the repo's formatting.
 - Tests never call a model: the agent's tests pass a stub model in, the way the command passes the real one.
 - The structure checks listed in `docs/CODE_STANDARDS.md` run with the other checks. They cover each job's one home in the agent, a claim's status changing in one place, no SQL text, goal-based instructions and the API's paths.
+
+### Where our records and the data dictionary differ
+
+`context/data_dictionary.yaml` describes our records. The names of a claim's statuses and of the decision record are the same in both, and `backend/tests/test_dictionary.py` checks them. These differ:
+
+| Dictionary | Ours | Why |
+|---|---|---|
+| `attempts` | `failures` | Theirs counts each time work starts. Ours counts failed tries only, and a restart isn't one |
+| `copy_of` | `copied_from`, kept with the evaluation | On the claim, it would tell the agent that it is working an evaluation's copy |
+| `decision.signed_off_by`, `decision.signed_off_at` | A `sign_off` record beside the decision | The same facts, kept apart from what the agent recorded |
+| Not listed | `decision.approval_limit`, `decision.held_for` | They say why a payment waits for a handler |
+
+The dictionary is data governance's, so these are for you to pass on to them.
 
 ## Review fixes
 

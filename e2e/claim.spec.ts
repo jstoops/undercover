@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { addStep, decide, pay, startClaim } from "./api";
+import { addStep, decide, pay, recordDecision, startClaim } from "./api";
+import { faintText } from "./faint-text";
 
 test("a claim's page shows it in full", async ({ page }) => {
   await page.goto("/claims/CLM-1002");
@@ -79,43 +80,82 @@ test("the security check comes first on a claim it refers", async ({
   ).toContainText("Referred");
 });
 
-test("the claim page shows what the agent read", async ({ page, request }) => {
+/** A source as the context layer gives it. */
+function source(file: string, owner: string) {
+  return { file, system: "Claims operations", owner, reviewed: "2026-09-01" };
+}
+
+test("the claim page shows the context the agent used and how it decided", async ({
+  page,
+  request,
+}) => {
+  const add = (kind: string, name: string, content: object) =>
+    addStep(request, "CLM-1006", {
+      kind,
+      name,
+      content: JSON.stringify(content),
+    });
   await page.goto("/claims/CLM-1006");
-  const read = page.getByRole("region", { name: "What the agent read" });
-  await expect(read).toContainText("Nothing yet.");
-  for (const step of [
-    {
-      kind: "tool_call",
-      name: "search_documents",
-      content: '{"query": "wild animal"}',
+  const used = page.getByRole("region", { name: "Context used" });
+  await expect(used).toContainText("Nothing yet.");
+  await startClaim(request, "CLM-1006");
+  const seven = { document: "claims_manual", number: 7 };
+  await add("tool_call", "read_section", seven);
+  await add("lookup", "read_section", {
+    asked: seven,
+    found: {
+      ...seven,
+      title: "Interpretation notes",
+      text: "A loss caused by a wild animal is an accident.",
+      sources: [source("claims_manual.md", "Head of claims operations")],
     },
-    {
-      kind: "tool_call",
-      name: "read_section",
-      content: '{"document": "claims_manual", "number": 7}',
+  });
+  await add("tool_call", "lookup_term", { term: "Unattended" });
+  await add("lookup", "lookup_term", {
+    asked: { term: "Unattended" },
+    found: {
+      term: "Unattended",
+      definition: "Out of your sight and out of your reach.",
+      sections: [5],
+      sources: [source("glossary.yaml", "Legal")],
     },
-    {
-      kind: "lookup",
-      name: "read_section",
-      content: JSON.stringify({
-        asked: { document: "claims_manual", number: 7 },
-        found: {
-          document: "claims_manual",
-          number: 7,
-          title: "Interpretation notes",
-          text: "A loss caused by a wild animal is an accident.",
-        },
-      }),
-    },
-  ]) {
-    await addStep(request, "CLM-1006", step);
-  }
-  await expect(read.getByRole("listitem")).toHaveText([
-    "Claims manual, 7. Interpretation notes",
+  });
+  await expect(used.getByRole("listitem")).toHaveText([
+    "7. Interpretation notes",
+    "Unattended",
   ]);
-  const taken = page.getByRole("list", { name: "Steps" });
-  await expect(taken).toContainText("Searched the documents for 'wild animal'");
-  await expect(taken).toContainText("Read the claims manual, section 7");
+  await expect(used).toContainText("Owner: Head of claims operations.");
+
+  const refused = await recordDecision(request, "CLM-1006", "approve", 300);
+  expect(refused.status()).toBe(422);
+  const { detail } = (await refused.json()) as { detail: string };
+  await add("refusal", "record_decision", { detail, refused_by: "app" });
+  await add("tool_call", "record_decision", { decision: "approve" });
+  await decide(request, "CLM-1006", "approve", 300);
+
+  const steps = page.getByRole("list", { name: "Steps" });
+  await expect(steps.getByRole("listitem")).toHaveCount(6);
+  await expect(steps).toContainText("Read the Claims manual, section 7");
+  await expect(steps).toContainText("Looked up 'Unattended'");
+  await expect(steps.getByRole("listitem").nth(4)).toContainText(
+    "Claims manual section 14: an approval needs a calculation of its payout",
+  );
+  await expect(steps.getByRole("listitem").nth(5)).toContainText(
+    "Recorded the decision",
+  );
+  const decision = page.getByRole("region", { name: "The agent's decision" });
+  await expect(decision).toContainText("UnderCover Agent, version 1");
+  await expect(decision.locator("tfoot")).toContainText("$300.00");
+  expect((await pay(request, "CLM-1006", 300)).ok()).toBe(true);
+  await expect(decision).toContainText("Paid $300.00");
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect(await page.evaluate(faintText)).toEqual([]);
+  }
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(1280);
 });
 
 test("a handler signs off a held payment, which pays it", async ({
