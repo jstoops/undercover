@@ -5,7 +5,7 @@ from typing import get_args
 
 import yaml
 
-from backend.models import Status
+from backend.models import Decision, DecisionKind, Status
 
 FILE = Path(__file__).parents[2] / "context" / "data_dictionary.yaml"
 
@@ -19,3 +19,11 @@ def claim_fields():
 
 def test_a_claims_statuses_are_the_dictionarys():
     assert list(get_args(Status)) == claim_fields()["status"]["values"]
+
+
+def test_a_decision_record_has_the_dictionarys_fields():
+    fields = claim_fields()
+    named = {name.removeprefix("decision.") for name in fields if "decision." in name}
+    # We keep a handler's sign-off beside the decision, which was made without it.
+    assert named - set(Decision.model_fields) == {"signed_off_by", "signed_off_at"}
+    assert list(get_args(DecisionKind)) == fields["decision.decision"]["values"]

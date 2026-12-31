@@ -5,6 +5,7 @@ from sqlalchemy import update
 from backend import agent_service
 from backend.db import engine
 from backend.tables import claims, steps, work
+from backend.tests.stubs import decide
 
 WHY = {"why": "The service was restarted"}
 RUN = {"agents": 3}
@@ -25,15 +26,7 @@ def start_work(client, claim_id, run_id):
 
 def settle(client, claim_id, decision, payout=0.0):
     start_claim(client, claim_id)
-    client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={
-            "decision": decision,
-            "payout": payout,
-            "reason": "The wording settles it.",
-            "section": "Section 5, Baggage and Personal Effects",
-        },
-    )
+    decide(client, claim_id, decision, payout)
 
 
 def current(client):

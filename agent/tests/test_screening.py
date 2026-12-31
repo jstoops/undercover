@@ -44,6 +44,7 @@ def test_a_flagged_claim_is_referred_and_the_agents_model_never_sees_it(backend)
         "payout": 0,
         "reason": REASON,
         "section": "Security check",
+        "decided_by": "Security check",
     }
     assert record["decision"] | referral == record["decision"]
     first, *others = steps(backend)

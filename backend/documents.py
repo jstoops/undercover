@@ -19,6 +19,12 @@ TITLES: dict[Document, str] = {
 HEADING = re.compile(r"^## (\d+\. .+)$", re.MULTILINE)
 
 
+def version_in_force(db: Connection, document: Document) -> str:
+    """Return a document's version, which a decision made under it records."""
+    version = select(documents.c.version).where(documents.c.document == document)
+    return db.execute(version).scalar_one()
+
+
 def contents(db: Connection) -> str:
     """List the numbered sections of both documents, without their text."""
     rows = db.execute(select(documents.c.document, documents.c.text))

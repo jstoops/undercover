@@ -59,12 +59,35 @@ export async function startClaim(request: APIRequestContext, claimId: string) {
   );
 }
 
+/** Work out a payout of one expense, and return what it comes to. */
+async function calculate(
+  request: APIRequestContext,
+  claimId: string,
+  amount: number,
+) {
+  const line = { description: "The claim", amount, kind: "expense" };
+  const worked = await request.post(`/api/claims/${claimId}/payout`, {
+    headers: AS_AGENT,
+    data: {
+      benefit: "emergency_medical",
+      lines: [{ ...line, quantity: 1, nights: 0, hours: 0 }],
+      paid_by_others: 0,
+    },
+  });
+  return ((await worked.json()) as { payout: number }).payout;
+}
+
+/** Record a decision; an approval first has the payout worked out, as it must. */
 export async function decide(
   request: APIRequestContext,
   claimId: string,
   decision: string,
   payout: number,
 ) {
+  if (decision === "approve") {
+    const deductible = payout - (await calculate(request, claimId, payout));
+    await calculate(request, claimId, payout + deductible);
+  }
   await ok(
     request.post(`/api/claims/${claimId}/decision`, {
       headers: AS_AGENT,
@@ -74,6 +97,7 @@ export async function decide(
         reason:
           "The wording covers the claim. The receipts support the amount.",
         section: "Section 5, Baggage and Personal Effects",
+        decided_by: "UnderCover Agent, version 1",
       },
     }),
   );

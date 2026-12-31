@@ -60,7 +60,7 @@ MODEL_RETRIES = 3
 BACKEND_RETRIES = 2
 RETRY_DELAY = 1.0
 MODEL_CALL_LIMIT = 30
-SECURITY_CHECK = "Security check"  # The section on a decision that the check made.
+SECURITY_CHECK = "Security check"  # Who made the check's decisions, and on what.
 MAX_CONNECTIONS = 4
 # Letting go of idle connections avoids a dead one without a check on every use.
 IDLE_SECONDS = 60
@@ -181,6 +181,7 @@ def refer(state: ClaimState, config: RunnableConfig) -> None:
         "payout": 0.0,
         "reason": state["instructions_found"],
         "section": SECURITY_CHECK,
+        "decided_by": SECURITY_CHECK,
     }
     record(state, config, "tool_call", "record_decision", json.dumps(decision))
     decided = tools.claim_text(api.record_decision(state["claim_id"], **decision))

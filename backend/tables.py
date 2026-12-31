@@ -198,6 +198,15 @@ improver_calls = Table(
     Column("cost", Float, nullable=False),
 )
 
+calculations = Table(
+    "calculations",
+    metadata,
+    Column("calculation_id", Integer, primary_key=True),
+    Column("thread_id", String, nullable=False, index=True),
+    Column("lines", JSON, nullable=False),
+    Column("payout", MONEY, nullable=False),
+)
+
 decisions = Table(
     "decisions",
     metadata,
@@ -206,6 +215,9 @@ decisions = Table(
     Column("payout", MONEY, nullable=False),
     Column("reason", String, nullable=False),
     Column("section", String, nullable=False),
+    Column("calculation", JSON(none_as_null=True)),
+    Column("decided_by", String, nullable=False),
+    Column("manual_version", String, nullable=False),
     Column("approval_limit", MONEY, nullable=False),
     Column("held_for", String),
     Column("decided_at", String, nullable=False),

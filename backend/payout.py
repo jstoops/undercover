@@ -9,13 +9,21 @@ from math import ceil, inf
 from typing import Any, Self
 
 from fastapi import APIRouter
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, insert, select
 
 from backend.auth import AGENT_ONLY
-from backend.db import StatementDb, found, read_json
-from backend.models import Benefit, Line, Payout, PayoutInput, PayoutStep, Policy
+from backend.db import StatementDb, found, one, read_json
+from backend.models import (
+    Benefit,
+    Calculation,
+    Line,
+    Payout,
+    PayoutInput,
+    PayoutStep,
+    Policy,
+)
 from backend.settings import current_settings
-from backend.tables import claims, payout_rules, policies
+from backend.tables import calculations, claims, payout_rules, policies
 
 COMPANY = read_json("company.json")
 
@@ -148,11 +156,24 @@ def work_out_payout(
     )
 
 
+def latest_calculation(db: Connection, thread_id: str | None) -> Calculation | None:
+    """Return the last calculation made on a thread, which is one try at a claim."""
+    made = select(calculations).where(calculations.c.thread_id == thread_id)
+    row = one(db, made.order_by(calculations.c.calculation_id.desc()).limit(1))
+    return Calculation.model_validate(dict(row)) if row else None
+
+
 @agent_routes.post("/claims/{claim_id}/payout", operation_id="calculate_payout")
 def calculate_payout(claim_id: str, claimed: PayoutInput, db: StatementDb) -> Payout:
-    """Work out the payout on an approved claim with UnderCover's payout rules."""
+    """Work out the payout on an approved claim, and keep it for the claim's record."""
     limit = current_settings(db).approval_limit
-    query = select(policies).join(claims, claims.c.policy_id == policies.c.policy_id)
+    query = select(policies, claims.c.thread_id).join(
+        claims, claims.c.policy_id == policies.c.policy_id
+    )
     held = found(db, query.where(claims.c.claim_id == claim_id), f"Claim {claim_id}")
     policy = Policy.model_validate(dict(held))
-    return work_out_payout(policy, claimed, PayoutRules.load(db), limit)
+    result = work_out_payout(policy, claimed, PayoutRules.load(db), limit)
+    if thread_id := held["thread_id"]:
+        made = {"lines": result.model_dump()["calculation"], "payout": result.payout}
+        db.execute(insert(calculations).values(thread_id=thread_id, **made))
+    return result

@@ -2,9 +2,12 @@
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from sqlalchemy import insert, select
 
 from agent import api
 from agent.tests.stubs import calls, claim_agent, decision, script, work_claim
+from backend.db import engine
+from backend.tables import versions
 
 
 @pytest.fixture
@@ -88,6 +91,17 @@ def test_a_step_the_backend_saved_is_not_done_twice(backend, saver, monkeypatch,
     assert after["status"] == "decided"
     assert after["decision"] == before["decision"]
     assert after["payment"]["amount"] == 420
+
+
+def test_a_claim_carried_on_keeps_the_version_that_decided_it(backend, saver):
+    stop("CLM-1001", saver, look("CLM-1001"))
+    with engine().begin() as db:
+        [first] = db.execute(select(versions)).mappings()
+        db.execute(insert(versions).values({**first, "version": 2}))
+    assert api.get_configuration()["version"] == 2
+    work_claim("CLM-1001", claim_agent(script(decide("CLM-1001")), saver))
+    made_by = claim(backend, "CLM-1001")["decision"]["decided_by"]
+    assert made_by == "UnderCover Agent, version 1"
 
 
 def test_a_claim_stopped_before_its_first_step_starts_on_its_thread(backend, saver):

@@ -262,15 +262,15 @@ A commit of its own, after the evaluation above, so that no phase's diff is mixe
 
 **Success criteria**
 
-- [ ] Each of these gets a 422 that names section 14 and what is missing, the same for a claim that doesn't exist: a blank reason, section or maker, an approval of nothing, and a decline or a referral that pays
-- [ ] An approval with no calculation, with one from an earlier attempt, and with a payout a cent away from it are each refused with a 422 that names section 14. A second calculation replaces the first
-- [ ] A complete approval holds its lines, its payout, its maker and manual version 2026.2. A decline and a referral hold no calculation
-- [ ] The security check's referral is made by "Security check"
-- [ ] A model whose approval is refused sees the reason, calculates and records it, and the claim is paid
-- [ ] A claim stopped after its decision and carried on under a newer version keeps one decision, with its first maker
-- [ ] A sign-off still adds who and when
-- [ ] The payouts that existing tests expect haven't changed
-- [ ] `npm run check` passes
+- [x] Each of these gets a 422 that names section 14 and what is missing, the same for a claim that doesn't exist: a blank reason, section or maker, an approval of nothing, and a decline or a referral that pays
+- [x] An approval with no calculation, with one from an earlier attempt, and with a payout a cent away from it are each refused with a 422 that names section 14. A second calculation replaces the first
+- [x] A complete approval holds its lines, its payout, its maker and manual version 2026.2. A decline and a referral hold no calculation
+- [x] The security check's referral is made by "Security check"
+- [x] A model whose approval is refused sees the reason, calculates and records it, and the claim is paid
+- [x] A claim stopped after its decision and carried on under a newer version keeps one decision, with its first maker
+- [x] A sign-off still adds who and when
+- [x] The payouts that existing tests expect haven't changed
+- [x] `npm run check` passes
 
 ## Phase 4: Memory of each customer
 

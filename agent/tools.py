@@ -183,6 +183,7 @@ def record_decision(
         "payout": payout,
         "reason": reason,
         "section": section,
+        "decided_by": f"UnderCover Agent, version {runtime.state['version']}",
     }
     return claim_text(runtime.context.route.call_app("record_decision", asked))
 

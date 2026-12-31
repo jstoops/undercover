@@ -15,6 +15,7 @@ from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent import harness
+from backend.tests.stubs import calculated
 
 REASON = "The delay was over the waiting period. The receipts total $420.00."
 
@@ -47,13 +48,25 @@ def screening(found, reason="The claim describes a loss."):
 class Checks(BaseChatModel):
     """Answers the security check, which is all that asks for structured output.
 
-    An answer is the model's text or an error to raise. With none scripted, every
-    claim passes, at no cost.
+    It also has a calculation on file for each approval, unless told not to, so that a
+    script can go straight to its decision. An answer is the model's text or an error
+    to raise. With none scripted, every claim passes, at no cost.
     """
 
+    calculates: bool = True
     screenings: list[Any] = []
     checked: list[Any] = []
     check_cost: float = 0
+
+    def ready(self, messages, result):
+        """Keep the calculation an approval needs, and meter the reply."""
+        for generation in result.generations:
+            for call in generation.message.tool_calls:
+                asked = call["args"]
+                if self.calculates and asked.get("decision") == "approve":
+                    [claim_id] = re.findall(r"CLM-\d+", messages[1].text)
+                    calculated(claim_id, asked["payout"])
+        return metered(result)
 
     def with_structured_output(self, schema, **kwargs):
         def answer(messages):
@@ -83,7 +96,7 @@ class StubModel(Checks, GenericFakeChatModel):
         self.seen.append(messages)
         if self.errors:
             raise self.errors.pop(0)
-        return metered(super()._generate(messages, *args, **kwargs))
+        return self.ready(messages, super()._generate(messages, *args, **kwargs))
 
 
 def script(*replies, errors=(), **checks):
@@ -164,4 +177,5 @@ class ClaimStub(Checks):
             if isinstance(action, Exception):
                 raise action
             reply = calls("record_decision", decision(*action), "decide")
-        return metered(ChatResult(generations=[ChatGeneration(message=reply)]))
+        generation = ChatGeneration(message=reply)
+        return self.ready(messages, ChatResult(generations=[generation]))

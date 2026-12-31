@@ -172,24 +172,9 @@ def fail_claim(claim_id: str, thread_id: str, reason: str) -> Json:
     return call("POST", f"/claims/{claim_id}/failure", failure)
 
 
-def record_decision(
-    claim_id: str,
-    decision: DecisionKind,
-    payout: float,
-    reason: str,
-    section: str,
-) -> Json:
-    """Record the decision on a claim in progress."""
-    return call(
-        "POST",
-        f"/claims/{claim_id}/decision",
-        {
-            "decision": decision,
-            "payout": payout,
-            "reason": reason,
-            "section": section,
-        },
-    )
+def record_decision(claim_id: str, **record: str | float) -> Json:
+    """Record a decision on a claim: its payout, reason, section and who made it."""
+    return call("POST", f"/claims/{claim_id}/decision", record)
 
 
 def pay_claim(claim_id: str, amount: float) -> Json:

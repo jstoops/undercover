@@ -17,7 +17,9 @@ from sqlalchemy import (
 
 from backend.auth import AGENT_ONLY, AGENT_OR_HANDLER, HANDLER_ONLY, Senior
 from backend.db import Db, StatementDb, found, now, one
+from backend.documents import version_in_force
 from backend.models import (
+    RECORDS,
     Claim,
     ClaimSummary,
     Decision,
@@ -29,7 +31,7 @@ from backend.models import (
     Step,
     StepInput,
 )
-from backend.payout import needs_sign_off
+from backend.payout import latest_calculation, needs_sign_off
 from backend.settings import current_settings
 from backend.spending import why_no_claim
 from backend.tables import (
@@ -223,15 +225,23 @@ def fail_claim(claim_id: str, failure: FailureInput, db: Db) -> Claim:
 def record_decision(claim_id: str, decision: DecisionInput, db: Db) -> Claim:
     """Record the decision on a claim in progress; repeating it changes nothing."""
     payout = round(decision.payout, 2)
-    values = {**decision.model_dump(), "payout": payout}
+    values = {**decision.model_dump(exclude={"decided_by"}), "payout": payout}
     with db.begin():
         claim = lock_claim(db, claim_id)
         if claim.decision and claim.decision.model_dump(include=set(values)) == values:
             return claim
         require_undecided(claim)
         limit = current_settings(db).approval_limit
-        decided = insert(decisions).values(claim_id=claim_id, decided_at=now())
-        db.execute(decided.values(approval_limit=limit, **values))
+        record = {
+            **values,
+            "claim_id": claim_id,
+            "calculation": calculation_behind(db, claim, decision),
+            "decided_by": decision.decided_by,
+            "decided_at": now(),
+            "manual_version": version_in_force(db, "claims_manual"),
+            "approval_limit": limit,
+        }
+        db.execute(insert(decisions).values(record))
         if decision.decision != "approve":
             set_status(db, claim_id, "decided")
         elif needs_sign_off(payout, limit):
@@ -248,6 +258,26 @@ def require_undecided(claim: Claim) -> None:
             f" {money(claim.decision.payout)}, and a decision is final",
         )
     require_status(claim, "in_progress")
+
+
+def calculation_behind(
+    db: Connection, claim: Claim, decision: DecisionInput
+) -> dict[str, Any] | None:
+    """Return this try's calculation of an approval's payout, or refuse the approval."""
+    if decision.decision != "approve":
+        return None
+    made = latest_calculation(db, claim.thread_id)
+    if made is None:
+        raise HTTPException(
+            422, f"{RECORDS}: an approval needs a calculation of its payout"
+        )
+    if cents(made.payout) != cents(decision.payout):
+        raise HTTPException(
+            422,
+            f"{RECORDS}: the payout of {money(decision.payout)} isn't the"
+            f" calculation's, which is {money(made.payout)}",
+        )
+    return made.model_dump()
 
 
 def approval(claim: Claim) -> Decision:

@@ -146,8 +146,31 @@ def test_a_refused_decision_goes_back_to_the_model(backend):
     )
     assert work("CLM-1001", model) == "CLM-1001: approve $420.00, paid"
     refusal = model.seen[1][-1].text
-    assert "An approval needs a payout above zero" in refusal
+    assert "Claims manual section 14: an approval needs a payout" in refusal
     assert steps(backend, "CLM-1001")[1]["content"] == refusal
+
+
+def test_an_approval_with_no_calculation_is_put_right(backend):
+    line = {"description": "Taxi", "amount": 80, "kind": "expense"}
+    delay = {"benefit": "trip_delay", "lines": [line]}
+    model = script(
+        calls("record_decision", decision("approve", 80), "1"),
+        calls("calculate_payout", delay, "2"),
+        calls("record_decision", decision("approve", 80), "3"),
+        calculates=False,
+    )
+    assert work("CLM-1001", model) == "CLM-1001: approve $80.00, paid"
+    assert json.loads(model.seen[1][-1].text) == {
+        "detail": "Claims manual section 14: an approval needs a calculation of its"
+        " payout",
+        "refused_by": "app",
+    }
+    record = claim(backend, "CLM-1001")["decision"]
+    assert record["decided_by"] == "UnderCover Agent, version 1"
+    assert record["calculation"] == {
+        "lines": [{"step": "Taxi", "amount": 80}],
+        "payout": 80,
+    }
 
 
 def test_bad_arguments_go_back_to_the_model(backend):

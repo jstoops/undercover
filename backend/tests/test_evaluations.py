@@ -5,6 +5,7 @@ import pytest
 
 from backend import agent_service
 from backend.db import DATA
+from backend.tests import stubs
 
 WHY = {"why": "The service was restarted"}
 RUN = {"agents": 5}
@@ -29,16 +30,7 @@ def details(client, run_id=1):
 
 def decide(client, claim_id, decision, payout=0.0):
     client.post(f"/api/claims/{claim_id}/start", json={"thread_id": "t1"})
-    answer = client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={
-            "decision": decision,
-            "payout": payout,
-            "reason": "The wording settles it.",
-            "section": "Section 5, Baggage and Personal Effects",
-        },
-    )
-    assert answer.status_code == 200
+    assert stubs.decide(client, claim_id, decision, payout).status_code == 200
 
 
 def spend(client, claim_id, cost, run_id=1):

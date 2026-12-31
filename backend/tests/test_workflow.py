@@ -5,23 +5,11 @@ from sqlalchemy import func, select, update
 
 from backend.db import engine
 from backend.tables import payments
-from backend.tests.stubs import MARCUS, sign_in
+from backend.tests.stubs import MARCUS, decide, sign_in
 
 
 def start(client, claim_id):
     return client.post(f"/api/claims/{claim_id}/start", json={"thread_id": "t1"})
-
-
-def decide(client, claim_id, decision, payout):
-    return client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={
-            "decision": decision,
-            "payout": payout,
-            "reason": "The wording covers it.",
-            "section": "Section 3, Trip Delay",
-        },
-    )
 
 
 def pay(client, claim_id, amount):

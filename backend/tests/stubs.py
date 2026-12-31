@@ -1,4 +1,4 @@
-"""Stands in for Supabase Auth and the judge in the tests, which reach neither."""
+"""What the tests share: decisions, and stand-ins for Supabase Auth and the judge."""
 
 import json
 from datetime import UTC, datetime, timedelta
@@ -8,6 +8,10 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import ec
 from jwt.algorithms import ECAlgorithm
 from openrouter import OpenRouter
+from sqlalchemy import insert, select
+
+from backend.db import engine
+from backend.tables import calculations, claims
 
 SUPABASE_URL = "https://project.supabase.test"
 KEY_ID = "test-key"
@@ -63,3 +67,27 @@ def judge(answer):
     """The judge's client, on a stub endpoint that answers each request."""
     transport = httpx.MockTransport(answer)
     return OpenRouter(api_key="test-key", client=httpx.Client(transport=transport))
+
+
+def calculated(claim_id, payout):
+    """Keep a calculation of a payout for a claim's try, as calculate_payout does."""
+    lines = [{"step": "What the claim comes to", "amount": payout}]
+    thread = select(claims.c.thread_id).where(claims.c.claim_id == claim_id)
+    with engine().begin() as db:
+        if thread_id := db.execute(thread).scalar():
+            made = {"thread_id": thread_id, "lines": lines, "payout": payout}
+            db.execute(insert(calculations).values(made))
+
+
+def decide(client, claim_id, decision, payout=0.0, **changed):
+    """Record a decision as the agent does, with an approval's payout worked out."""
+    if decision == "approve":
+        calculated(claim_id, payout)
+    record = {
+        "decision": decision,
+        "payout": payout,
+        "reason": "The wording settles it.",
+        "section": "Section 5, Baggage and Personal Effects",
+        "decided_by": "UnderCover Agent, version 1",
+    }
+    return client.post(f"/api/claims/{claim_id}/decision", json=record | changed)

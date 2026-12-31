@@ -40,19 +40,36 @@ LineKind = Literal[
     "item", "electronics", "cash", "expense", "hotel", "meals_without_receipts"
 ]
 
+# Where the claims manual says what a decision record holds.
+RECORDS = "Claims manual section 14"
+
 
 class DecisionInput(BaseModel):
+    """A decision record, as far as whoever made the decision fills it in.
+
+    Its rules aren't in the schema, where the Gateway would refuse a record itself
+    and the agent wouldn't see what is missing.
+    """
+
     decision: DecisionKind
-    payout: float = Field(ge=0)
-    reason: str = Field(min_length=1)
-    section: str = Field(min_length=1)
+    payout: float
+    reason: str
+    section: str
+    decided_by: str
 
     @model_validator(mode="after")
-    def payout_fits_decision(self) -> Self:
+    def is_complete(self) -> Self:
+        wrong = [
+            f"{name} is blank"
+            for name in ("reason", "section", "decided_by")
+            if not getattr(self, name).strip()
+        ]
         if self.decision == "approve" and self.payout <= 0:
-            raise ValueError("An approval needs a payout above zero")
+            wrong.append("an approval needs a payout above zero")
         if self.decision != "approve" and self.payout != 0:
-            raise ValueError("A decline or a referral has a payout of zero")
+            wrong.append("a decline or a referral has a payout of zero")
+        if wrong:
+            raise ValueError(f"{RECORDS}: {'; '.join(wrong)}")
         return self
 
 
@@ -222,11 +239,19 @@ class ClaimDocument(BaseModel):
     content: str
 
 
+class Calculation(BaseModel):
+    lines: list[PayoutStep]
+    payout: float
+
+
 class Decision(BaseModel):
     decision: DecisionKind
     payout: float
-    reason: str
+    calculation: Calculation | None
     section: str
+    reason: str
+    decided_by: str
+    manual_version: str
     approval_limit: float
     held_for: Literal["gateway"] | None
     decided_at: str
