@@ -11,9 +11,15 @@ export const STATUSES = [
 export type Status = (typeof STATUSES)[number];
 export type DecisionKind = "approve" | "decline" | "refer";
 export type StepKind =
-  "tool_call" | "tool_result" | "reply" | "error" | "check" | "refusal";
+  | "tool_call"
+  | "tool_result"
+  | "reply"
+  | "error"
+  | "check"
+  | "lookup"
+  | "refusal";
 /** What refused something the agent asked for. */
-export type RefusedBy = "app" | "gateway" | "tools";
+export type RefusedBy = "app" | "context" | "gateway" | "tools";
 
 export interface ClaimSummary {
   claim_id: string;

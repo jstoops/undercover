@@ -15,7 +15,7 @@ from mcp.shared.exceptions import McpError
 from agent import api, mcp_calls
 
 SERVICE = "bedrock-agentcore"
-APP = "undercover-app"
+APP, CONTEXT = "undercover-app", "undercover-context"
 # How the Gateway words an answer from the app that isn't a success.
 APP_ERROR = re.compile(r"API request failed with status: (\d+) - (.*)", re.DOTALL)
 POLICY_REFUSAL = "Tool Execution Denied"
@@ -80,6 +80,15 @@ class Gateway:
             raise api.Refused(api.refusal_text(json.loads(said[2])))
         raise RuntimeError(f"The Gateway couldn't call {operation}: {answer.text}")
 
+    def call_context(self, tool: str, arguments: api.Json) -> api.Json:
+        """Call one of the context layer's tools and return its answer."""
+        answer = self.call(self.context_name(tool), arguments)
+        return mcp_calls.context_answer(answer, tool)
+
     def app_name(self, operation: str) -> str:
         """Return an operation's name, which starts with its target's."""
         return f"{APP}___{operation}"
+
+    def context_name(self, tool: str) -> str:
+        """Return a context layer tool's name, which starts with its target's."""
+        return f"{CONTEXT}___{tool}"

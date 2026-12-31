@@ -67,7 +67,9 @@ function StepItem({ step }: Readonly<{ step: Step }>) {
       {step.kind === "error" && (
         <p className="step-error">Failed: {step.content}</p>
       )}
-      {(step.kind === "tool_call" || step.kind === "tool_result") && (
+      {(step.kind === "tool_call" ||
+        step.kind === "tool_result" ||
+        step.kind === "lookup") && (
         <details>
           <summary>
             {step.kind === "tool_call"

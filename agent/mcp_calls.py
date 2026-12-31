@@ -1,5 +1,6 @@
 """Calling one tool on an MCP server, from the synchronous agent."""
 
+import json
 from dataclasses import dataclass
 
 import httpx
@@ -62,3 +63,12 @@ def call_tool(url: str, name: str, arguments: api.Json, auth: httpx.Auth) -> Ans
         raise result
     blocks = [block.text for block in result.content if isinstance(block, TextContent)]
     return Answer(text="".join(blocks), failed=result.isError)
+
+
+def context_answer(answer: Answer, tool: str) -> api.Json:
+    """Read the context layer's answer, or raise its refusal, on either route."""
+    if answer.failed:
+        # The server's framework puts this before the reason.
+        prefix = f"Error executing tool {tool}: "
+        raise api.ContextRefused(answer.text.removeprefix(prefix))
+    return json.loads(answer.text)

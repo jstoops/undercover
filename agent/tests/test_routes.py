@@ -36,6 +36,22 @@ def whole_claim():
     )
 
 
+def lookups():
+    """A script that uses each of the context layer's tools, one refused."""
+    asked = [
+        ("lookup_term", {"term": "UNATTENDED"}),
+        ("describe_fields", {"record": "claim"}),
+        ("get_plan", {"plan": "premium"}),
+        ("get_claim_rules", {}),
+        ("search_reference_data", {"query": "Lisbon strike"}),
+        ("search_documents", {"query": "wild animal"}),
+        ("read_section", {"document": "claims_manual", "number": 7}),
+        ("read_section", {"document": "claims_manual", "number": 15}),
+    ]
+    replies = [calls(name, args, str(n)) for n, (name, args) in enumerate(asked)]
+    return script(*replies, calls("record_decision", decision("decline", 0), "d"))
+
+
 def approve(payout):
     return script(calls("record_decision", decision("approve", payout), "1"))
 
@@ -99,15 +115,51 @@ def test_both_routes_tell_the_model_the_same(gateway, backend, monkeypatch):
     assert ours["4"] == theirs["4"]
     assert ours["5"] == theirs["5"]
     assert json.loads(ours["5"])["refused_by"] == "app"
+    direct_route = Direct(routes.LAPTOP)
     # The two worked different claims, so compare what each route reads on one.
     for operation, asked in (
         ("get_claim", {"claim_id": "CLM-1003"}),
         ("get_policy", {"policy_id": "POL-2001"}),
         ("get_claim_history", {"customer_id": "CUS-3001"}),
     ):
-        assert Direct().call_app(operation, asked) == gateway_route.call_app(
+        assert direct_route.call_app(operation, asked) == gateway_route.call_app(
             operation, asked
         )
+
+
+def test_the_context_layer_answers_the_same_on_both_routes(
+    gateway, context_layer, backend, monkeypatch
+):
+    signed, direct = lookups(), lookups()
+    work_claim("CLM-1001", claim_agent(signed))
+    assert [name for name, _ in gateway.calls[:-1]] == [
+        f"undercover-context___{call['name']}"
+        for message in signed.seen[-1]
+        for call in getattr(message, "tool_calls", [])
+    ]
+    monkeypatch.delenv("UNDERCOVER_GATEWAY_URL")
+    work_claim("CLM-1002", claim_agent(direct))
+    assert answers(direct) == answers(signed)
+    assert json.loads(answers(direct)["7"]) == {
+        "detail": "Section 15 of the claims manual not found",
+        "refused_by": "context",
+    }
+    for claim_id, target in (("CLM-1001", "undercover-context___"), ("CLM-1002", "")):
+        taken = steps(backend, claim_id)
+        found = [step for step in taken if step["kind"] == "lookup"]
+        assert len(found) == 7
+        assert found[0]["name"] == f"{target}lookup_term"
+        content = json.loads(found[0]["content"])
+        assert content["asked"] == {"term": "UNATTENDED"}
+        assert content["found"]["sources"][0]["file"] == "glossary.yaml"
+        [refusal] = [step for step in taken if step["kind"] == "refusal"]
+        assert refusal["name"] == f"{target}read_section"
+
+
+def test_a_context_layer_that_is_away_is_tried_again(backend, monkeypatch):
+    monkeypatch.setenv("UNDERCOVER_CONTEXT", "http://127.0.0.1:1/mcp")
+    with pytest.raises(httpx.ConnectError):
+        routes.choose().call_context("get_claim_rules", {})
 
 
 @pytest.mark.parametrize("on", ["direct", "gateway"])

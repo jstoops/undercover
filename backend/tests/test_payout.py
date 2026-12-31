@@ -1,7 +1,15 @@
 import pytest
 
+from backend.db import engine
 from backend.models import Line, PayoutInput, Policy, Trip
-from backend.payout import work_out_payout
+from backend.payout import PayoutRules, work_out_payout
+
+
+@pytest.fixture
+def rules(client):
+    """The plans that seeding loaded."""
+    with engine().connect() as db:
+        return PayoutRules.load(db)
 
 
 def policy(plan="premium", travelers=1, add_ons=(), trip_cost=3000):
@@ -36,11 +44,11 @@ def line(kind, amount, quantity=1, nights=0, hours=0):
     )
 
 
-def payout(held, benefit, *lines, paid_by_others=0):
+def payout(rules, held, benefit, *lines, paid_by_others=0):
     claimed = PayoutInput(
         benefit=benefit, lines=list(lines), paid_by_others=paid_by_others
     )
-    return work_out_payout(held, claimed, 1000).payout
+    return work_out_payout(held, claimed, rules, 1000).payout
 
 
 @pytest.mark.parametrize(
@@ -81,17 +89,18 @@ def payout(held, benefit, *lines, paid_by_others=0):
         ),
     ],
 )
-def test_the_rules(held, benefit, lines, expected):
-    assert payout(held, benefit, *lines) == expected
+def test_the_rules(rules, held, benefit, lines, expected):
+    assert payout(rules, held, benefit, *lines) == expected
 
 
-def test_what_others_paid_comes_off_before_the_deductible_and_the_maximum():
+def test_what_others_paid_comes_off_before_the_deductible_and_the_maximum(rules):
     lines = [line("item", 1800, quantity=6)]
-    assert payout(policy(), "baggage", *lines, paid_by_others=350) == 1400
+    assert payout(rules, policy(), "baggage", *lines, paid_by_others=350) == 1400
 
 
-def test_a_payout_is_never_below_zero():
-    assert payout(policy(), "baggage", line("item", 100), paid_by_others=250) == 0
+def test_a_payout_is_never_below_zero(rules):
+    small = line("item", 100)
+    assert payout(rules, policy(), "baggage", small, paid_by_others=250) == 0
 
 
 def post(client, claim_id, amount, **missing):

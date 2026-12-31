@@ -1,9 +1,11 @@
+import asyncio
 import json
 
 import httpx
 import pytest
 from langchain_core.exceptions import ModelAPIError
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent import api, harness, tools
@@ -18,6 +20,7 @@ from agent.tests.stubs import (
     work_claim,
 )
 from backend import models
+from context import server
 
 PROVIDER_ERROR = ModelAPIError("The model provider is busy")
 
@@ -292,7 +295,7 @@ def test_an_error_while_paying_leaves_the_payment_to_the_next_run(backend, monke
     assert line == "CLM-1001: approve $420.00, paid"
 
 
-def test_records_the_sections_it_reads(backend):
+def test_records_the_sections_it_reads(backend, context_layer):
     model = script(
         calls("search_documents", {"query": "wild animal"}, "1"),
         calls("read_section", {"document": "claims_manual", "number": 7}, "2"),
@@ -302,18 +305,28 @@ def test_records_the_sections_it_reads(backend):
     recorded = steps(backend, "CLM-1020")
     assert [(s["kind"], s["name"]) for s in recorded[:5]] == [
         ("tool_call", "search_documents"),
-        ("tool_result", "search_documents"),
+        ("lookup", "search_documents"),
         ("tool_call", "read_section"),
-        ("tool_result", "read_section"),
+        ("lookup", "read_section"),
         ("reply", ""),
     ]
-    [found] = json.loads(recorded[1]["content"])
+    looked_up = json.loads(recorded[1]["content"])
+    assert looked_up["asked"] == {"query": "wild animal"}
+    [found] = looked_up["found"]["sections"]
     assert (found["document"], found["number"]) == ("claims_manual", 7)
     assert json.loads(recorded[2]["content"]) == {
         "document": "claims_manual",
         "number": 7,
     }
-    section = json.loads(recorded[3]["content"])
+    section = json.loads(recorded[3]["content"])["found"]
+    assert section["sources"] == [
+        {
+            "file": "claims_manual.md",
+            "system": "Claims operations",
+            "owner": "Head of claims operations",
+            "reviewed": "2026-09-01",
+        }
+    ]
     assert section["title"] == "Interpretation notes"
     assert "Monkeys, gulls, bears" in section["text"]
 
@@ -340,10 +353,37 @@ def test_the_tools_and_what_the_model_gives_them():
         "get_claim": set(),
         "get_policy": set(),
         "get_claim_history": set(),
+        "lookup_term": {"term"},
+        "describe_fields": {"record"},
+        "get_plan": {"plan"},
+        "get_claim_rules": set(),
+        "search_reference_data": {"query"},
         "search_documents": {"query"},
         "read_section": {"document", "number"},
         "calculate_payout": {"benefit", "lines", "paid_by_others"},
         "record_decision": {"decision", "payout", "reason", "section"},
+    }
+
+
+def test_the_lookups_are_the_context_layers_own_tools():
+    listed = asyncio.run(server.build_server(None).list_tools())
+    theirs = {t.name: (t.description, inputs(t.inputSchema)) for t in listed}
+    ours = {
+        t.name: (
+            t.description,
+            inputs(convert_to_openai_tool(t)["function"]["parameters"]),
+        )
+        for t in tools.CONTEXT_TOOLS
+    }
+    assert ours == theirs
+
+
+def inputs(schema):
+    """What the model may give for each input of a tool."""
+    return {
+        name: (given["type"], given.get("enum"))
+        for name, given in schema["properties"].items()
+        if name != "runtime"
     }
 
 
@@ -354,15 +394,18 @@ def test_the_model_cannot_decide_another_claim(backend):
     assert claim(backend, "CLM-1002")["status"] == "waiting"
 
 
-def test_a_search_that_finds_nothing_says_so(backend):
+def test_a_search_that_finds_nothing_says_so(backend, context_layer):
     model = script(
         calls("search_documents", {"query": "zeppelin"}, "1"),
         calls("search_documents", {"query": ""}, "2"),
         calls("record_decision", decision("decline", 0), "3"),
     )
     assert work("CLM-1001", model) == "CLM-1001: decline"
-    assert model.seen[1][-1].text == "[]"
-    assert "at least 1 character" in model.seen[2][-1].text
+    assert json.loads(model.seen[1][-1].text)["sections"] == []
+    assert json.loads(model.seen[2][-1].text) == {
+        "detail": "A search needs a word or phrase to look for",
+        "refused_by": "context",
+    }
 
 
 def test_the_payout_tool_offers_what_the_backend_takes():

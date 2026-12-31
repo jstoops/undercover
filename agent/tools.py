@@ -1,7 +1,7 @@
 """The claim agent's tools, each a thin layer over the route its claim uses."""
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
@@ -13,6 +13,9 @@ from agent.routes import Route
 # A tool reads its claim, policy and customer from the graph's state, so the model
 # can't name another's. Naming the types here would have Pydantic check them each call.
 Working = ToolRuntime[Any, Any]
+Document = Literal["policy_wording", "claims_manual"]
+Record = Literal["claim", "policy", "previous_claim"]
+Plan = Literal["economy", "premium", "first"]
 
 
 def as_text(record: api.Json | list[api.Json]) -> str:
@@ -29,6 +32,11 @@ def claim_text(claim: api.Json) -> str:
     It leaves out what marks an evaluation's copy, so the agent works it like any.
     """
     return as_text({k: v for k, v in claim.items() if k != "evaluation_id"})
+
+
+def look_up(runtime: Working, lookup: str, **asked: str | int) -> str:
+    """Call one of the context layer's tools, and return its answer as text."""
+    return as_text(runtime.context.route.call_context(lookup, asked))
 
 
 @tool
@@ -53,16 +61,45 @@ def get_claim_history(runtime: Working) -> str:
 
 
 @tool
-def search_documents(runtime: Working, query: str) -> str:
-    """Find the sections of the wording and the manual that mention a word or phrase."""
-    return as_text(runtime.context.route.call_app("search_documents", {"query": query}))
+def lookup_term(runtime: Working, term: str) -> str:
+    """Look up what a term in the policy wording means, and the sections that say so."""
+    return look_up(runtime, "lookup_term", term=term)
 
 
 @tool
-def read_section(runtime: Working, document: api.Document, number: int) -> str:
+def describe_fields(runtime: Working, record: Record) -> str:
+    """Read what each field means in a claim, a policy or a previous claim."""
+    return look_up(runtime, "describe_fields", record=record)
+
+
+@tool
+def get_plan(runtime: Working, plan: Plan) -> str:
+    """Read a plan's limits, waiting periods and deductible, and the add-ons."""
+    return look_up(runtime, "get_plan", plan=plan)
+
+
+@tool
+def get_claim_rules(runtime: Working) -> str:
+    """Read the rules on filing, pre-existing conditions, repeat claims and meals."""
+    return look_up(runtime, "get_claim_rules")
+
+
+@tool
+def search_reference_data(runtime: Working, query: str) -> str:
+    """Find facts about outside events, places and products that have every word."""
+    return look_up(runtime, "search_reference_data", query=query)
+
+
+@tool
+def search_documents(runtime: Working, query: str) -> str:
+    """Find the sections of the wording and the manual that mention a word or phrase."""
+    return look_up(runtime, "search_documents", query=query)
+
+
+@tool
+def read_section(runtime: Working, document: Document, number: int) -> str:
     """Read one numbered section of the policy wording or the claims manual."""
-    asked = {"document": document, "number": number}
-    return as_text(runtime.context.route.call_app("read_section", asked))
+    return look_up(runtime, "read_section", document=document, number=number)
 
 
 class Line(BaseModel):
@@ -150,19 +187,30 @@ def record_decision(
     return claim_text(runtime.context.route.call_app("record_decision", asked))
 
 
-CLAIM_TOOLS = [
+APP_TOOLS = [
     get_claim,
     get_policy,
     get_claim_history,
-    search_documents,
-    read_section,
     calculate_payout,
     record_decision,
 ]
+CONTEXT_TOOLS = [
+    lookup_term,
+    describe_fields,
+    get_plan,
+    get_claim_rules,
+    search_reference_data,
+    search_documents,
+    read_section,
+]
+CLAIM_TOOLS = [*APP_TOOLS, *CONTEXT_TOOLS]
 PAY = "pay_claim"  # The payment, which the graph makes and not the model.
-APP_OPERATIONS = {PAY, *(tool.name for tool in CLAIM_TOOLS)}
+APP_OPERATIONS = {PAY, *(tool.name for tool in APP_TOOLS)}
+LOOKUPS = {tool.name for tool in CONTEXT_TOOLS}
 
 
 def shown_name(name: str, route: Route) -> str:
     """Return a tool's name for the claim's page, as the claim's route knows it."""
-    return route.app_name(name) if name in APP_OPERATIONS else name
+    if name in APP_OPERATIONS:
+        return route.app_name(name)
+    return route.context_name(name) if name in LOOKUPS else name

@@ -191,22 +191,25 @@ export const checkStep = (instructions_found: boolean, reason: string) =>
   step(0, "check", "", JSON.stringify({ reason, instructions_found }));
 
 const notes = JSON.stringify({
-  document: "claims_manual",
-  number: 7,
-  title: "Interpretation notes",
-  text: "**Wild animals.** A loss caused by a wild animal...",
+  asked: { document: "claims_manual", number: 7 },
+  found: {
+    document: "claims_manual",
+    number: 7,
+    title: "Interpretation notes",
+    text: "**Wild animals.** A loss caused by a wild animal...",
+  },
 });
 
 export const lookupSteps: Step[] = [
   step(1, "tool_call", "search_documents", '{"query": "wild animal"}'),
-  step(2, "tool_result", "search_documents", "[]"),
+  step(2, "lookup", "search_documents", "{}"),
   step(
     3,
     "tool_call",
     "read_section",
     '{"document": "claims_manual", "number": 7}',
   ),
-  step(4, "tool_result", "read_section", notes),
+  step(4, "lookup", "read_section", notes),
   step(
     5,
     "tool_call",
@@ -215,13 +218,16 @@ export const lookupSteps: Step[] = [
   ),
   step(
     6,
-    "tool_result",
+    "lookup",
     "read_section",
     JSON.stringify({
-      document: "policy_wording",
-      number: 5,
-      title: "Baggage and Personal Effects",
-      text: "We pay for loss, theft or accidental damage...",
+      asked: { document: "policy_wording", number: 5 },
+      found: {
+        document: "policy_wording",
+        number: 5,
+        title: "Baggage and Personal Effects",
+        text: "We pay for loss, theft or accidental damage...",
+      },
     }),
   ),
   step(
@@ -230,12 +236,12 @@ export const lookupSteps: Step[] = [
     "read_section",
     '{"document": "claims_manual", "number": 7}',
   ),
-  step(8, "tool_result", "read_section", notes),
+  step(8, "lookup", "read_section", notes),
   step(
     9,
     "refusal",
     "read_section",
-    '{"detail": "Section 15 not found", "refused_by": "app"}',
+    '{"detail": "Section 15 not found", "refused_by": "context"}',
   ),
 ];
 

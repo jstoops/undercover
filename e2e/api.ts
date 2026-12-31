@@ -116,18 +116,6 @@ export async function failClaim(
   );
 }
 
-export async function readSection(
-  request: APIRequestContext,
-  document: string,
-  number: number,
-) {
-  const section = await request.get(
-    `/api/documents/${document}/sections/${String(number)}`,
-    { headers: AS_AGENT },
-  );
-  return section.text();
-}
-
 export async function startDispatch(
   request: APIRequestContext,
   agents: number,

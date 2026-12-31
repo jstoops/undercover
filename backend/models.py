@@ -8,7 +8,9 @@ Status = Literal[
     "waiting", "in_progress", "waiting_for_sign_off", "decided", "left_for_handler"
 ]
 DecisionKind = Literal["approve", "decline", "refer"]
-StepKind = Literal["tool_call", "tool_result", "reply", "error", "check", "refusal"]
+StepKind = Literal[
+    "tool_call", "tool_result", "reply", "error", "check", "lookup", "refusal"
+]
 RunStatus = Literal["running", "finished", "stopped"]
 RunKind = Literal["dispatch", "evaluation"]
 ClaimSet = Literal["evaluation", "held_out"]
@@ -606,17 +608,3 @@ class Results(BaseModel):
     rule: str
     spending_left: float
     models_allowed: list[AllowedModel]
-
-
-class Section(BaseModel):
-    document: str
-    number: int
-    title: str
-    text: str
-
-
-class SectionMatch(BaseModel):
-    document: str
-    number: int
-    title: str
-    excerpts: list[str]

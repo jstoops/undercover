@@ -141,9 +141,9 @@ def latest_recipe(db: Connection) -> Recipe:
     return as_recipe(found(db, newest, "The recipe"))
 
 
-def for_the_agent(version: Version) -> Configuration:
+def for_the_agent(db: Connection, version: Version) -> Configuration:
     """Read a version as the claim agent does, with the documents' contents after it."""
-    instructions = f"{version.instructions}\n{contents()}"
+    instructions = f"{version.instructions}\n{contents(db)}"
     return Configuration.model_validate(
         {**version.model_dump(), "instructions": instructions}
     )
@@ -152,13 +152,13 @@ def for_the_agent(version: Version) -> Configuration:
 @agent_routes.get("/configuration", operation_id="get_configuration")
 def get_configuration(db: StatementDb) -> Configuration:
     """Read the claim agent's current version: its instructions, model and effort."""
-    return for_the_agent(current_version(db))
+    return for_the_agent(db, current_version(db))
 
 
 @agent_routes.get("/versions/{version}", operation_id="get_version")
 def get_version(version: int, db: StatementDb) -> Configuration:
     """Read one version of the claim agent: its instructions, model and effort."""
-    return for_the_agent(load_version(db, version))
+    return for_the_agent(db, load_version(db, version))
 
 
 @handler_routes.get("/versions", operation_id="list_versions")

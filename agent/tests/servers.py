@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 
 import uvicorn
+from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.shared.exceptions import McpError
@@ -25,6 +26,7 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from agent import api
+from context.server import build_server
 
 LIMIT = 1000
 
@@ -53,7 +55,7 @@ def denied(message) -> McpError:
 
 
 class StandInGateway:
-    """Makes tools of the agent's API document, as the Gateway does.
+    """Makes tools of the agent's API document and the context layer's own tools.
 
     Its Policy forbids payments over $1,000, and the tools named in `forbidden`. Each
     call is kept in `calls`, and each request's signature in `signatures`.
@@ -64,6 +66,7 @@ class StandInGateway:
         self.signatures: list[str] = []
         self.forbidden: set[str] = set()
         self.wait = 0.0
+        self.context = build_server(None)
         document = api.call("GET", "/agent/openapi.json")
         self.operations = {
             operation["operationId"]: (method, path, operation)
@@ -97,6 +100,8 @@ class StandInGateway:
     async def list_tools(self, _: ListToolsRequest) -> ServerResult:
         """List the tools, as the client asks after its first call of one."""
         named = [f"undercover-app___{operation}" for operation in self.operations]
+        lookups = await self.context.list_tools()
+        named += [f"undercover-context___{tool.name}" for tool in lookups]
         listed = [Tool(name=name, inputSchema={"type": "object"}) for name in named]
         return ServerResult(ListToolsResult(tools=listed))
 
@@ -109,8 +114,16 @@ class StandInGateway:
         over = tool == "pay_claim" and arguments["amount"] > LIMIT
         if over or tool in self.forbidden:
             raise denied(f"Tool Execution Denied: {name} is not allowed by the policy")
-        assert target == "undercover-app"
-        return ServerResult(self.call_app(tool, arguments))
+        if target == "undercover-app":
+            return ServerResult(self.call_app(tool, arguments))
+        assert target == "undercover-context"
+        try:
+            blocks = await self.context.call_tool(tool, arguments)
+        except ToolError as error:
+            return ServerResult(answered(str(error), failed=True))
+        return ServerResult(
+            CallToolResult(content=[b for b in blocks if isinstance(b, TextContent)])
+        )
 
     def app(self) -> Starlette:
         """Return the Gateway as a web app."""

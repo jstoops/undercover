@@ -20,7 +20,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 - Handlers sign in with Supabase Auth. `.env` needs `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD`, from "Setting up for the product" at the end of `labs/week2day5.ipynb`.
 - `npm run seed` creates or resets the queue on Supabase: every claim goes back to waiting, with no decisions, payments, steps, dispatches or evaluations, and version 1 of the configuration, the recipe and the settings. Run it once before the first `npm run dev`, and again before working the queue afresh, since a decided claim is final. It is safe while the app is running, but not during a run. It leaves the agent's old saved threads in the database, where nothing looks them up again.
 - `npm run build` builds the dashboard to `dashboard/dist`, and `uv run --env-file .env -m uvicorn backend.main:app` then serves it with the API at http://127.0.0.1:8000. While that folder exists, the backend in `npm run dev` serves it too, and FastAPI's `/docs` is off. See Deployment in `docs/TECH_STACK.md`.
-- `npm run dev` starts the backend on port 8000, the agent's service on port 8002 and the dashboard at http://localhost:5173. The service doesn't reload when its code changes, so restart it.
+- `npm run dev` starts the backend on port 8000, the context layer on port 8006, the agent's service on port 8002 and the dashboard at http://localhost:5173. The service doesn't reload when its code changes, so restart it.
 - A dispatch works every claim in progress and every waiting claim, oldest submitted first. Start one on the queue page, with 1 to 25 claim agents at once. Only one runs at a time. The service prints a line per claim, such as "CLM-1001: approve $420.00, paid".
 - `uv run -m agent CLM-1001` works one claim, or carries on with it, outside any dispatch.
 - The backend must be running for any of these. Each claim makes several model calls on your OpenRouter key: `openai/gpt-6-luna` at the reasoning effort of the current version, `none` in version 1, or the model in `MODEL_NAME`, which runs with no reasoning effort set.
@@ -40,14 +40,14 @@ FastAPI on the Supabase database in `DATABASE_URL` when that is in its environme
 - `claims.py`: the queue and the rules for working a claim
 - `runs.py`: dispatches, with the time and cost of each claim in them
 - `evaluations.py`: evaluations and their scores, and the only reader of the handlers' decisions
-- `records.py`: policies, customers, handlers and the documents
+- `records.py`: policies, customers and handlers
 - `payout.py`: the payout rules, and what needs a handler's sign-off
 - `work.py`: the time and cost of the agent's work
 - `configuration.py`: the versions of the configuration and the recipe, and what each changed
 - `settings.py`: the settings, and who changed them
 - `rounds.py`: the improver's rounds, and the only way a proposal becomes a version
 - `screening.py`: what the security check runs on
-- `agent_api.py`: the OpenAPI document of the claim agent's eight operations, for the Gateway
+- `agent_api.py`: the OpenAPI document of the claim agent's six operations, for the Gateway
 - `auth.py`: who may call what: the agent with its key, a signed-in handler, or either
 
 Beside them, `dashboard.py` serves the dashboard's build, `judge.py` grades explanations, `scoring.py` holds the measures and our rule, and `spending.py` a round's costs.
@@ -84,8 +84,6 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 | `list_version_scores` | `GET /api/scores` |
 | `calculate_payout` | `POST /api/claims/{claim_id}/payout` |
 | `get_claim_history` | `GET /api/customers/{customer_id}/claims` |
-| `search_documents` | `GET /api/documents/search` |
-| `read_section` | `GET /api/documents/{document}/sections/{number}` |
 | `get_policy` | `GET /api/policies/{policy_id}` |
 | `get_customer` | `GET /api/customers/{customer_id}` |
 | `list_rounds` | `GET /api/rounds` |
@@ -140,18 +138,28 @@ The rules the backend enforces:
 
 The backend holds at most 4 connections to Supabase. A request waits for one without holding a thread (`get_db`), because waiting requests could otherwise fill the thread pool and stall the ones that hold the connections. A request that only reads, or makes one change, uses `StatementDb`, which saves the round trips that open and close a transaction. On Lambda it opens a connection for each request and keeps none.
 
-The documents (`backend/documents.py`): `read_section` serves the policy wording and the claims manual by their numbered `## N. Title` sections, and `search_documents` finds the sections that hold some words, with an excerpt of each. The agent's instructions end with the contents of both, which the version's own text doesn't have.
+The seed also loads two things from `context/`, and it is the only part of the app that reads that folder: the plans into `payout_rules`, which every payout is worked out from, and the policy wording and the claims manual into `documents`, each with its version. The agent's instructions end with the contents of both documents (`backend/documents.py`), which the version's own text doesn't have. After a change to `context/`, seed again.
+
+### `context/`
+
+The context layer: data governance's seven files, whose content is theirs to change, and an MCP server of ours that serves them. The claim agent looks up its context here, and the app no longer serves the documents.
+
+- `files.py` reads the files once, as the process starts, each with the source it names.
+- `documents.py` splits the wording and the manual at their numbered headings, and searches them.
+- `server.py` has the seven tools: `lookup_term`, `describe_fields`, `get_plan`, `get_claim_rules`, `search_reference_data`, `search_documents` and `read_section`. They only read. Each answer is one object that ends with its `sources`: the file, the system, the owner and the review date. `handler` is for Lambda, behind the Gateway.
+- `uv run -m context` serves it at `http://127.0.0.1:8006/mcp`, to this computer only, as `npm run dev` does. Restart it after a change to a file. `UNDERCOVER_CONTEXT` tells the agent another address.
+- `npm run check:context` checks that it starts with the packages of its own dependency group alone.
 
 ### `agent/`
 
 The UnderCover Agent, in modules with one job each:
 
 - `api.py`: every call to the backend over HTTP, with its address (`UNDERCOVER_API`, or `http://127.0.0.1:8000`) and the key once. A refusal (a 4xx) raises `api.Refused` with the backend's reason.
-- `routes.py`: which route a claim's tools and payment take. With `UNDERCOVER_GATEWAY_URL` set it is the AgentCore Gateway (`gateway.py`), which signs each request and names each tool after its target, such as `undercover-app___get_claim`. Otherwise it is `direct.py`, which calls the app through `api.py`. The bookkeeping and the security check always use `api.py`.
+- `routes.py`: which route a claim's tools and payment take. With `UNDERCOVER_GATEWAY_URL` set it is the AgentCore Gateway (`gateway.py`), which signs each request and names each tool after its target, such as `undercover-app___get_claim`. Otherwise it is `direct.py`, which calls the app through `api.py` and the context layer at its own address. The bookkeeping and the security check always use `api.py`.
 - `mcp_calls.py`: calling one tool on an MCP server from the synchronous agent.
-- `tools.py`: the claim agent's tools, each a thin layer over the route: `get_claim`, `get_policy`, `get_claim_history`, `search_documents`, `read_section`, `calculate_payout` and `record_decision`. Those about the claim take its id, its policy and its customer from the graph, so the model can't name another's.
+- `tools.py`: the claim agent's twelve tools, each a thin layer over the route: `get_claim`, `get_policy`, `get_claim_history`, `calculate_payout` and `record_decision` from the app, and the context layer's seven. Those about the claim take its id, its policy and its customer from the graph, so the model can't name another's.
 - `state.py`: what the graph keeps for a claim, and what each run of it is given.
-- `steps.py`: recording what the agent does, as steps on the claim. A refusal is a kind of its own and says who refused: the app, the Gateway or the agent's own tools.
+- `steps.py`: recording what the agent does, as steps on the claim. A `lookup` holds what was asked of the context layer and its answer, with its sources. A refusal is a kind of its own and says who refused: the app, the context layer, the Gateway or the agent's own tools.
 - `screening.py`: the security check, which reads a claim for hidden instructions.
 - `harness.py`: the model, the claim agent's graph and checkpointers, running it on a claim, and tracing.
 - `dispatcher.py`: works a run's claims, up to N at once, with no model.

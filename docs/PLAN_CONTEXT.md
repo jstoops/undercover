@@ -231,20 +231,20 @@ A commit of its own, after the evaluation above, so that no phase's diff is mixe
 
 **Success criteria**
 
-- [ ] Tests call each tool against the real files: "UNATTENDED" gives section 5, an unknown term gives the 13 terms, "Lisbon strike" gives one fact with its topic, section 15 of the manual is refused, and an empty search is refused
-- [ ] Every answer names its file, system, owner and review date, and no section's text has front matter in it
-- [ ] The document search and the sections give what the app's operations gave, checked against today's tests moved to `context/tests/`
-- [ ] The tools are read-only, with one-line descriptions and no optional inputs
-- [ ] The Lambda handler lists the tools and then calls one, in one process, from Function URL events with a Function URL's host. A test finds the files read once
-- [ ] The files in `context/` are unchanged (`git diff` on the seven files is empty)
-- [ ] The 16 existing payout tests pass with the plans from the table, and every payout is the same as before
-- [ ] The manual's version in the table is 2026.2 and the wording's is 2026.1. The instructions still end with the contents of both, word for word as today
-- [ ] Nothing in `backend/`, `agent/` or `context/` names `plans.json`, or reads a document from `data/`. Only `seed.py` names `context/`
-- [ ] The backend answers a request with the `context/` folder out of reach, once it is seeded
-- [ ] The agent's API document has exactly the six operations
-- [ ] The agent's tools reach a local context layer on the direct route, and the stand-in Gateway's `undercover-context___` tools on the other
-- [ ] `npm run check:server` and `npm run check:context` pass, and leave `.venv` unchanged
-- [ ] `npm run check` passes
+- [x] Tests call each tool against the real files: "UNATTENDED" gives section 5, an unknown term gives the 13 terms, "Lisbon strike" gives one fact with its topic, section 15 of the manual is refused, and an empty search is refused
+- [x] Every answer names its file, system, owner and review date, and no section's text has front matter in it
+- [x] The document search and the sections give what the app's operations gave, checked against today's tests moved to `context/tests/`
+- [x] The tools are read-only, with one-line descriptions and no optional inputs
+- [x] The Lambda handler lists the tools and then calls one, in one process, from Function URL events with a Function URL's host. A test finds the files read once
+- [x] The files in `context/` are unchanged (`git diff` on the seven files is empty)
+- [x] The 16 existing payout tests pass with the plans from the table, and every payout is the same as before
+- [x] The manual's version in the table is 2026.2 and the wording's is 2026.1. The instructions still end with the contents of both, word for word as today
+- [x] Nothing in `backend/`, `agent/` or `context/` names `plans.json`, or reads a document from `data/`. Only `seed.py` names `context/`
+- [x] The backend answers a request with the `context/` folder out of reach, once it is seeded
+- [x] The agent's API document has exactly the six operations
+- [x] The agent's tools reach a local context layer on the direct route, and the stand-in Gateway's `undercover-context___` tools on the other
+- [x] `npm run check:server` and `npm run check:context` pass, and leave `.venv` unchanged
+- [x] `npm run check` passes
 
 ## Phase 3: A complete decision record
 

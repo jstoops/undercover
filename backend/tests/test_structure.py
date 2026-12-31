@@ -51,3 +51,9 @@ def test_one_way_to_reach_the_database_and_the_agent():
 
 def test_the_backend_runs_without_the_agents_code():
     assert homes(r"(?:from|import) agent\b") == []
+
+
+def test_only_seeding_reads_data_governances_files():
+    assert set(homes(r"\"context\"")) == {"seed.py"}
+    assert homes(r"plans\.json|policy_wording\.md|claims_manual\.md") == []
+    assert homes(r"import context\b|from context[. ]") == []

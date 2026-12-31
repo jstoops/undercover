@@ -2,7 +2,6 @@
 
 import os
 from typing import Any, Literal
-from urllib.parse import urlencode
 
 import httpx
 
@@ -10,7 +9,6 @@ LAPTOP = "http://127.0.0.1:8000"
 TIMEOUT = 30
 KEY = "UNDERCOVER_API_KEY"
 
-Document = Literal["policy_wording", "claims_manual"]
 DecisionKind = Literal["approve", "decline", "refer"]
 Benefit = Literal[
     "trip_cancellation",
@@ -46,6 +44,12 @@ class Refused(Exception):
     def as_shown(self) -> Json:
         """Return the refusal as the model and the claim's page read it."""
         return {"detail": self.detail, "refused_by": self.by}
+
+
+class ContextRefused(Refused):
+    """The context layer refused a lookup, such as a section that doesn't exist."""
+
+    by = "context"
 
 
 class GatewayRefused(Refused):
@@ -112,16 +116,6 @@ def calculate_payout(
 def get_claim_history(customer_id: str) -> list[Json]:
     """A customer's earlier claims."""
     return call("GET", f"/customers/{customer_id}/claims")
-
-
-def search_documents(query: str) -> list[Json]:
-    """The sections of the wording and the manual that mention a word or phrase."""
-    return call("GET", f"/documents/search?{urlencode({'query': query})}")
-
-
-def read_section(document: Document, number: int) -> Json:
-    """One section of the policy wording or the claims manual."""
-    return call("GET", f"/documents/{document}/sections/{number}")
 
 
 def get_configuration() -> Json:

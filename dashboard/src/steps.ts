@@ -37,9 +37,9 @@ export function documentName(document: unknown): string {
 }
 
 function sectionIn(step: Step): SectionRead | null {
-  if (step.kind !== "tool_result" || toolName(step.name) !== "read_section")
+  if (step.kind !== "lookup" || toolName(step.name) !== "read_section")
     return null;
-  const value = parse(step.content);
+  const value = field(parse(step.content), "found");
   const document = field(value, "document");
   const number = field(value, "number");
   const title = field(value, "title");

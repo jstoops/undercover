@@ -1,13 +1,19 @@
-"""Reset the database from UnderCover's records in data/: uv run -m backend.seed"""
+"""Reset the database from the records in data/ and context/: uv run -m backend.seed
+
+The plans and the two documents are data governance's, in context/. Only seeding reads
+that folder, which the deployed app doesn't have.
+"""
 
 from pathlib import Path
 from typing import Any
 
+import yaml
 from sqlalchemy import Connection, Engine, MetaData, Table, insert
 from sqlalchemy.schema import CreateSchema
 
 from backend import tables
-from backend.db import SCHEMA, engine, now, read_json
+from backend.db import ROOT, SCHEMA, engine, now, read_json
+from backend.documents import TITLES
 from backend.models import ClaimSet
 
 RECORDS = {
@@ -26,6 +32,8 @@ DECISIONS: dict[str, ClaimSet] = {
 }
 
 
+CONTEXT = ROOT / "context"
+PAYOUT_RULES = ("plans", "deductible_applies_to", "add_ons")
 INSTRUCTIONS = Path(__file__).parent / "instructions"
 FIRST_MODEL = {"model": "openai/gpt-6-luna", "effort": "none"}
 
@@ -33,6 +41,23 @@ FIRST_MODEL = {"model": "openai/gpt-6-luna", "effort": "none"}
 def load(name: str) -> list[dict[str, Any]]:
     """Read one of the JSON records in data/."""
     return read_json(f"{name}.json")
+
+
+def context_rules() -> list[dict[str, Any]]:
+    """Read the plans, the add-ons and what the deductible applies to."""
+    plans = yaml.safe_load((CONTEXT / "plans.yaml").read_text(encoding="utf-8"))
+    return [{"name": name, "rule": plans[name]} for name in PAYOUT_RULES]
+
+
+def context_documents() -> list[dict[str, Any]]:
+    """Read the wording and the manual, with the version in each one's front matter."""
+    read = []
+    for document in TITLES:
+        text = (CONTEXT / f"{document}.md").read_text(encoding="utf-8")
+        _, front_matter, body = text.split("---\n", 2)
+        version = yaml.safe_load(front_matter)["version"]
+        read.append({"document": document, "version": version, "text": body})
+    return read
 
 
 def starting_settings() -> dict[str, float]:
@@ -87,6 +112,8 @@ def seed(database: Engine) -> dict[str, int]:
         for name, claim_set in DECISIONS.items():
             rows = [record | {"claim_set": claim_set} for record in load(name)]
             counts[name] = insert_records(db, tables.handler_decisions, rows)
+        db.execute(insert(tables.payout_rules), context_rules())
+        db.execute(insert(tables.documents), context_documents())
         add_first_versions(db)
     return counts
 

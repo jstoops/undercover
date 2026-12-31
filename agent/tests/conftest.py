@@ -4,8 +4,9 @@ from fastapi.testclient import TestClient
 from agent import api, dispatcher, harness
 from agent.tests.servers import StandInGateway, serve
 from backend.main import app
+from context.server import build_server
 
-SETTINGS = ("UNDERCOVER_API", "UNDERCOVER_GATEWAY_URL")
+SETTINGS = ("UNDERCOVER_API", "UNDERCOVER_GATEWAY_URL", "UNDERCOVER_CONTEXT")
 AWS = {
     "AWS_ACCESS_KEY_ID": "a-false-key",
     "AWS_SECRET_ACCESS_KEY": "a-false-secret",
@@ -33,6 +34,14 @@ def backend(client, monkeypatch):
     with TestClient(app, base_url=api.LAPTOP) as reached:
         monkeypatch.setattr(api, "client", reached)
         yield client
+
+
+@pytest.fixture
+def context_layer(monkeypatch):
+    """The context layer, as npm run dev starts it but on a port of its own."""
+    with serve(build_server(None).streamable_http_app()) as address:
+        monkeypatch.setenv("UNDERCOVER_CONTEXT", f"{address}/mcp")
+        yield
 
 
 @pytest.fixture

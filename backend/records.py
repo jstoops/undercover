@@ -1,14 +1,11 @@
-"""The read-only records: policies, customers and documents."""
+"""The read-only records: policies and customers."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter
 from sqlalchemy import select
 
 from backend.auth import AGENT_ONLY, AGENT_OR_HANDLER, HANDLER_ONLY
 from backend.db import StatementDb, found
-from backend.documents import TITLES, Document, search, sections
-from backend.models import Customer, Policy, PreviousClaim, Section, SectionMatch
+from backend.models import Customer, Policy, PreviousClaim
 from backend.tables import customers, policies
 
 agent_routes = APIRouter(dependencies=AGENT_ONLY)
@@ -34,22 +31,3 @@ def get_customer(customer_id: str, db: StatementDb) -> Customer:
 def get_claim_history(customer_id: str, db: StatementDb) -> list[PreviousClaim]:
     """List a customer's earlier claims, with each one's outcome and amount paid."""
     return get_customer(customer_id, db).previous_claims
-
-
-@agent_routes.get("/documents/search", operation_id="search_documents")
-def search_documents(
-    query: Annotated[str, Query(min_length=1, description="A word or phrase")],
-) -> list[SectionMatch]:
-    """Find the sections of the wording and the manual that mention a word or phrase."""
-    return search(query)
-
-
-@agent_routes.get(
-    "/documents/{document}/sections/{number}", operation_id="read_section"
-)
-def read_section(document: Document, number: int) -> Section:
-    """Read one section of the policy wording or the claims manual."""
-    for section in sections(document):
-        if section.number == number:
-            return section
-    raise HTTPException(404, f"Section {number} of the {TITLES[document]} not found")

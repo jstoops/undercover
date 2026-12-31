@@ -13,8 +13,6 @@ INPUTS = {
     "get_claim": {"claim_id"},
     "get_policy": {"policy_id"},
     "get_claim_history": {"customer_id"},
-    "search_documents": {"query"},
-    "read_section": {"document", "number"},
     "calculate_payout": {"claim_id", "benefit", "lines", "paid_by_others"},
     "record_decision": {"claim_id", "decision", "payout", "reason", "section"},
     "pay_claim": {"claim_id", "amount"},

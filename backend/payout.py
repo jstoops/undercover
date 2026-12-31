@@ -1,30 +1,25 @@
 """The payout rules for an approved claim, and what needs a handler's sign-off.
 
-The rules come from section 10 of the policy wording, the plan limits in
-data/plans.json and sections 6, 7 and 10 of the claims manual.
+The rules come from section 10 of the policy wording, the plans that seeding loads into
+the database and sections 6, 7 and 10 of the claims manual.
 """
 
+from dataclasses import dataclass
 from math import ceil, inf
+from typing import Any, Self
 
 from fastapi import APIRouter
-from sqlalchemy import select
+from sqlalchemy import Connection, select
 
 from backend.auth import AGENT_ONLY
 from backend.db import StatementDb, found, read_json
 from backend.models import Benefit, Line, Payout, PayoutInput, PayoutStep, Policy
 from backend.settings import current_settings
-from backend.tables import claims, policies
+from backend.tables import claims, payout_rules, policies
 
 COMPANY = read_json("company.json")
-PLAN_DATA = read_json("plans.json")
-PLANS = {plan["plan"]: plan for plan in PLAN_DATA["plans"]}
-ADD_ONS = {add_on["add_on"]: add_on for add_on in PLAN_DATA["add_ons"]}
-DEDUCTIBLE_BENEFITS = PLAN_DATA["deductible_applies_to"]
 
 MEALS_PER_TRAVELER_PER_DAY: float = COMPANY["meal_allowance_without_receipts"]["amount"]
-ELECTRONICS_PLUS_LIMIT: float = ADD_ONS["electronics_plus"][
-    "electronics_per_item_limit"
-]
 CASH_LIMIT = 100.0
 HOTEL_NIGHT_LIMIT = 350.0
 
@@ -41,6 +36,28 @@ BENEFIT_MAXIMUM: dict[Benefit, str] = {
 agent_routes = APIRouter(dependencies=AGENT_ONLY)
 
 
+@dataclass(frozen=True)
+class PayoutRules:
+    """What policy administration sets for each plan and add-on."""
+
+    plans: dict[str, dict[str, Any]]
+    electronics_plus_limit: float
+    deductible_applies_to: list[Benefit]
+
+    @classmethod
+    def load(cls, db: Connection) -> Self:
+        """Read the rules that seeding loaded."""
+        rows = db.execute(select(payout_rules.c.name, payout_rules.c.rule))
+        rules = {name: rule for name, rule in rows}
+        add_ons = {add_on["add_on"]: add_on for add_on in rules["add_ons"]}
+        electronics = add_ons["electronics_plus"]["electronics_per_item_limit"]
+        return cls(
+            plans={plan["plan"]: plan for plan in rules["plans"]},
+            electronics_plus_limit=electronics,
+            deductible_applies_to=rules["deductible_applies_to"],
+        )
+
+
 def needs_sign_off(payout: float, approval_limit: float) -> bool:
     """Say whether a payout is over the limit, so a handler must sign it off."""
     return payout > approval_limit
@@ -51,16 +68,17 @@ def step(description: str, amount: float) -> PayoutStep:
     return PayoutStep(step=description, amount=round(amount, 2))
 
 
-def limit_for(line: Line, policy: Policy) -> float:
+def limit_for(line: Line, policy: Policy, rules: PayoutRules) -> float:
     """Return the most UnderCover pays for one line, or infinity with no limit."""
-    item_limit = PLANS[policy.plan]["per_item_limit"]
+    item_limit = rules.plans[policy.plan]["per_item_limit"]
     travelers = len(policy.travelers)
     match line.kind:
         case "item":
             return item_limit * line.quantity
         case "electronics":
-            extra = "electronics_plus" in policy.add_ons
-            return (ELECTRONICS_PLUS_LIMIT if extra else item_limit) * line.quantity
+            if "electronics_plus" in policy.add_ons:
+                item_limit = rules.electronics_plus_limit
+            return item_limit * line.quantity
         case "hotel":
             return HOTEL_NIGHT_LIMIT * ceil(travelers / 2) * line.nights
         case "meals_without_receipts":
@@ -69,28 +87,30 @@ def limit_for(line: Line, policy: Policy) -> float:
             return inf
 
 
-def eligible_amount(line: Line, policy: Policy) -> PayoutStep:
+def eligible_amount(line: Line, policy: Policy, rules: PayoutRules) -> PayoutStep:
     """Return the amount claimed for a line, or its limit if that is lower."""
-    limit = limit_for(line, policy)
+    limit = limit_for(line, policy, rules)
     if line.amount > limit:
         return step(f"{line.description}, limited to ${limit:,.2f}", limit)
     return step(line.description, line.amount)
 
 
-def benefit_maximum(policy: Policy, benefit: Benefit) -> float:
+def benefit_maximum(policy: Policy, benefit: Benefit, rules: PayoutRules) -> float:
     """Return the most the plan pays; cancellations are also capped at the trip cost."""
-    maximum = PLANS[policy.plan][BENEFIT_MAXIMUM[benefit]]
+    maximum = rules.plans[policy.plan][BENEFIT_MAXIMUM[benefit]]
     if benefit in ("trip_cancellation", "trip_interruption"):
         return min(maximum, policy.trip.trip_cost)
     return maximum
 
 
 def work_out_payout(
-    policy: Policy, claimed: PayoutInput, approval_limit: float
+    policy: Policy, claimed: PayoutInput, rules: PayoutRules, approval_limit: float
 ) -> Payout:
     """Work out a payout step by step, following section 10 of the policy wording."""
     calculation = [
-        eligible_amount(line, policy) for line in claimed.lines if line.kind != "cash"
+        eligible_amount(line, policy, rules)
+        for line in claimed.lines
+        if line.kind != "cash"
     ]
     cash = sum(line.amount for line in claimed.lines if line.kind == "cash")
     if cash:
@@ -104,13 +124,13 @@ def work_out_payout(
         )
         total -= claimed.paid_by_others
 
-    if claimed.benefit in DEDUCTIBLE_BENEFITS and total > 0:
-        deductible = min(PLANS[policy.plan]["deductible"], total)
+    if claimed.benefit in rules.deductible_applies_to and total > 0:
+        deductible = min(rules.plans[policy.plan]["deductible"], total)
         if deductible:
             calculation.append(step("Less the deductible", -deductible))
             total -= deductible
 
-    maximum = benefit_maximum(policy, claimed.benefit)
+    maximum = benefit_maximum(policy, claimed.benefit, rules)
     if total > maximum:
         over = f"Less the amount over the maximum of ${maximum:,.0f}"
         calculation.append(step(over, maximum - total))
@@ -134,4 +154,5 @@ def calculate_payout(claim_id: str, claimed: PayoutInput, db: StatementDb) -> Pa
     limit = current_settings(db).approval_limit
     query = select(policies).join(claims, claims.c.policy_id == policies.c.policy_id)
     held = found(db, query.where(claims.c.claim_id == claim_id), f"Claim {claim_id}")
-    return work_out_payout(Policy.model_validate(dict(held)), claimed, limit)
+    policy = Policy.model_validate(dict(held))
+    return work_out_payout(policy, claimed, PayoutRules.load(db), limit)

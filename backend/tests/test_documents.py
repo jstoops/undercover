@@ -1,23 +1,11 @@
-def found(client, query):
-    matches = client.get("/api/documents/search", params={"query": query}).json()
-    return [(m["document"], m["number"], len(m["excerpts"])) for m in matches]
+from pathlib import Path
 
+from sqlalchemy import select
 
-def test_search_finds_a_word_or_a_phrase_in_any_case(client):
-    assert ("policy_wording", 5) in [match[:2] for match in found(client, "UNattended")]
-    assert found(client, "wild animal") == [("claims_manual", 7, 1)]
-    assert found(client, "report police") == []
-    assert found(client, "zeppelin") == []
-
-
-def test_search_finds_a_title_with_no_excerpts(client):
-    assert ("claims_manual", 9, 0) in found(client, "repeat claims")
-
-
-def test_search_needs_a_query(client):
-    empty = client.get("/api/documents/search", params={"query": ""})
-    assert empty.status_code == 422
-    assert client.get("/api/documents/search").status_code == 422
+from backend import seed
+from backend.db import engine
+from backend.tables import documents
+from context.documents import SECTIONS
 
 
 def test_the_agents_instructions_end_with_the_contents(client):
@@ -33,21 +21,38 @@ def test_the_agents_instructions_end_with_the_contents(client):
     assert "## Contents" not in version["instructions"]
 
 
-def test_read_a_section(client):
-    section = client.get("/api/documents/claims_manual/sections/10").json()
-    assert section["document"] == "claims_manual"
-    assert section["title"] == "Meals without receipts"
-    assert "$35 per traveler" in section["text"]
-    assert "Customer data" not in section["text"]
-    assert not section["text"].startswith("##")
+def test_the_contents_are_the_context_layers_sections(client):
+    listed = client.get("/api/configuration").json()["instructions"].splitlines()
+    ours = listed[listed.index("## Contents of the policy wording") :]
+    numbered = [line for line in ours if line[:1].isdigit()]
+    assert numbered == [f"{section.number}. {section.title}" for section in SECTIONS]
 
 
-def test_unknown_sections_and_documents(client):
-    missing = client.get("/api/documents/claims_manual/sections/15")
-    assert missing.status_code == 404
-    assert missing.json()["detail"] == "Section 15 of the claims manual not found"
-    assert client.get("/api/documents/evals/sections/1").status_code == 422
+def test_each_document_keeps_its_version_and_not_its_front_matter(client):
+    with engine().connect() as db:
+        held = {
+            row["document"]: row for row in db.execute(select(documents)).mappings()
+        }
+    assert held["claims_manual"]["version"] == "2026.2"
+    assert held["policy_wording"]["version"] == "2026.1"
+    for row in held.values():
+        assert row["text"].strip().startswith("# UnderCover")
+        assert "reviewed:" not in row["text"]
 
 
-def test_the_whole_wording_is_no_longer_served(client):
-    assert client.get("/api/policy_wording").status_code == 404
+def test_a_seeded_app_needs_no_context_folder(client, monkeypatch):
+    monkeypatch.setattr(seed, "CONTEXT", Path("no-such-folder"))
+    assert "Contents of" in client.get("/api/configuration").json()["instructions"]
+    line = {"description": "Taxi", "amount": 80, "kind": "expense"}
+    claimed = {
+        "benefit": "trip_delay",
+        "lines": [line | {"quantity": 1, "nights": 0, "hours": 0}],
+        "paid_by_others": 0,
+    }
+    worked_out = client.post("/api/claims/CLM-1001/payout", json=claimed)
+    assert worked_out.json()["payout"] == 80
+
+
+def test_the_documents_are_no_longer_served(client):
+    for path in ("search?query=animal", "claims_manual/sections/7"):
+        assert client.get(f"/api/documents/{path}").status_code == 404

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import Any, cast
 
 from langchain.agents.middleware import ToolCallRequest
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.runtime import get_runtime
 from langgraph.types import Command
@@ -49,6 +49,16 @@ def record_reply(reply: AIMessage, config: RunnableConfig) -> None:
     record_usage(reply.response_metadata["token_usage"], steps)
 
 
+def result_step(asked: ToolCall, result: ToolMessage) -> tuple[str, str]:
+    """Return the kind of step a tool's result makes, and what the step holds."""
+    if result.status == "error":
+        return "refusal", result.text
+    if asked["name"] in tools.LOOKUPS:
+        found = {"asked": asked["args"], "found": json.loads(result.text)}
+        return "lookup", tools.as_text(found)
+    return "tool_result", result.text
+
+
 def record_result(
     request: ToolCallRequest, handler: ToolHandler
 ) -> ToolMessage | Command[Any]:
@@ -56,7 +66,8 @@ def record_result(
     result = handler(request)
     if isinstance(result, ToolMessage):
         state, runtime = cast(ClaimState, request.state), request.runtime
-        name = tools.shown_name(result.name or "", cast(Work, runtime.context).route)
-        kind = "refusal" if result.status == "error" else "tool_result"
-        record(state, runtime.config, kind, name, result.text)
+        route = cast(Work, runtime.context).route
+        name = tools.shown_name(request.tool_call["name"], route)
+        kind, content = result_step(request.tool_call, result)
+        record(state, runtime.config, kind, name, content)
     return result

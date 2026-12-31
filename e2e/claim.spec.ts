@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addStep, decide, pay, readSection, startClaim } from "./api";
+import { addStep, decide, pay, startClaim } from "./api";
 
 test("a claim's page shows it in full", async ({ page }) => {
   await page.goto("/claims/CLM-1002");
@@ -95,9 +95,17 @@ test("the claim page shows what the agent read", async ({ page, request }) => {
       content: '{"document": "claims_manual", "number": 7}',
     },
     {
-      kind: "tool_result",
+      kind: "lookup",
       name: "read_section",
-      content: await readSection(request, "claims_manual", 7),
+      content: JSON.stringify({
+        asked: { document: "claims_manual", number: 7 },
+        found: {
+          document: "claims_manual",
+          number: 7,
+          title: "Interpretation notes",
+          text: "A loss caused by a wild animal is an accident.",
+        },
+      }),
     },
   ]) {
     await addStep(request, "CLM-1006", step);

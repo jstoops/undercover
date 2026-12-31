@@ -58,6 +58,11 @@ export const TOOL_LABELS: Partial<Record<string, string>> = {
   get_claim: "Read the claim",
   get_policy: "Read the policy",
   get_claim_history: "Read the customer's claim history",
+  lookup_term: "Looked up a term",
+  describe_fields: "Read what a record's fields mean",
+  get_plan: "Read a plan",
+  get_claim_rules: "Read the claim rules",
+  search_reference_data: "Searched the reference data",
   search_documents: "Searched the documents",
   read_section: "Read a section",
   calculate_payout: "Worked out the payout",
@@ -68,6 +73,7 @@ export const TOOL_LABELS: Partial<Record<string, string>> = {
 /** Who refused something the agent asked for. */
 export const REFUSED_BY_LABELS: Record<RefusedBy, string> = {
   app: "the app",
+  context: "the context layer",
   gateway: "the Gateway",
   tools: "the agent's own tools",
 };

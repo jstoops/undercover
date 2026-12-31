@@ -10,6 +10,7 @@ MODULES = sorted(FOLDER.glob("*.py"))
 HOMES = {
     "an HTTP client": ("httpx.Client", ["api.py"]),
     "an MCP client": ("MultiServerMCPClient(", ["mcp_calls.py"]),
+    "the Gateway's targets": ("undercover-", ["gateway.py"]),
     "the Gateway's signature": ("SigV4Auth", ["gateway.py"]),
     "a path in the backend's API": ('"/', ["api.py", "improver_api.py"]),
     "a web service": ("FastAPI(", ["service.py"]),

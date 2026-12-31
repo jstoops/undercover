@@ -42,6 +42,22 @@ policies = Table(
 )
 
 
+documents = Table(
+    "documents",
+    metadata,
+    Column("document", String, primary_key=True),
+    Column("version", String, nullable=False),
+    Column("text", String, nullable=False),
+)
+
+payout_rules = Table(
+    "payout_rules",
+    metadata,
+    Column("name", String, primary_key=True),
+    Column("rule", JSON, nullable=False),
+)
+
+
 def claim_record() -> list[Column[Any]]:
     """Make the columns of a claim as the customer submitted it."""
     return [
