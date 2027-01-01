@@ -9,7 +9,7 @@ from sqlalchemy import Connection, RowMapping, Select, func, insert, select, upd
 
 from backend import agent_service
 from backend.auth import AGENT_ONLY, HANDLER_ONLY
-from backend.claims import claim_summaries, in_queue
+from backend.claims import claim_summaries, to_work
 from backend.configuration import current_version
 from backend.db import Db, StatementDb, found, now
 from backend.models import (
@@ -137,6 +137,7 @@ def summarize(listed: list[RunClaim]) -> DispatchSummary:
             for claim in listed
             if claim.status == "waiting_for_sign_off"
         ],
+        sent_back=ids.get("sent_back", []),
         left_for_handler=ids.get("left_for_handler", []),
         in_progress=ids.get("in_progress", []),
         waiting=ids.get("waiting", []),
@@ -155,13 +156,13 @@ def request_dispatch(asked: AgentsInput) -> AgentsInput:
 @agent_routes.post("/dispatches", operation_id="start_dispatch")
 def start_dispatch(asked: AgentsInput, db: Db) -> Run:
     """Start a dispatch of the current version on each claim still to be worked."""
-    to_work = (
+    listing = (
         select(claims.c.claim_id)
-        .where(in_queue(), claims.c.status.in_(["in_progress", "waiting"]))
+        .where(to_work())
         .order_by(claims.c.submitted_on, claims.c.claim_id)
     )
     with db.begin():
-        listed = [dict(row) for row in db.execute(to_work).mappings()]
+        listed = [dict(row) for row in db.execute(listing).mappings()]
         run_id = create_run(db, "dispatch", asked.agents, current_version(db))
         add_run_claims(db, run_id, listed)
         return load_run(db, run_id)

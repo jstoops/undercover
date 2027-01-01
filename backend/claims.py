@@ -11,6 +11,7 @@ from sqlalchemy import (
     Select,
     Table,
     Update,
+    delete,
     insert,
     select,
     update,
@@ -20,6 +21,7 @@ from backend import agent_service
 from backend.auth import AGENT_ONLY, AGENT_OR_HANDLER, HANDLER_ONLY, Senior
 from backend.db import Db, StatementDb, found, now, on_own_connection, one
 from backend.documents import version_in_force
+from backend.heartbeat import heard, is_heard
 from backend.models import (
     RECORDS,
     Claim,
@@ -28,11 +30,15 @@ from backend.models import (
     DecisionInput,
     FailureInput,
     Handler,
+    Heard,
     PaymentInput,
+    SendBackInput,
+    SentBack,
     StartInput,
     Status,
     Step,
     StepInput,
+    TakeInput,
 )
 from backend.payout import latest_calculation, needs_sign_off
 from backend.settings import current_settings
@@ -52,6 +58,7 @@ STATUS_TEXT: dict[Status, str] = {
     "waiting": "waiting",
     "in_progress": "in progress",
     "waiting_for_sign_off": "waiting for sign-off",
+    "sent_back": "sent back to the agent",
     "decided": "decided",
     "left_for_handler": "left for a handler",
 }
@@ -107,6 +114,14 @@ def in_queue() -> ColumnElement[bool]:
     return claims.c.evaluation_id.is_(None)
 
 
+def to_work() -> ColumnElement[bool]:
+    """Match the claims a dispatch works, which no resume is already working."""
+    left = (claims.c.status == "in_progress") & (
+        claims.c.heard_at.is_(None) | ~heard(claims.c.heard_at)
+    )
+    return in_queue() & (claims.c.status.in_(["waiting", "sent_back"]) | left)
+
+
 def add_copies(db: Connection, run_id: int, copies: list[dict[str, Any]]) -> None:
     """Add an evaluation's claims, each as its customer submitted it, still waiting.
 
@@ -122,6 +137,8 @@ def load_claim(db: Connection, claim_id: str) -> Claim:
         {
             **{column.name: row[column] for column in claims.c},
             "customer_name": row[customers.c.name],
+            "held": row[claims.c.status] == "in_progress"
+            and is_heard(row[claims.c.heard_at]),
             "decision": part(row, decisions),
             "sign_off": part(row, sign_offs, handler_name=row[handlers.c.name]),
             "payment": part(row, payments),
@@ -189,9 +206,30 @@ def start_claim(claim_id: str, start: StartInput, db: Db) -> Claim:
         require_status(claim, "waiting")
         if claim.evaluation_id and (why := why_no_claim(db, claim.evaluation_id)):
             raise HTTPException(409, why)
-        db.execute(update_claim(claim_id).values(thread_id=start.thread_id))
+        fresh = {"thread_id": start.thread_id, "heard_at": None}
+        db.execute(update_claim(claim_id).values(fresh))
         set_status(db, claim_id, "in_progress")
         return load_claim(db, claim_id)
+
+
+@agent_routes.post("/claims/{claim_id}/take", operation_id="take_claim")
+def take_claim(claim_id: str, taking: TakeInput, db: Db) -> Claim:
+    """Take a claim a handler sent back, and hold it if this is to resume it."""
+    with db.begin():
+        require_status(lock_claim(db, claim_id), "sent_back")
+        heard_at = now() if taking.resumes else None
+        db.execute(update_claim(claim_id).values(heard_at=heard_at))
+        set_status(db, claim_id, "in_progress")
+        return load_claim(db, claim_id)
+
+
+@agent_routes.post("/claims/{claim_id}/heard", operation_id="keep_claim")
+def keep_claim(claim_id: str, db: StatementDb) -> Heard:
+    """Note that the agent is still working on a claim it resumed."""
+    word = Heard(heard_at=now())
+    held = update_claim(claim_id).where(claims.c.heard_at.is_not(None))
+    db.execute(held.values(word.model_dump()))
+    return word
 
 
 @agent_routes.post("/claims/{claim_id}/steps", operation_id="add_step")
@@ -261,7 +299,7 @@ def require_undecided(claim: Claim) -> None:
         raise HTTPException(
             409,
             f"Claim {claim.claim_id} already has a decision, {claim.decision.decision}"
-            f" {money(claim.decision.payout)}, and a decision is final",
+            f" {money(claim.decision.payout)}, and only a handler can send it back",
         )
     require_status(claim, "in_progress")
 
@@ -366,20 +404,50 @@ def hold_payment(claim_id: str, db: Db) -> Claim:
         return load_claim(db, claim_id)
 
 
+def require_answerable(claim: Claim) -> None:
+    """Refuse a handler's answer on a claim that isn't waiting for one."""
+    if claim.evaluation_id is not None:
+        raise HTTPException(
+            409,
+            f"Claim {claim.claim_id} is an evaluation's copy, so no handler answers it",
+        )
+    require_status(claim, "waiting_for_sign_off")
+
+
 def sign_off(db: Connection, claim_id: str, handler: Handler) -> Claim:
     """Record a handler's sign-off of a held payout, and pay it, in one transaction."""
     with db.begin():
         claim = lock_claim(db, claim_id)
-        if claim.evaluation_id is not None:
-            raise HTTPException(
-                409, f"Claim {claim_id} is an evaluation's copy, so it can't be signed"
-            )
-        require_status(claim, "waiting_for_sign_off")
-        held = select(decisions.c.payout).where(decisions.c.claim_id == claim_id)
-        payout, who, when = db.execute(held).scalar_one(), handler.handler_id, now()
+        require_answerable(claim)
+        payout, who, when = approval(claim).payout, handler.handler_id, now()
         signed = {"claim_id": claim_id, "handler_id": who, "signed_off_at": when}
         db.execute(insert(sign_offs).values(signed))
         add_payment(db, claim_id, payout, signed_off_by=who, signed_off_at=when)
+        return load_claim(db, claim_id)
+
+
+def send_back(db: Connection, claim_id: str, note: str, handler: Handler) -> Claim:
+    """Keep a held decision with a handler's note, and clear it, in one transaction."""
+    with db.begin():
+        claim = lock_claim(db, claim_id)
+        require_answerable(claim)
+        sent = SentBack(
+            **approval(claim).model_dump(),
+            note=note,
+            sent_back_by=handler.name,
+            sent_back_at=now(),
+        )
+        every = [earlier.model_dump() for earlier in (*claim.sent_back, sent)]
+        db.execute(update_claim(claim_id).values(sent_back=every))
+        db.execute(delete(decisions).where(decisions.c.claim_id == claim_id))
+        said = StepInput(
+            thread_id=claim.thread_id or "",
+            kind="sent_back",
+            name=handler.name,
+            content=note,
+        )
+        insert_steps(db, claim_id, [said])
+        set_status(db, claim_id, "sent_back")
         return load_claim(db, claim_id)
 
 
@@ -387,5 +455,15 @@ def sign_off(db: Connection, claim_id: str, handler: Handler) -> Claim:
 async def sign_off_claim(claim_id: str, handler: Senior) -> Claim:
     """Sign off a held payout as the signed-in handler, pay it, and tell the agent."""
     claim = await on_own_connection(sign_off, claim_id, handler)
+    await run_in_threadpool(agent_service.resume_claim, claim_id)
+    return claim
+
+
+@handler_routes.post("/claims/{claim_id}/send-back", operation_id="send_back_claim")
+async def send_back_claim(
+    claim_id: str, asked: SendBackInput, handler: Senior
+) -> Claim:
+    """Send a held decision back to the agent with the signed-in handler's note."""
+    claim = await on_own_connection(send_back, claim_id, asked.note, handler)
     await run_in_threadpool(agent_service.resume_claim, claim_id)
     return claim

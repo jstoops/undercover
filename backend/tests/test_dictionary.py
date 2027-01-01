@@ -17,8 +17,9 @@ def claim_fields():
     return {field["field"]: field for field in claim["fields"]}
 
 
-def test_a_claims_statuses_are_the_dictionarys():
-    assert list(get_args(Status)) == claim_fields()["status"]["values"]
+def test_a_claims_statuses_are_the_dictionarys_and_sent_back():
+    ours = [status for status in get_args(Status) if status != "sent_back"]
+    assert ours == claim_fields()["status"]["values"]
 
 
 def test_a_decision_record_has_the_dictionarys_fields():

@@ -83,6 +83,8 @@ claims = Table(
     Column("status", String, nullable=False, default="waiting"),
     Column("failures", Integer, nullable=False, default=0),
     Column("thread_id", String),
+    Column("sent_back", JSON, nullable=False, default=list),
+    Column("heard_at", String),
     Column("evaluation_id", ForeignKey("runs.run_id"), index=True),
 )
 

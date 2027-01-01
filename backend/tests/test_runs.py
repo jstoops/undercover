@@ -139,6 +139,7 @@ def test_the_summary_comes_from_the_records(client):
         "declined": 1,
         "referred": 1,
         "waiting_for_sign_off": [{"claim_id": kept[1], "payout": 3750}],
+        "sent_back": [],
         "left_for_handler": [kept[4]],
         "in_progress": [kept[5]],
     }

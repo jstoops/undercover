@@ -452,6 +452,13 @@ td .mono {
   --badge-ink: var(--sign-off-ink);
 }
 
+/* It waits again, for the agent, after a handler's answer. */
+.status-sent_back {
+  --badge-dot: var(--sign-off);
+  --badge-bg: var(--waiting-bg);
+  --badge-ink: var(--waiting-ink);
+}
+
 .status-decided {
   --badge-dot: var(--decided);
   --badge-bg: var(--decided-bg);
@@ -934,6 +941,11 @@ tfoot th {
   font-weight: 400;
 }
 
+.sent-back {
+  margin-top: 2rem;
+  border-top: 1px solid var(--rule);
+}
+
 .form {
   display: flex;
   flex-wrap: wrap;
@@ -983,6 +995,10 @@ tfoot th {
 .form button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.answer .alert {
+  margin: 0.75rem 0 0;
 }
 
 .form .alert {

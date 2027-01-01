@@ -109,6 +109,7 @@ it("shows the summary when the dispatch ends", async () => {
         declined: 1,
         referred: 0,
         waiting_for_sign_off: [{ claim_id: "CLM-1003", payout: 3750 }],
+        sent_back: ["CLM-1011"],
         left_for_handler: ["CLM-1008", "CLM-1009"],
         in_progress: ["CLM-1002"],
         waiting: [],
@@ -125,6 +126,7 @@ it("shows the summary when the dispatch ends", async () => {
   const below = (term: string) =>
     summary.getByText(term).parentElement?.textContent;
   expect(below("Payouts waiting for sign-off")).toContain("CLM-1003 $3,750.00");
+  expect(below("Sent back to the agent")).toContain("CLM-1011");
   expect(below("Left for a handler")).toContain("CLM-1008CLM-1009");
   expect(below("Still in progress")).toContain("CLM-1002");
   expect(summary.queryByText("Not started")).toBeNull();

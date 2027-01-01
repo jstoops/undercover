@@ -31,7 +31,7 @@ def test_the_claim_agents_instructions(client):
     assert "$1,000" in claim
     assert "`search_documents`" in claim
     assert "`read_section`" in claim
-    assert "A recorded decision is final" in claim
+    assert "can't change a decision once it is recorded" in claim
     assert "evals" not in claim
     assert "handlers' decisions" not in claim
 

@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { addStep, decide, pay, recordDecision, startClaim } from "./api";
+import {
+  addStep,
+  decide,
+  pay,
+  recordDecision,
+  startClaim,
+  takeClaim,
+} from "./api";
 import { faintText } from "./faint-text";
 
 test("a claim's page shows it in full", async ({ page }) => {
@@ -173,7 +180,7 @@ test("a handler signs off a held payment, which pays it", async ({
     "Waiting for sign-off",
   );
   await expect(decision).toContainText(
-    "The payment is held until a handler signs off",
+    "The payment is held until a handler signs it off",
   );
   await page.getByRole("button", { name: "Sign off and pay" }).click();
   await expect(page.locator(".page-header")).toContainText("Decided");
@@ -187,4 +194,41 @@ test("a handler signs off a held payment, which pays it", async ({
   await expect(page.getByRole("row", { name: /CLM-1012/ })).toContainText(
     "Decided",
   );
+});
+
+test("a handler sends a decision back, and the agent decides again", async ({
+  page,
+  request,
+}) => {
+  const note = "The deductible applies here. Look at section 1 again.";
+  await startClaim(request, "CLM-1021");
+  await decide(request, "CLM-1021", "approve", 1500);
+  await page.goto("/claims/CLM-1021");
+  const decision = page.getByRole("region", { name: "The agent's decision" });
+  const sent = page.getByRole("region", { name: "The decision sent back" });
+  await page.getByLabel("What to look at again").fill(note);
+  await page.getByRole("button", { name: "Send back" }).click();
+  await expect(page.locator(".page-header")).toContainText("Sent back");
+  await expect(decision).toContainText("waiting for the next dispatch");
+  await expect(sent).toContainText(note);
+  await expect(sent).toContainText("$1,500.00");
+  await expect(page.getByRole("list", { name: "Steps" })).toContainText(
+    "Dana Whitfield sent the decision back",
+  );
+
+  await takeClaim(request, "CLM-1021");
+  await expect(decision).toContainText("looking at this claim again");
+  await decide(request, "CLM-1021", "approve", 900);
+  expect((await pay(request, "CLM-1021", 900)).ok()).toBe(true);
+  await expect(page.locator(".page-header")).toContainText("Decided");
+  await expect(decision).toContainText("Paid $900.00");
+  await expect(sent).toContainText("$1,500.00");
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect(await page.evaluate(faintText)).toEqual([]);
+  }
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(1280);
 });

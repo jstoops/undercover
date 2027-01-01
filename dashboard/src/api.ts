@@ -5,6 +5,7 @@ export const STATUSES = [
   "waiting",
   "in_progress",
   "waiting_for_sign_off",
+  "sent_back",
   "decided",
   "left_for_handler",
 ] as const;
@@ -19,7 +20,8 @@ export type StepKind =
   | "lookup"
   | "memory_search"
   | "memory_save"
-  | "refusal";
+  | "refusal"
+  | "sent_back";
 /** What refused something the agent asked for. */
 export type RefusedBy = "app" | "context" | "gateway" | "memory" | "tools";
 
@@ -67,6 +69,13 @@ export interface Decision {
   calculation: Calculation | null;
 }
 
+/** A decision that a handler sent back to the agent, with their note. */
+export interface SentBack extends Decision {
+  note: string;
+  sent_back_by: string;
+  sent_back_at: string;
+}
+
 export interface SignOff {
   handler_id: string;
   handler_name: string;
@@ -98,6 +107,8 @@ export interface Claim {
   failures: number;
   thread_id: string | null;
   evaluation_id: number | null;
+  /** The decisions sent back before the current one, oldest first. */
+  sent_back: SentBack[];
   decision: Decision | null;
   sign_off: SignOff | null;
   payment: Payment | null;
@@ -257,6 +268,7 @@ export interface DispatchSummary {
   declined: number;
   referred: number;
   waiting_for_sign_off: { claim_id: string; payout: number }[];
+  sent_back: string[];
   left_for_handler: string[];
   in_progress: string[];
   waiting: string[];
@@ -404,6 +416,7 @@ export const paths = {
   claim: (id: string) => `/api/claims/${id}` as ApiPath<Claim>,
   steps: (id: string) => `/api/claims/${id}/steps` as ApiPath<Step[]>,
   signOff: (id: string) => `/api/claims/${id}/sign-off` as ApiPath<Claim>,
+  sendBack: (id: string) => `/api/claims/${id}/send-back` as ApiPath<Claim>,
   policy: (id: string) => `/api/policies/${id}` as ApiPath<Policy>,
   customer: (id: string) => `/api/customers/${id}` as ApiPath<Customer>,
   evaluations: "/api/evaluations" as ApiPath<Evaluation[]>,

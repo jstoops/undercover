@@ -105,6 +105,16 @@ function ToolStep({ step, value }: Readonly<{ step: Step; value: unknown }>) {
   );
 }
 
+/** What a handler asked the agent to look at again. */
+function Note({ step }: Readonly<{ step: Step }>) {
+  return (
+    <div>
+      <span className="step-label">{step.name} sent the decision back</span>
+      <p className="step-reply">{step.content}</p>
+    </div>
+  );
+}
+
 function StepContent({ step }: Readonly<{ step: Step }>) {
   const value = parse(step.content);
   switch (step.kind) {
@@ -115,6 +125,8 @@ function StepContent({ step }: Readonly<{ step: Step }>) {
           <p className="step-reply">{step.content}</p>
         </div>
       );
+    case "sent_back":
+      return <Note step={step} />;
     case "check":
       return <SecurityCheck found={value} />;
     case "refusal":

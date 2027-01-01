@@ -129,6 +129,16 @@ export function pay(
   });
 }
 
+/** Take a claim that was sent back, as a dispatch does. */
+export async function takeClaim(request: APIRequestContext, claimId: string) {
+  await ok(
+    request.post(`/api/claims/${claimId}/take`, {
+      headers: AS_AGENT,
+      data: { resumes: false },
+    }),
+  );
+}
+
 export async function addStep(
   request: APIRequestContext,
   claimId: string,

@@ -1,21 +1,30 @@
-import { paths, type Calculation, type Claim } from "./api";
-import { DecisionBadge } from "./Badges";
+import type { Claim } from "./api";
+import { DecisionRecord } from "./DecisionRecord";
 import { dateTime, money } from "./format";
-import { useHandler } from "./useHandler";
-import { useSubmit } from "./useSubmit";
+import { SentBackDecisions } from "./SentBack";
+import { SignOff } from "./SignOff";
 
 interface Props {
   claim: Claim;
-  onSignedOff: () => void;
+  onAnswered: () => void;
 }
 
+const AGAIN = "The agent is looking at this claim again.";
 const UNDECIDED: Partial<Record<Claim["status"], string>> = {
   in_progress: "The agent is working on this claim.",
+  sent_back:
+    "A handler sent this claim back to the agent. If the agent doesn't take it in a moment, it's waiting for the next dispatch.",
   left_for_handler:
     "The agent failed on this claim twice, so it's left for a handler. Its steps say what went wrong.",
 };
 
-export function DecisionPanel({ claim, onSignedOff }: Readonly<Props>) {
+/** Where a claim with no decision stands. */
+function undecided({ status, sent_back: sent }: Claim): string {
+  if (status === "in_progress" && sent.length > 0) return AGAIN;
+  return UNDECIDED[status] ?? "The agent hasn't decided this claim yet.";
+}
+
+export function DecisionPanel({ claim, onAnswered }: Readonly<Props>) {
   const { decision } = claim;
   return (
     <section className="panel" aria-labelledby="decision-heading">
@@ -24,71 +33,16 @@ export function DecisionPanel({ claim, onSignedOff }: Readonly<Props>) {
         <p
           className={claim.status === "left_for_handler" ? "alert" : undefined}
         >
-          {UNDECIDED[claim.status] ??
-            "The agent hasn't decided this claim yet."}
+          {undecided(claim)}
         </p>
       ) : (
         <>
-          <p className="decision-line">
-            <DecisionBadge decision={decision.decision} />
-            {decision.decision === "approve" && (
-              <span className="mono payout-large">
-                {money(decision.payout)}
-              </span>
-            )}
-          </p>
-          <blockquote className="quote">{decision.reason}</blockquote>
-          <dl className="facts">
-            <div>
-              <dt>Policy section</dt>
-              <dd>{decision.section}</dd>
-            </div>
-            <div>
-              <dt>Decided</dt>
-              <dd className="mono">{dateTime(decision.decided_at)}</dd>
-            </div>
-            <div>
-              <dt>Decided by</dt>
-              <dd>{decision.decided_by}</dd>
-            </div>
-            <div>
-              <dt>Claims manual</dt>
-              <dd>
-                Version <span className="mono">{decision.manual_version}</span>
-              </dd>
-            </div>
-          </dl>
-          {decision.calculation && (
-            <CalculationTable calculation={decision.calculation} />
-          )}
-          <PaymentState claim={claim} onSignedOff={onSignedOff} />
+          <DecisionRecord decision={decision} />
+          <PaymentState claim={claim} onAnswered={onAnswered} />
         </>
       )}
+      <SentBackDecisions sent={claim.sent_back} />
     </section>
-  );
-}
-
-function CalculationTable({
-  calculation,
-}: Readonly<{ calculation: Calculation }>) {
-  return (
-    <table className="calculation">
-      <caption>How the payout was worked out</caption>
-      <tbody>
-        {calculation.lines.map(({ step, amount }, index) => (
-          <tr key={index}>
-            <td>{step}</td>
-            <td className="number">{money(amount)}</td>
-          </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        <tr>
-          <th scope="row">Payout</th>
-          <td className="number">{money(calculation.payout)}</td>
-        </tr>
-      </tfoot>
-    </table>
   );
 }
 
@@ -99,7 +53,7 @@ function whyHeld({ decision }: Claim): string {
     : `The payout is over ${money(decision?.approval_limit ?? 0)}.`;
 }
 
-function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
+function PaymentState({ claim, onAnswered }: Readonly<Props>) {
   const { payment, sign_off: signOff } = claim;
   return (
     <>
@@ -121,50 +75,12 @@ function PaymentState({ claim, onSignedOff }: Readonly<Props>) {
       {claim.status === "waiting_for_sign_off" && !claim.evaluation_id && (
         <>
           <p className="alert">
-            The payment is held until a handler signs off. {whyHeld(claim)}
+            The payment is held until a handler signs it off. {whyHeld(claim)}
           </p>
-          <SignOff claimId={claim.claim_id} onSignedOff={onSignedOff} />
+          <SignOff claimId={claim.claim_id} onAnswered={onAnswered} />
         </>
       )}
       {claim.status === "in_progress" && <p>The agent is paying this claim.</p>}
     </>
-  );
-}
-
-/** Lets a handler sign off a held payout, or says why this one can't. */
-function SignOff({
-  claimId,
-  onSignedOff,
-}: Readonly<{ claimId: string; onSignedOff: () => void }>) {
-  const handler = useHandler();
-  const { busy, error, submit } = useSubmit(
-    paths.signOff(claimId),
-    onSignedOff,
-  );
-  if (!handler.can_approve_over_limit)
-    return (
-      <p>
-        You can't sign it off, because your role doesn't cover payouts over the
-        limit. Ask a senior handler to open this claim.
-      </p>
-    );
-  return (
-    <form
-      className="form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit({});
-      }}
-    >
-      <button type="submit" disabled={busy}>
-        Sign off and pay
-      </button>
-      <span>You sign it off as {handler.name}.</span>
-      {error && (
-        <p role="alert" className="alert">
-          {error}
-        </p>
-      )}
-    </form>
   );
 }

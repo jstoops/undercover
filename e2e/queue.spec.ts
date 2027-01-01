@@ -13,7 +13,7 @@ test("the queue shows every claim", async ({ page }) => {
   const counts = page
     .getByRole("group", { name: "Claims by status" })
     .locator(".count-number");
-  await expect(counts).toHaveCount(5);
+  await expect(counts).toHaveCount(6);
   const total = (await counts.allTextContents()).reduce(
     (sum, count) => sum + Number(count),
     0,

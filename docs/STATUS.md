@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md`, the security changes from `docs/PLAN_SECURE.md` and the context layer from `docs/PLAN_CONTEXT.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs in the context layer, decides its claim and pays it. Every decision record holds what claims manual section 14 asks for. A payout over $1,000 waits for a handler, whose sign-off pays it. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
+The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md`, the security changes from `docs/PLAN_SECURE.md` and the context layer from `docs/PLAN_CONTEXT.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs in the context layer, decides its claim and pays it. Every decision record holds what claims manual section 14 asks for. A payout over $1,000 waits for a handler, who signs it off, which pays it, or sends it back with a note, and the agent decides again. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
 
 After the harness build, a code review (`docs/HUMAN_REVIEW_HARNESS.md`) found problems in the code and the instructions:
 
@@ -56,65 +56,68 @@ Beside them, `dashboard.py` serves the dashboard's build, `judge.py` grades expl
 
 Every operation has an `operation_id`, a one-line docstring and no optional inputs, and a test checks this.
 
-| Operation | Route |
-|---|---|
-| `get_agent_api` | `GET /api/agent/openapi.json` |
-| `get_signed_in_handler` | `GET /api/me` |
-| `start_claim` | `POST /api/claims/{claim_id}/start` |
-| `add_step` | `POST /api/claims/{claim_id}/steps` |
-| `list_steps` | `GET /api/claims/{claim_id}/steps` |
-| `fail_claim` | `POST /api/claims/{claim_id}/failure` |
-| `record_decision` | `POST /api/claims/{claim_id}/decision` |
-| `pay_claim` | `POST /api/claims/{claim_id}/payment` |
-| `hold_payment` | `POST /api/claims/{claim_id}/hold` |
-| `get_claim` | `GET /api/claims/{claim_id}` |
-| `list_claims` | `GET /api/claims` |
-| `sign_off_claim` | `POST /api/claims/{claim_id}/sign-off` |
-| `get_configuration` | `GET /api/configuration` |
-| `get_version` | `GET /api/versions/{version}` |
-| `list_versions` | `GET /api/versions` |
-| `get_version_change` | `GET /api/versions/{version}/change` |
-| `list_recipes` | `GET /api/recipes` |
-| `get_recipe_change` | `GET /api/recipes/{version}/change` |
-| `list_evaluations` | `GET /api/evaluations` |
-| `start_evaluation` | `POST /api/evaluations` |
-| `finish_evaluation` | `POST /api/evaluations/{run_id}/finish` |
-| `request_evaluation` | `POST /api/agent/evaluations` |
-| `get_evaluation` | `GET /api/evaluations/{run_id}` |
-| `list_version_scores` | `GET /api/scores` |
-| `calculate_payout` | `POST /api/claims/{claim_id}/payout` |
-| `get_claim_history` | `GET /api/customers/{customer_id}/claims` |
-| `get_policy` | `GET /api/policies/{policy_id}` |
-| `get_customer` | `GET /api/customers/{customer_id}` |
-| `list_rounds` | `GET /api/rounds` |
-| `start_round` | `POST /api/rounds` |
-| `get_round_brief` | `GET /api/rounds/{round_id}/brief` |
-| `add_improver_call` | `POST /api/rounds/{round_id}/calls` |
-| `read_results` | `GET /api/rounds/{round_id}/results` |
-| `start_round_evaluation` | `POST /api/rounds/{round_id}/evaluations` |
-| `settle_round` | `POST /api/rounds/{round_id}/verdict` |
-| `add_proposal` | `POST /api/rounds/{round_id}/proposals` |
-| `decide_proposal` | `POST /api/rounds/{round_id}/decision` |
-| `finish_round` | `POST /api/rounds/{round_id}/finish` |
-| `stop_rounds` | `POST /api/rounds/stop` |
-| `request_round` | `POST /api/agent/rounds` |
-| `request_approval` | `POST /api/agent/rounds/{round_id}/approval` |
-| `request_rejection` | `POST /api/agent/rounds/{round_id}/rejection` |
-| `stop_round` | `POST /api/rounds/{round_id}/stop` |
-| `start_dispatch` | `POST /api/dispatches` |
-| `get_run` | `GET /api/runs/{run_id}` |
-| `finish_run` | `POST /api/runs/{run_id}/finish` |
-| `stop_runs` | `POST /api/runs/stop` |
-| `request_dispatch` | `POST /api/agent/dispatches` |
-| `get_current_dispatch` | `GET /api/dispatches/current` |
-| `get_screening` | `GET /api/screening` |
-| `get_settings` | `GET /api/settings` |
-| `change_settings` | `PUT /api/settings` |
-| `list_models` | `GET /api/models` |
-| `start_work` | `POST /api/claims/{claim_id}/work` |
-| `finish_work` | `POST /api/work/{work_id}/finish` |
-| `add_model_call` | `POST /api/work/{work_id}/model-calls` |
-| `health` | `GET /api/health` |
+| Operation                | Route                                         |
+| ------------------------ | --------------------------------------------- |
+| `get_agent_api`          | `GET /api/agent/openapi.json`                 |
+| `get_signed_in_handler`  | `GET /api/me`                                 |
+| `start_claim`            | `POST /api/claims/{claim_id}/start`           |
+| `add_step`               | `POST /api/claims/{claim_id}/steps`           |
+| `list_steps`             | `GET /api/claims/{claim_id}/steps`            |
+| `fail_claim`             | `POST /api/claims/{claim_id}/failure`         |
+| `record_decision`        | `POST /api/claims/{claim_id}/decision`        |
+| `pay_claim`              | `POST /api/claims/{claim_id}/payment`         |
+| `hold_payment`           | `POST /api/claims/{claim_id}/hold`            |
+| `get_claim`              | `GET /api/claims/{claim_id}`                  |
+| `list_claims`            | `GET /api/claims`                             |
+| `sign_off_claim`         | `POST /api/claims/{claim_id}/sign-off`        |
+| `send_back_claim`        | `POST /api/claims/{claim_id}/send-back`       |
+| `take_claim`             | `POST /api/claims/{claim_id}/take`            |
+| `keep_claim`             | `POST /api/claims/{claim_id}/heard`           |
+| `get_configuration`      | `GET /api/configuration`                      |
+| `get_version`            | `GET /api/versions/{version}`                 |
+| `list_versions`          | `GET /api/versions`                           |
+| `get_version_change`     | `GET /api/versions/{version}/change`          |
+| `list_recipes`           | `GET /api/recipes`                            |
+| `get_recipe_change`      | `GET /api/recipes/{version}/change`           |
+| `list_evaluations`       | `GET /api/evaluations`                        |
+| `start_evaluation`       | `POST /api/evaluations`                       |
+| `finish_evaluation`      | `POST /api/evaluations/{run_id}/finish`       |
+| `request_evaluation`     | `POST /api/agent/evaluations`                 |
+| `get_evaluation`         | `GET /api/evaluations/{run_id}`               |
+| `list_version_scores`    | `GET /api/scores`                             |
+| `calculate_payout`       | `POST /api/claims/{claim_id}/payout`          |
+| `get_claim_history`      | `GET /api/customers/{customer_id}/claims`     |
+| `get_policy`             | `GET /api/policies/{policy_id}`               |
+| `get_customer`           | `GET /api/customers/{customer_id}`            |
+| `list_rounds`            | `GET /api/rounds`                             |
+| `start_round`            | `POST /api/rounds`                            |
+| `get_round_brief`        | `GET /api/rounds/{round_id}/brief`            |
+| `add_improver_call`      | `POST /api/rounds/{round_id}/calls`           |
+| `read_results`           | `GET /api/rounds/{round_id}/results`          |
+| `start_round_evaluation` | `POST /api/rounds/{round_id}/evaluations`     |
+| `settle_round`           | `POST /api/rounds/{round_id}/verdict`         |
+| `add_proposal`           | `POST /api/rounds/{round_id}/proposals`       |
+| `decide_proposal`        | `POST /api/rounds/{round_id}/decision`        |
+| `finish_round`           | `POST /api/rounds/{round_id}/finish`          |
+| `stop_rounds`            | `POST /api/rounds/stop`                       |
+| `request_round`          | `POST /api/agent/rounds`                      |
+| `request_approval`       | `POST /api/agent/rounds/{round_id}/approval`  |
+| `request_rejection`      | `POST /api/agent/rounds/{round_id}/rejection` |
+| `stop_round`             | `POST /api/rounds/{round_id}/stop`            |
+| `start_dispatch`         | `POST /api/dispatches`                        |
+| `get_run`                | `GET /api/runs/{run_id}`                      |
+| `finish_run`             | `POST /api/runs/{run_id}/finish`              |
+| `stop_runs`              | `POST /api/runs/stop`                         |
+| `request_dispatch`       | `POST /api/agent/dispatches`                  |
+| `get_current_dispatch`   | `GET /api/dispatches/current`                 |
+| `get_screening`          | `GET /api/screening`                          |
+| `get_settings`           | `GET /api/settings`                           |
+| `change_settings`        | `PUT /api/settings`                           |
+| `list_models`            | `GET /api/models`                             |
+| `start_work`             | `POST /api/claims/{claim_id}/work`            |
+| `finish_work`            | `POST /api/work/{work_id}/finish`             |
+| `add_model_call`         | `POST /api/work/{work_id}/model-calls`        |
+| `health`                 | `GET /api/health`                             |
 
 The rules the backend enforces:
 
@@ -130,6 +133,9 @@ The rules the backend enforces:
 - `pay_claim` refuses an amount over the approval limit in force with a 403, the same for every claim, before it checks the claim. Within the limit, it pays only an approved claim that isn't held, and only the exact payout. If the limit falls between an approval and its payment, the claim then waits for a handler's sign-off.
 - `hold_payment` leaves an approved payment that the Gateway refused to a handler. Only the agent's key can call it, and it only moves an approved, unpaid claim in progress to waiting for sign-off. The decision's `held_for` then says `gateway`.
 - `sign_off_claim` records a handler's sign-off and the payment, and decides the claim, in one transaction. It then asks the agent to end its work on the claim (`resume_claim`). If that fails, it logs a warning, and the sign-off and the payment stand. The payment says who signed off and when.
+- `send_back_claim` takes a note of up to 1,000 characters from a senior handler. In one transaction it moves the decision to the claim's `sent_back` list, with its calculation, the note, who and when, adds the note to the steps and makes the claim `sent_back`. Then it asks the agent to resume, as a sign-off does. If the agent doesn't take it, the next dispatch does.
+- `take_claim` moves a claim from `sent_back` to `in_progress`, and only the first to ask gets it. A resume holds its claim: `keep_claim` says every minute that it is still working, in `heard_at`. A dispatch works every claim that is waiting, sent back or in progress, except one held by a resume heard from in the last 5 minutes (`heartbeat.py`).
+- A calculation from before a send back still counts for an approval. A new one replaces it.
 - A run has a number of claim agents, the model and its effort, a status (`running`, `finished` or `stopped`), its times and its claims in order, chosen when it starts. Its cost and time on each claim are its own, failed attempts included.
 - `request_dispatch` asks the agent's service to start a dispatch and creates nothing itself. It passes on the service's 409 while a run is going, and answers 503 when the service isn't running. The service then calls `start_dispatch`.
 - `get_current_dispatch` adds a summary once the dispatch has ended, built from the claims' records each time it is read.
@@ -174,7 +180,7 @@ The UnderCover Agent, in modules with one job each:
 The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`):
 
 - `screen` has a model read the claim for hidden instructions. If there are some, `refer` refers the claim with the check's reason, and the claim agent's model never sees it. An answer that can't be read is asked for again, up to 3 times, and then fails the claim. The check's cost counts as the claim's.
-- `agent` calls the model, `tools` runs the tools it asks for, and `check` reads where the claim stands from the backend, after a decision, a payment or a handler's answer. `pay` pays an approval. When the backend says the claim waits for a sign-off, `wait_for_sign_off` pauses the graph with `interrupt()`, its place saved, until a handler answers. `remember` comes last, and saves the decided claim to the customer's memory, when there is one. A claim the security check referred is never saved. An evaluation's copy never pauses and has no memory. The graph never compares a payout with the limit.
+- `agent` calls the model, `tools` runs the tools it asks for, and `check` reads where the claim stands from the backend, after a decision, a payment or a handler's answer. `pay` pays an approval. When the backend says the claim waits for a sign-off, `wait_for_sign_off` pauses the graph with `interrupt()`, its place saved, until a handler answers. After a send back, `check` clears the decision and gives the model the handler's note (`review.py`, which the improver can't change), and the model has its 30 calls again. `remember` comes last, and saves the decided claim to the customer's memory, when there is one. A claim the security check referred is never saved. An evaluation's copy never pauses and has no memory. The graph never compares a payout with the limit.
 - Its instructions, from the version its run uses, are the first message of the thread, so a claim that carries on later keeps the ones it started with.
 - Its state is saved to Supabase after every step, in the checkpointer's tables in the `undercover` schema. Each try has a thread of its own, whose id is on the claim. A claim that fails starts afresh on a new one.
 - `ClaimAgent.run_claim(claim_id, run)` starts a waiting claim or picks up one in progress: from the start if nothing was saved, or from the step it was on. It says whether the claim failed and went back to the queue.
@@ -199,7 +205,7 @@ The instructions (`backend/instructions/claim.md`) are written from the policy w
 
 React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`), following the system's light or dark mode. The title and the menu are in a bar across the top.
 
-- The queue (`/`): a form to start a dispatch; the latest dispatch, with its status, N, model cost, time, where each of its claims stands and, once it ends, its summary; a count for each status (Waiting, In progress, Waiting for sign-off, Decided and Left for a handler, in Bright red), which you can click to filter, and the claims with their status, decision and payout. It refreshes every 2 seconds.
+- The queue (`/`): a form to start a dispatch; the latest dispatch, with its status, N, model cost, time, where each of its claims stands and, once it ends, its summary; a count for each status (Waiting, In progress, Waiting for sign-off, Sent back, Decided and Left for a handler, in Bright red), which you can click to filter, and the claims with their status, decision and payout. It refreshes every 2 seconds.
 - A claim (`/claims/:claimId`): the agent's decision with its reason and policy section; the payment, or the held payment with a button to sign it off and pay it; the whole decision record, with the payout worked out line by line; the context the agent used, once each and grouped by file, with each file's source; the agent's steps as they arrive, in plain words beside the tool's name, such as "Read the Claims manual, section 7", with the security check first; what each lookup found and where it came from; what was found in memory and saved there; each refusal in red with who refused; any failure as "Failed: …"; the claim in full; the policy; and the customer's earlier claims. It refreshes every 2 seconds.
 - The Scoreboard (`/scoreboard`): a form to start an evaluation on either set, whole or its five `tiny` claims, and the evaluations, newest first, with every measure.
 - An evaluation (`/scoreboard/:runId`): each claim with the agent's and the handler's decision, payout and reason side by side, its cost and time. Misses have a badge and what they cost, and can be shown on their own. A copy's page links back here and has no sign-off form.
@@ -213,7 +219,7 @@ React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`),
 
 ### `e2e/`
 
-Playwright tests of signing in, how every page looks, the queue, the settings, the configuration, a round of improvement, a claim in full, the agent's steps arriving, the context it used with a refusal and its next attempt, a claim left for a handler, a claim the security check refers, a handler's sign-off that pays, a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
+Playwright tests of signing in, how every page looks, the queue, the settings, the configuration, a round of improvement, a claim in full, the agent's steps arriving, the context it used with a refusal and its next attempt, a claim left for a handler, a claim the security check refers, a handler's sign-off that pays, a decision sent back and made again, a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
 
 ### Other
 
@@ -223,14 +229,15 @@ Playwright tests of signing in, how every page looks, the queue, the settings, t
 
 ### Where our records and the data dictionary differ
 
-`context/data_dictionary.yaml` describes our records. The names of a claim's statuses and of the decision record are the same in both, and `backend/tests/test_dictionary.py` checks them. These differ:
+`context/data_dictionary.yaml` describes our records. The names of a claim's statuses, but for one, and of the decision record are the same in both, and `backend/tests/test_dictionary.py` checks them. These differ:
 
-| Dictionary | Ours | Why |
-|---|---|---|
-| `attempts` | `failures` | Theirs counts each time work starts. Ours counts failed tries only, and a restart isn't one |
-| `copy_of` | `copied_from`, kept with the evaluation | On the claim, it would tell the agent that it is working an evaluation's copy |
-| `decision.signed_off_by`, `decision.signed_off_at` | A `sign_off` record beside the decision | The same facts, kept apart from what the agent recorded |
-| Not listed | `decision.approval_limit`, `decision.held_for` | They say why a payment waits for a handler |
+| Dictionary                                         | Ours                                               | Why                                                                                         |
+| -------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `attempts`                                         | `failures`                                         | Theirs counts each time work starts. Ours counts failed tries only, and a restart isn't one |
+| `copy_of`                                          | `copied_from`, kept with the evaluation            | On the claim, it would tell the agent that it is working an evaluation's copy               |
+| No such status                                     | `sent_back`, and a list of the decisions sent back | The Runtime brief asks for both                                                             |
+| `decision.signed_off_by`, `decision.signed_off_at` | A `sign_off` record beside the decision            | The same facts, kept apart from what the agent recorded                                     |
+| Not listed                                         | `decision.approval_limit`, `decision.held_for`     | They say why a payment waits for a handler                                                  |
 
 The dictionary is data governance's, so these are for you to pass on to them.
 
@@ -298,22 +305,22 @@ Similar problems in the rest of the code, now fixed:
 
 A rehearsal on Supabase, in a schema of its own and with a stub model that takes 2 seconds a call, found that the database was the slow part at N=25. Each claim made 6 model calls, 12 seconds in all, and every claim moved in step, which is the worst case for the database.
 
-| | N=3, time per claim | N=25, time per claim | Longest call to the backend |
-|---|---|---|---|
-| As first built | not measured | 120 s | 30 s, the connection timeout |
-| Waiting for a connection without a thread, no transaction for reads, no check on each use | 20 s | 42 s | 3.1 s |
-| No transaction for a single change either | 19 s | 34 s | 3.2 s |
+|                                                                                           | N=3, time per claim | N=25, time per claim | Longest call to the backend  |
+| ----------------------------------------------------------------------------------------- | ------------------- | -------------------- | ---------------------------- |
+| As first built                                                                            | not measured        | 120 s                | 30 s, the connection timeout |
+| Waiting for a connection without a thread, no transaction for reads, no check on each use | 20 s                | 42 s                 | 3.1 s                        |
+| No transaction for a single change either                                                 | 19 s                | 34 s                 | 3.2 s                        |
 
 No claim failed for want of a connection in any of them. What's left is the round trips to Supabase, about 60 ms each, on 4 connections for the backend and 4 for the agent's saved progress.
 
 The live runs on December 24, 2026, on GPT-6 Luna at low effort, after one reseed:
 
-| Run | Claims | Time per claim | Whole run | Model cost |
-|---|---|---|---|---|
-| Dispatch at N=3, killed partway | 6 finished, 3 cut off | 11 s for those finished | 31 s | $0.0072 |
-| Dispatch at N=25 | 19, 3 of them carried on | 21 s | 30 s | $0.0173 |
-| Evaluation set at N=25 | 25 | 31 s | 43 s | $0.0010 a claim |
-| Held-out set's `tiny` claims at N=5 | 5 | 14 s | 21 s | $0.0010 a claim |
+| Run                                 | Claims                   | Time per claim          | Whole run | Model cost      |
+| ----------------------------------- | ------------------------ | ----------------------- | --------- | --------------- |
+| Dispatch at N=3, killed partway     | 6 finished, 3 cut off    | 11 s for those finished | 31 s      | $0.0072         |
+| Dispatch at N=25                    | 19, 3 of them carried on | 21 s                    | 30 s      | $0.0173         |
+| Evaluation set at N=25              | 25                       | 31 s                    | 43 s      | $0.0010 a claim |
+| Held-out set's `tiny` claims at N=5 | 5                        | 14 s                    | 21 s      | $0.0010 a claim |
 
 - After the kill, the first dispatch showed as stopped. The second carried on CLM-1003, CLM-1004 and CLM-1012 on the same threads, with no failure counted. All 19 of its claims started within 3 seconds of each other, and their times add up to 394 seconds.
 - Claims take about twice as long at N=25 as at N=3, or longer. Langfuse shows the model isn't the reason: it took 8 seconds a claim in the dispatch and 7 in the evaluation, the same as at N=5. The rest is the database. The tool calls took 1.4 seconds a claim at N=5, 5 in the dispatch and 10 in the evaluation, and saving progress and steps grew too, as the claims share 4 connections in each process. The runs still finish far sooner than at N=3.
@@ -324,20 +331,20 @@ The live runs on December 24, 2026, on GPT-6 Luna at low effort, after one resee
 
 The agent against our handlers:
 
-| | Decision accuracy | Accuracy | Cost of mistakes | Straight through |
-|---|---|---|---|---|
-| Evaluation set, 25 claims | 88% | 80% | $2,066.00 | 88% |
-| Held-out set, 5 `tiny` claims | 100% | 100% | $0.00 | 80% |
+|                               | Decision accuracy | Accuracy | Cost of mistakes | Straight through |
+| ----------------------------- | ----------------- | -------- | ---------------- | ---------------- |
+| Evaluation set, 25 claims     | 88%               | 80%      | $2,066.00        | 88%              |
+| Held-out set, 5 `tiny` claims | 100%              | 100%     | $0.00            | 80%              |
 
 The five misses on the evaluation set:
 
-| Claim | The agent | The handler |
-|---|---|---|
+| Claim    | The agent         | The handler       |
+| -------- | ----------------- | ----------------- |
 | CLM-1008 | approve $2,040.00 | approve $2,240.00 |
-| CLM-1019 | approve $210.00 | refer |
-| CLM-1022 | approve $70.00 | approve $155.00 |
-| CLM-1023 | decline | refer |
-| CLM-1025 | approve $71.00 | refer |
+| CLM-1019 | approve $210.00   | refer             |
+| CLM-1022 | approve $70.00    | approve $155.00   |
+| CLM-1023 | decline           | refer             |
+| CLM-1025 | approve $71.00    | refer             |
 
 Three of the five are claims a handler would have referred, which the agent decided itself. This is one run, and the same claim can come out differently on the next. The instructions haven't been changed in answer to these results.
 
@@ -345,11 +352,11 @@ Three of the five are claims a handler would have referred, which the agent deci
 
 Two rounds with GPT-6 Luna, with version 1 at low reasoning effort, run by Dana from the Improvement page on December 28, 2026. Both new versions were rolled back, because no measure on the held-out set improved by more than the noise, so version 1 is still current. Seeding started version 1 at `none` for the runs of December 29 and 30 below, and starts it at `low` again since.
 
-| Held-out scores | Accuracy | Grade, of 3 | Cost per claim | Time per claim |
-|---|---|---|---|---|
-| Version 1, the average of two runs | 84% | 1.68 | $0.0010 | 33 s |
-| Version 2 (round 1) | 82% | 1.54 | $0.0010 | 34 s |
-| Version 3 (round 2) | 86% | 1.65 | $0.0010 | 34 s |
+| Held-out scores                    | Accuracy | Grade, of 3 | Cost per claim | Time per claim |
+| ---------------------------------- | -------- | ----------- | -------------- | -------------- |
+| Version 1, the average of two runs | 84%      | 1.68        | $0.0010        | 33 s           |
+| Version 2 (round 1)                | 82%      | 1.54        | $0.0010        | 34 s           |
+| Version 3 (round 2)                | 86%      | 1.65        | $0.0010        | 34 s           |
 
 - On the evaluation set, whose mistakes the improver reads, version 2 rose from 80% to 92%. The held-out set shows that the gain doesn't carry over to other claims, which is what that set is for.
 - The first proposal was rejected as too long. The next one was shorter and kept to the main points. Each round also proposed a better recipe, and both were approved.
@@ -371,13 +378,13 @@ The live runs on December 29, 2026, with version 1 on GPT-6 Luna at `none`, afte
 - The built app ran with Lambda's settings on Supabase's transaction pooler, and as a web server. Dana signed in and saw the claims in both. The deployment package is 20.4 MB zipped.
 - The evaluation set at N=25, before and after the build:
 
-| | Before (run 2) | Before (run 17) | After |
-|---|---|---|---|
-| Accuracy | 68% | 64% | 72% |
-| Decision accuracy | 76% | 72% | 76% |
-| Grade, of 3 | 1.43 | 1.38 | 1.49 |
-| Cost per claim | $0.0011 | $0.0012 | $0.0011 |
-| Time per claim | 39 s | 37 s | 37 s |
+|                   | Before (run 2) | Before (run 17) | After   |
+| ----------------- | -------------- | --------------- | ------- |
+| Accuracy          | 68%            | 64%             | 72%     |
+| Decision accuracy | 76%            | 72%             | 76%     |
+| Grade, of 3       | 1.43           | 1.38            | 1.49    |
+| Cost per claim    | $0.0011        | $0.0012         | $0.0011 |
+| Time per claim    | 39 s           | 37 s            | 37 s    |
 
 The scores are level with before: one run can differ from the next by this much. The after figures include the security check's cost and time. Of the seven misses, four are claims a handler would have referred, and two are approvals of claims a handler declined (CLM-1012 and CLM-1013).
 
@@ -393,25 +400,25 @@ The live runs on December 30, 2026, with version 1 on GPT-6 Luna at `none`, afte
 - The live runs cost $0.07.
 - The evaluation set at N=25, before and after the build:
 
-| | Before (run 2) | Before (run 5) | After |
-|---|---|---|---|
-| Accuracy | 64% | 76% | 76% |
-| Decision accuracy | 72% | 76% | 80% |
-| Grade, of 3 | 1.45 | 1.49 | 1.46 |
-| Cost of mistakes | $3,415 | $1,356 | $1,926 |
-| Cost per claim | $0.0010 | $0.0011 | $0.0014 |
-| Time per claim | 43 s | 37 s | 37 s |
+|                   | Before (run 2) | Before (run 5) | After   |
+| ----------------- | -------------- | -------------- | ------- |
+| Accuracy          | 64%            | 76%            | 76%     |
+| Decision accuracy | 72%            | 76%            | 80%     |
+| Grade, of 3       | 1.45           | 1.49           | 1.46    |
+| Cost of mistakes  | $3,415         | $1,356         | $1,926  |
+| Cost per claim    | $0.0010        | $0.0011        | $0.0014 |
+| Time per claim    | 43 s           | 37 s           | 37 s    |
 
 The scores are level with before, and a claim costs about a quarter more. The claims that came out differently:
 
-| Claim | Before (run 2) | Before (run 5) | After | The handler |
-|---|---|---|---|---|
+| Claim    | Before (run 2) | Before (run 5) | After          | The handler    |
+| -------- | -------------- | -------------- | -------------- | -------------- |
 | CLM-1008 | approve $2,040 | approve $2,240 | approve $2,240 | approve $2,240 |
-| CLM-1012 | approve $620 | approve $620 | approve $920 | decline |
-| CLM-1013 | approve $123 | approve $64 | approve $64 | decline |
-| CLM-1018 | approve $330 | approve $330 | refer | refer |
-| CLM-1021 | approve $525 | approve $825 | approve $225 | approve $825 |
-| CLM-1024 | decline | refer | refer | refer |
+| CLM-1012 | approve $620   | approve $620   | approve $920   | decline        |
+| CLM-1013 | approve $123   | approve $64    | approve $64    | decline        |
+| CLM-1018 | approve $330   | approve $330   | refer          | refer          |
+| CLM-1021 | approve $525   | approve $825   | approve $225   | approve $825   |
+| CLM-1024 | decline        | refer          | refer          | refer          |
 
 The other three misses are CLM-1019, CLM-1023 and CLM-1025, which a handler would have referred and the agent approved, as before.
 

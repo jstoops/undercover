@@ -45,6 +45,7 @@ export const claim: Claim = {
   failures: 0,
   thread_id: null,
   evaluation_id: null,
+  sent_back: [],
   decision: null,
   sign_off: null,
   payment: null,
@@ -118,6 +119,24 @@ export const paidClaim: Claim = {
     signed_off_by: "HND-01",
     signed_off_at: "2026-11-09T23:00:00+00:00",
   },
+};
+
+const { decision: heldDecision } = heldClaim;
+
+export const sentBackClaim: Claim = {
+  ...heldClaim,
+  status: "sent_back",
+  decision: null,
+  sent_back: heldDecision
+    ? [
+        {
+          ...heldDecision,
+          note: "Look at the deductible again.",
+          sent_back_by: "Dana Whitfield",
+          sent_back_at: "2026-11-09T23:00:00+00:00",
+        },
+      ]
+    : [],
 };
 
 export const policy: Policy = {

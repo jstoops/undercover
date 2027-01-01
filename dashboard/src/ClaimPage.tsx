@@ -58,7 +58,7 @@ export function ClaimPage() {
           )}
           <div className="claim-grid">
             <div className="claim-side">
-              <DecisionPanel claim={claim} onSignedOff={reload} />
+              <DecisionPanel claim={claim} onAnswered={reload} />
               <ContextUsed steps={steps ?? []} />
               <StepList steps={steps ?? []} />
             </div>

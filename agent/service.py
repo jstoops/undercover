@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel
 
-from agent import api, dispatcher, harness, improver_api
+from agent import api, background, dispatcher, harness, improver_api
 from agent.improver import Improver
 
 HOST, PORT = "127.0.0.1", 8002
@@ -113,14 +113,14 @@ class Desk:
         round_id: int,
         given: ApprovalInput,
         rejected: str | None,
-        background: BackgroundTasks,
+        tasks: BackgroundTasks,
     ) -> None:
         """Record a handler's answer to a proposal, and work the round on from it."""
         self.take("The improver")
         approved = rejected is None
         decision = {**given.model_dump(), "approved": approved, "reason": rejected}
         self.record(lambda: improver_api.decide_proposal(round_id, decision))
-        background.add_task(
+        tasks.add_task(
             self.work, lambda: self.improver.carry_on(round_id, approved, rejected)
         )
 
@@ -138,55 +138,58 @@ def create_app(claims: harness.ClaimAgent) -> FastAPI:
     desk = app.state.desk = Desk(claims)
 
     @app.post("/dispatches", operation_id="begin_dispatch", status_code=202)
-    def begin_dispatch(
-        asked: DispatchInput, background: BackgroundTasks
-    ) -> DispatchInput:
+    def begin_dispatch(asked: DispatchInput, tasks: BackgroundTasks) -> DispatchInput:
         """Start a dispatch of the queue, after answering."""
         desk.take("A dispatch")
-        background.add_task(desk.work, lambda: desk.dispatch(asked))
+        tasks.add_task(desk.work, lambda: desk.dispatch(asked))
         return asked
 
     @app.post("/evaluations", operation_id="begin_evaluation", status_code=202)
     def begin_evaluation(
-        asked: EvaluationInput, background: BackgroundTasks
+        asked: EvaluationInput, tasks: BackgroundTasks
     ) -> EvaluationInput:
         """Start an evaluation on a labelled set of claims, after answering."""
         desk.take("An evaluation")
-        background.add_task(desk.work, lambda: desk.evaluate(asked))
+        tasks.add_task(desk.work, lambda: desk.evaluate(asked))
         return asked
 
     @app.post("/rounds", operation_id="begin_round", status_code=202)
-    def begin_round(asked: RoundInput, background: BackgroundTasks) -> dict[str, int]:
+    def begin_round(asked: RoundInput, tasks: BackgroundTasks) -> dict[str, int]:
         """Start a round for a handler, and work it after answering."""
         desk.take("The improver")
         round_id = desk.record(lambda: improver_api.start_round(asked.handler_id))
-        background.add_task(desk.work, lambda: desk.improver.begin(round_id))
+        tasks.add_task(desk.work, lambda: desk.improver.begin(round_id))
         return {"round_id": round_id}
 
     @app.post("/rounds/{round_id}/approval", operation_id="approve", status_code=202)
     def approve(
-        round_id: int, given: ApprovalInput, background: BackgroundTasks
+        round_id: int, given: ApprovalInput, tasks: BackgroundTasks
     ) -> ApprovalInput:
         """Record a handler's approval, and work the round on after answering."""
-        desk.answer(round_id, given, None, background)
+        desk.answer(round_id, given, None, tasks)
         return given
 
     @app.post("/rounds/{round_id}/rejection", operation_id="reject", status_code=202)
     def reject(
-        round_id: int, given: RejectionInput, background: BackgroundTasks
+        round_id: int, given: RejectionInput, tasks: BackgroundTasks
     ) -> RejectionInput:
         """Record a handler's rejection, and work the round on after answering."""
-        desk.answer(round_id, given, given.reason, background)
+        desk.answer(round_id, given, given.reason, tasks)
         return given
 
+    def resume(claim: api.Json) -> None:
+        """Work a claim that was answered, telling the app that it is still going."""
+        with background.telling(lambda: api.keep_claim(claim["claim_id"])):
+            claims.work(claim, None)
+
     @app.post("/claims/{claim_id}/resume", operation_id="resume_claim", status_code=202)
-    def resume_claim(claim_id: str, background: BackgroundTasks) -> dict[str, str]:
+    def resume_claim(claim_id: str, tasks: BackgroundTasks) -> dict[str, str]:
         """Carry on a claim that a handler has answered, beside anything else."""
         try:
             claim = claims.take_answer(claim_id)
         except api.Refused as refused:
             raise HTTPException(409, refused.detail) from refused
-        background.add_task(claims.work, claim, None)
+        tasks.add_task(resume, claim)
         return {"claim_id": claim_id}
 
     return app

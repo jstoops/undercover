@@ -26,6 +26,7 @@ from langchain_core.exceptions import (
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
+    AnyMessage,
     HumanMessage,
     SystemMessage,
 )
@@ -47,7 +48,7 @@ from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import SecretStr
 
-from agent import api, memory, routes, screening, tools
+from agent import api, memory, review, routes, screening, tools
 from agent.state import ClaimState, Work
 from agent.steps import record, record_reply, record_result, record_usage, step
 
@@ -190,11 +191,23 @@ def refer(state: ClaimState, config: RunnableConfig) -> None:
     record(state, config, "tool_result", "record_decision", decided)
 
 
+def unread_note(claim: api.Json, messages: list[AnyMessage]) -> list[AnyMessage]:
+    """Return the handler's note on a claim being worked again, until it is read."""
+    if claim["status"] != "in_progress" or claim["decision"] or not claim["sent_back"]:
+        return []
+    note = review.latest_note(claim)
+    return [] if any(message.id == note.id for message in messages) else [note]
+
+
 def check(state: ClaimState) -> dict[str, Any]:
-    """Read where the claim stands from the backend, which has the last word."""
+    """Read where the claim stands from the backend, which has the last word.
+
+    A claim a handler sent back has no decision now, and its note goes to the model.
+    """
     claim = api.get_claim(state["claim_id"])
     decision = claim["decision"] or {"decision": None, "payout": 0.0}
     return {
+        "messages": unread_note(claim, state["messages"]),
         "status": claim["status"],
         "decision": decision["decision"],
         "payout": decision["payout"],
@@ -260,7 +273,8 @@ def after_tools(state: ClaimState) -> str:
 
 def after_check(state: ClaimState) -> str:
     """Choose what a claim needs next, from where the backend says it stands."""
-    if state["status"] == "waiting_for_sign_off" and state["can_pause"]:
+    answered_by_handler = state["status"] in ("waiting_for_sign_off", "sent_back")
+    if answered_by_handler and state["can_pause"]:
         return "wait_for_sign_off"
     if state["decision"] is None:
         return "agent"
@@ -389,6 +403,8 @@ def open_checkpoints() -> Iterator[Connections]:
 def outcome(claim: api.Json) -> str:
     """Say in one line how a claim was decided, from its record."""
     decision = claim["decision"]
+    if decision is None:
+        return f"{claim['claim_id']}: sent back by a handler"
     if decision["decision"] != "approve":
         return f"{claim['claim_id']}: {decision['decision']}"
     if claim["payment"]:
@@ -435,11 +451,15 @@ class ClaimAgent:
         return claim is not None and self.work(claim, run)
 
     def pick_up(self, claim_id: str) -> api.Json | None:
-        """Read a claim in progress, or start a waiting one on a thread of its own."""
+        """Read a claim in progress, take one sent back, or start a waiting one."""
         try:
             claim = api.get_claim(claim_id)
+            if claim["held"]:
+                raise api.Refused(f"Claim {claim_id} is already being worked on again")
             if claim["status"] == "in_progress":
                 return claim
+            if claim["status"] == "sent_back":
+                return api.take_claim(claim_id, resumes=False)
             return api.start_claim(claim_id, thread_id=str(uuid.uuid4()))
         except api.Refused as refused:
             print(f"{refused.detail}, so there is nothing to do", flush=True)
@@ -451,6 +471,8 @@ class ClaimAgent:
         paused = claim["thread_id"] and self.open_thread(claim, None).is_paused()
         if not paused:
             raise api.Refused(f"Claim {claim_id} isn't paused")
+        if claim["status"] == "sent_back":
+            return api.take_claim(claim_id, resumes=True)
         if claim["status"] != "decided":
             raise api.Refused(f"No handler has answered on claim {claim_id} yet")
         return claim
@@ -538,10 +560,14 @@ def run_tags(run: api.Json) -> list[str]:
 
 
 def first_input(claim: api.Json, version: api.Json) -> ClaimState:
-    """Return what a new thread starts with: a version's instructions and the claim."""
+    """Return what a new thread starts with: a version's instructions and the claim.
+
+    A claim that failed after a handler sent it back starts with their note as well.
+    """
     request = HumanMessage(f"Please decide {claim['claim_id']}.")
+    notes = [review.latest_note(claim)] if claim["sent_back"] else []
     return {
-        "messages": [SystemMessage(version["instructions"]), request],
+        "messages": [SystemMessage(version["instructions"]), request, *notes],
         "claim_id": claim["claim_id"],
         "policy_id": claim["policy_id"],
         "customer_id": claim["customer_id"],

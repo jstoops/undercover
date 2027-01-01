@@ -57,6 +57,10 @@ function Summary({ summary }: Readonly<{ summary: DispatchSummary }>) {
           </div>
         )}
         <ClaimList
+          title="Sent back to the agent"
+          claimIds={summary.sent_back}
+        />
+        <ClaimList
           title="Left for a handler"
           claimIds={summary.left_for_handler}
         />
@@ -82,7 +86,7 @@ function ClaimItem({ claim }: Readonly<{ claim: RunClaim }>) {
 
 function RunDetails({ run }: Readonly<{ run: Dispatch }>) {
   const settled = run.claims.filter(
-    ({ status }) => status !== "waiting" && status !== "in_progress",
+    ({ status }) => !["waiting", "sent_back", "in_progress"].includes(status),
   );
   return (
     <>
@@ -135,8 +139,8 @@ export function RunPanel({
       />
       {run === null && (
         <p className="run-meta">
-          The agent hasn't run yet. A dispatch works every claim that is waiting
-          or in progress, oldest first.
+          The agent hasn't run yet. A dispatch works every claim that is
+          waiting, sent back or in progress, oldest first.
         </p>
       )}
       {run && <RunDetails run={run} />}

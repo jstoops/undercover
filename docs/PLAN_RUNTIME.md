@@ -190,20 +190,22 @@ The dashboard's paths for starting work don't change. The claim agent's API docu
 
 **Success criteria**
 
-- [ ] `send_back_claim` refuses: no sign-in with a 401, Marcus with a 403, an empty, blank or 1,001-character note with a 422, and a copy or a claim that isn't waiting for sign-off with a 409
-- [ ] A sign-off and a send back at the same moment: one goes through, the other gets a 409, and the claim has either a payment or a sent-back decision, never both
-- [ ] The sent-back decision keeps its calculation, its maker, the note, who and when. The claim has no current decision, and can't be paid
-- [ ] When a resume and a dispatch both ask for a sent-back claim, one takes it
-- [ ] A dispatch started during a resume leaves its claim alone. Once the app hasn't heard from it for five minutes, a dispatch takes it
-- [ ] After a note, the model sees the message with the note, has its 30 calls again, and its new decision is paid within the limit, or waits for sign-off again over it
-- [ ] A claim sent back twice shows both decisions, in order
-- [ ] A send back the agent never received is worked by the next dispatch, with the note
-- [ ] An agent stopped after taking the claim and before reading the note carries on with the note
-- [ ] A claim that fails after a send back starts again with the note, and the security check's text doesn't hold it
-- [ ] The statuses are the dictionary's plus `sent_back`, and the claim agent's API document still has six operations
-- [ ] vitest covers both buttons, the note's limits, a refusal, a handler who can't sign off, and the sent-back decisions
-- [ ] Playwright: Dana sends a claim back, and the page shows the note, the old decision, and then a new one beside it. The look tests pass with the new status
-- [ ] `npm run check` passes
+- [x] `send_back_claim` refuses: no sign-in with a 401, Marcus with a 403, an empty, blank or 1,001-character note with a 422, and a copy or a claim that isn't waiting for sign-off with a 409
+- [x] A sign-off and a send back at the same moment: one goes through, the other gets a 409, and the claim has either a payment or a sent-back decision, never both
+- [x] The sent-back decision keeps its calculation, its maker, the note, who and when. The claim has no current decision, and can't be paid
+- [x] When a resume and a dispatch both ask for a sent-back claim, one takes it
+- [x] A dispatch started during a resume leaves its claim alone. Once the app hasn't heard from it for five minutes, a dispatch takes it
+- [x] After a note, the model sees the message with the note, has its 30 calls again, and its new decision is paid within the limit, or waits for sign-off again over it
+- [x] A claim sent back twice shows both decisions, in order
+- [x] A send back the agent never received is worked by the next dispatch, with the note
+- [x] An agent stopped after taking the claim and before reading the note carries on with the note
+- [x] A claim that fails after a send back starts again with the note, and the security check's text doesn't hold it
+- [x] The statuses are the dictionary's plus `sent_back`, and the claim agent's API document still has six operations
+- [x] vitest covers both buttons, the note's limits, a refusal, a handler who can't sign off, and the sent-back decisions
+- [x] Playwright: Dana sends a claim back, and the page shows the note, the old decision, and then a new one beside it. The look tests pass with the new status
+- [x] `npm run check` passes
+
+**As built.** The message with the note is in a file of its own, `agent/review.py`, since `harness.py` is near its 500 lines. It is still code, so the improver can't change it. The word that a resume is still going is `telling` in `agent/background.py`, which phases 3 and 4 use for the rest of the work.
 
 ## Phase 3: The agent as an AgentCore app
 

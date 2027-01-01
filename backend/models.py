@@ -2,10 +2,21 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, computed_field, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    computed_field,
+    model_validator,
+)
 
 Status = Literal[
-    "waiting", "in_progress", "waiting_for_sign_off", "decided", "left_for_handler"
+    "waiting",
+    "in_progress",
+    "waiting_for_sign_off",
+    "sent_back",
+    "decided",
+    "left_for_handler",
 ]
 DecisionKind = Literal["approve", "decline", "refer"]
 StepKind = Literal[
@@ -18,6 +29,7 @@ StepKind = Literal[
     "memory_search",
     "memory_save",
     "refusal",
+    "sent_back",
 ]
 RunStatus = Literal["running", "finished", "stopped"]
 RunKind = Literal["dispatch", "evaluation"]
@@ -87,6 +99,16 @@ class PaymentInput(BaseModel):
 
 class StartInput(BaseModel):
     thread_id: str = Field(min_length=1)
+
+
+class TakeInput(BaseModel):
+    resumes: bool
+
+
+class SendBackInput(BaseModel):
+    note: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+    ]
 
 
 class FailureInput(BaseModel):
@@ -265,6 +287,16 @@ class Decision(BaseModel):
     decided_at: str
 
 
+class SentBack(Decision):
+    note: str
+    sent_back_by: str
+    sent_back_at: str
+
+
+class Heard(BaseModel):
+    heard_at: str
+
+
 class SignOff(BaseModel):
     handler_id: str
     handler_name: str
@@ -309,6 +341,8 @@ class Claim(BaseModel):
     failures: int
     thread_id: str | None
     evaluation_id: int | None
+    held: bool
+    sent_back: list[SentBack]
     decision: Decision | None
     sign_off: SignOff | None
     payment: Payment | None
@@ -406,6 +440,7 @@ class DispatchSummary(BaseModel):
     declined: int
     referred: int
     waiting_for_sign_off: list[HeldPayout]
+    sent_back: list[str]
     left_for_handler: list[str]
     in_progress: list[str]
     waiting: list[str]

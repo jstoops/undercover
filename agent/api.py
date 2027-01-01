@@ -172,6 +172,16 @@ def finish_work(work_id: int) -> None:
     call("POST", f"/work/{work_id}/finish")
 
 
+def take_claim(claim_id: str, resumes: bool) -> Json:
+    """Take a claim a handler sent back, which only the first to ask can do."""
+    return call("POST", f"/claims/{claim_id}/take", {"resumes": resumes})
+
+
+def keep_claim(claim_id: str) -> None:
+    """Say that the agent is still working on a claim it resumed."""
+    call("POST", f"/claims/{claim_id}/heard")
+
+
 def fail_claim(claim_id: str, thread_id: str, reason: str) -> Json:
     """Record that the agent failed on a claim, which goes back in the queue."""
     failure = {"thread_id": thread_id, "reason": reason}

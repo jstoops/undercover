@@ -40,6 +40,7 @@ AGENT_ONLY = {
     "get_screening",
     "get_version",
     "hold_payment",
+    "keep_claim",
     "pay_claim",
     "read_results",
     "record_decision",
@@ -52,6 +53,7 @@ AGENT_ONLY = {
     "start_work",
     "stop_rounds",
     "stop_runs",
+    "take_claim",
 }
 AGENT_OR_HANDLER = {"get_agent_api", "get_claim", "get_policy"}
 HANDLER_ONLY = {
@@ -76,6 +78,7 @@ HANDLER_ONLY = {
     "request_evaluation",
     "request_rejection",
     "request_round",
+    "send_back_claim",
     "sign_off_claim",
     "stop_round",
 }

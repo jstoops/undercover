@@ -128,6 +128,11 @@ def found(db: Connection, query: Select[Any], what: str) -> RowMapping:
     return row
 
 
+def timestamp(when: datetime) -> str:
+    """Write a time in UTC as our records do, to the millisecond, so they sort."""
+    return when.isoformat(timespec="milliseconds")
+
+
 def now() -> str:
-    """Return the time now, in UTC, to the millisecond."""
-    return datetime.now(UTC).isoformat(timespec="milliseconds")
+    """Return the time now, as our records write it."""
+    return timestamp(datetime.now(UTC))

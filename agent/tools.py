@@ -17,6 +17,7 @@ Working = ToolRuntime[Any, Any]
 Document = Literal["policy_wording", "claims_manual"]
 Record = Literal["claim", "policy", "previous_claim"]
 Plan = Literal["economy", "premium", "first"]
+OURS = {"evaluation_id", "held", "sent_back"}  # What a claim's record has for us.
 
 
 def as_text(record: api.Json | list[api.Json]) -> str:
@@ -30,9 +31,11 @@ def as_text(record: api.Json | list[api.Json]) -> str:
 def claim_text(claim: api.Json) -> str:
     """Give a claim as the agent reads it.
 
-    It leaves out what marks an evaluation's copy, so the agent works it like any.
+    It leaves out what marks an evaluation's copy, so the agent works it like any, and
+    what a handler sent back, whose note the security check could take for a hidden
+    instruction. The agent gets the note as a message.
     """
-    return as_text({k: v for k, v in claim.items() if k != "evaluation_id"})
+    return as_text({k: v for k, v in claim.items() if k not in OURS})
 
 
 def look_up(runtime: Working, lookup: str, **asked: str | int) -> str:
