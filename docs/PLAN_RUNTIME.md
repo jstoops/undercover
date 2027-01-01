@@ -286,7 +286,7 @@ The dashboard's paths for starting work don't change. The claim agent's API docu
 - [x] A search of the docs finds no port 8002, `agent.service`, or operation that no longer exists
 - [x] `npm run check` passes
 
-**As built.** A dispatch and a proposal's review can't overlap, in either order: approving or rejecting while a dispatch runs is refused like any other start. `docs/RISKS.md` still names `decide_proposal`, because it describes the code as it stood on December 28, 2026.
+**As built.** The live check through `runtime/main.py` found that choice 10 wasn't enough: with Langfuse's keys in `.env` and only the `runtime` group's packages, the agent couldn't get ready. Tracing is now off without the package too. A dispatch and a proposal's review can't overlap, in either order: approving or rejecting while a dispatch runs is refused like any other start. `docs/RISKS.md` still names `decide_proposal`, because it describes the code as it stood on December 28, 2026.
 
 ## The live checks
 
@@ -294,19 +294,21 @@ On the default model and the direct route, with memory off. First check that `.e
 
 **The reseed clears Supabase:** every decision, evaluation, round and version. The records are copied to a local file that git ignores first. From phase 2's commit until the reseed, `npm run dev` can't use the database, because the new columns aren't there. The app on Lambda, if it is still deployed, doesn't know the new status until Lab 2 updates it.
 
-- [ ] The records on Supabase are copied to `undercover-before-runtime.db`, then `npm run seed` runs once
-- [ ] `npm run dev` starts all four parts on Windows, with the agent on port 8080, and Ctrl-C frees their ports
-- [ ] Signed in as Dana Whitfield, a dispatch at N=25 works all 26 claims, and starting another while it runs is refused on the dashboard
-- [ ] One claim over the limit is sent back with a note and decided again. Its page shows both decisions, the note and the new steps, with no errors in the console (Playwright MCP)
-- [ ] Another claim over the limit is signed off. It is paid at once, and its thread has no interrupt left
-- [ ] An evaluation of the evaluation set's five tiny claims finishes with its scores
-- [ ] No claim has two payments, and every approval has its calculation
-- [ ] With `npm run dev` stopped, `uv run --env-file .env --isolated --only-group runtime python -m runtime.main` answers `{"operation": "health"}`, posted to `/invocations` on port 8080, with `{"healthy": true}`
-- [ ] `npm run check` is green with `.env` moved out of the way, and `.env` is put back afterwards
-- [ ] The whole build's diff is reviewed against `docs/CODE_STANDARDS.md`
-- [ ] `docs/STATUS.md` has the results and what the runs spent
+- [x] The records on Supabase are copied to `undercover-before-runtime.db`, then `npm run seed` runs once
+- [x] `npm run dev` starts all four parts on Windows, with the agent on port 8080, and Ctrl-C frees their ports
+- [x] Signed in as Dana Whitfield, a dispatch at N=25 works all 26 claims, and starting another while it runs is refused on the dashboard
+- [x] One claim over the limit is sent back with a note and decided again. Its page shows both decisions, the note and the new steps, with no errors in the console (Playwright MCP)
+- [x] Another claim over the limit is signed off. It is paid at once, and its thread has no interrupt left
+- [x] An evaluation of the evaluation set's five tiny claims finishes with its scores
+- [x] No claim has two payments, and every approval has its calculation
+- [x] With `npm run dev` stopped, `uv run --env-file .env --isolated --only-group runtime python -m runtime.main` answers `{"operation": "health"}`, posted to `/invocations` on port 8080, with `{"healthy": true}`
+- [x] `npm run check` is green with `.env` moved out of the way, and `.env` is put back afterwards
+- [x] The whole build's diff is reviewed against `docs/CODE_STANDARDS.md`
+- [x] `docs/STATUS.md` has the results and what the runs spent
 
 `docs/PROCESS.md` also lists a dispatch killed partway and an evaluation of the whole set for a change like this. The brief names its own runs, so the plan keeps to those. After a kill, the next dispatch now waits out the five minutes, and the tests cover that.
+
+**As run.** The evaluation was first started by mistake on all 25 claims, then on the five tiny ones, so the runs cost about $0.065 and not $0.05. The pages were checked with the repo's own Playwright rather than the Playwright MCP server, so that the handler's password stayed in `.env`. The parts of `npm run check` were run side by side.
 
 ## Known gaps this build leaves
 

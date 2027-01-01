@@ -14,6 +14,7 @@ from contextvars import Context
 from dataclasses import dataclass
 from functools import partial
 from importlib import import_module
+from importlib.util import find_spec
 from typing import Any, cast
 
 import httpx
@@ -159,10 +160,11 @@ def make_model(name: str, effort: str, max_tokens: int) -> ChatOpenAI:
 
 
 def tracing() -> list[BaseCallbackHandler]:
-    """Return Langfuse's tracing, or none when its keys aren't set."""
-    if not os.getenv("LANGFUSE_PUBLIC_KEY"):
+    """Return Langfuse's tracing, or none without its keys or its package."""
+    if not os.getenv("LANGFUSE_PUBLIC_KEY") or not find_spec("langfuse"):
         return []
-    # Imported only here, because the packages on Runtime leave Langfuse out.
+    # Imported only here, because the packages on Runtime leave Langfuse out, and a
+    # laptop can run with those packages and Langfuse's keys.
     return [import_module("langfuse.langchain").CallbackHandler()]
 
 

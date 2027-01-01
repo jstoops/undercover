@@ -449,6 +449,13 @@ def test_tracing_is_off_without_langfuse_keys(monkeypatch):
     assert harness.tracing() == []
 
 
+def test_tracing_is_off_without_langfuses_package(monkeypatch):
+    """The packages on Runtime leave it out, whatever the keys say."""
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
+    monkeypatch.setattr(harness, "find_spec", lambda name: None)
+    assert harness.tracing() == []
+
+
 def test_the_key_is_read_for_each_request(backend, monkeypatch):
     monkeypatch.setenv("UNDERCOVER_API_KEY", "set-after-the-agent-was-imported")
     assert api.get_claim("CLM-1001")["claim_id"] == "CLM-1001"

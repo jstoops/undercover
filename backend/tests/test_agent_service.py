@@ -13,7 +13,7 @@ from backend.agent_service import NotKnown, NotTaken, ask
 from backend.tests.stubs import API_KEY
 
 ARN = "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/agent-abc"
-PAYLOAD = {"operation": "start_dispatch", "agents": 25}
+PAYLOAD = {"operation": "work_run", "run_id": 1}
 
 
 @pytest.fixture(params=["laptop", "runtime"])
@@ -63,14 +63,14 @@ def route(request, client, monkeypatch):
 
 def test_work_the_agent_takes(route):
     route.answers(body={"accepted": True})
-    ask("start_dispatch", agents=25)
+    ask("work_run", run_id=1)
     assert route.asked() == [PAYLOAD]
 
 
 def test_a_refusal_is_passed_on(route):
     route.answers(body={"refused": "Claim CLM-1003 isn't paused"})
     with pytest.raises(NotTaken) as refused:
-        ask("start_dispatch", agents=25)
+        ask("work_run", run_id=1)
     assert (refused.value.status_code, refused.value.detail) == (
         409,
         "Claim CLM-1003 isn't paused",
@@ -81,7 +81,7 @@ def test_an_error_answer_means_nothing_started(route):
     for status in (400, 401, 500, 502):
         route.answers(body={"error": "No"}, status=status)
         with pytest.raises(NotTaken) as failed:
-            ask("start_dispatch", agents=25)
+            ask("work_run", run_id=1)
         assert (failed.value.status_code, failed.value.detail) == (
             502,
             "The agent couldn't start the work",
@@ -115,18 +115,24 @@ def test_an_agent_that_was_never_reached(route):
     for error in NEVER_SENT[route.name]:
         route.answers(error=error)
         with pytest.raises(NotTaken) as away:
-            ask("start_dispatch", agents=25)
+            ask("work_run", run_id=1)
         assert (away.value.status_code, away.value.detail) == (
             503,
             "The agent isn't running",
         )
 
 
+def test_an_app_without_the_agents_key_sends_nothing(client, monkeypatch):
+    monkeypatch.delenv("UNDERCOVER_API_KEY")
+    with pytest.raises(NotTaken, match="503"):
+        ask("work_run", run_id=1)
+
+
 def test_a_timeout_may_have_started_the_work(route):
     for error in MAY_HAVE_STARTED[route.name]:
         route.answers(error=error)
         with pytest.raises(NotKnown) as lost:
-            ask("start_dispatch", agents=25)
+            ask("work_run", run_id=1)
         assert lost.value.status_code == 504
         assert "Reload the page" in lost.value.detail
 
@@ -135,7 +141,7 @@ def test_a_timeout_may_have_started_the_work(route):
 def test_an_answer_that_was_cut_off_may_have_started_the_work(route, answer):
     route.answers(**answer)
     with pytest.raises(NotKnown):
-        ask("start_dispatch", agents=25)
+        ask("work_run", run_id=1)
 
 
 def test_the_laptops_key_address_and_time_limit(client, monkeypatch):
@@ -150,7 +156,7 @@ def test_the_laptops_key_address_and_time_limit(client, monkeypatch):
     monkeypatch.setattr(agent_service, "client", stub)
     for address in ("", "http://agent.test"):
         monkeypatch.setenv("UNDERCOVER_AGENT", address)
-        ask("start_dispatch", agents=25)
+        ask("work_run", run_id=1)
     assert [str(request.url) for request in sent] == [
         "http://127.0.0.1:8080/invocations",
         "http://agent.test/invocations",
@@ -176,8 +182,8 @@ def test_each_runtime_call_has_a_session_of_its_own_and_one_attempt(monkeypatch)
         return {"response": io.BytesIO(b'{"accepted": true}')}
 
     monkeypatch.setattr(made, "invoke_agent_runtime", invoke)
-    ask("start_dispatch", agents=25)
-    ask("start_dispatch", agents=25)
+    ask("work_run", run_id=1)
+    ask("work_run", run_id=1)
     agent_service.runtime_client.cache_clear()
     sessions = {call.pop("runtimeSessionId") for call in called}
     assert len(sessions) == 2

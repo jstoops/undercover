@@ -18,7 +18,14 @@ TIMEOUT = 10
 # One attempt, since a second could start the same work twice, inside Lambda's 30
 # seconds with time left for our own writes.
 RUNTIME = Config(retries={"total_max_attempts": 1}, connect_timeout=5, read_timeout=20)
+
+
+class NoKey(Exception):
+    """This app has no key to send the agent, so nothing was sent."""
+
+
 NEVER_CONNECTED = (
+    NoKey,
     httpx.ConnectError,
     httpx.ConnectTimeout,
     httpx.PoolTimeout,
@@ -51,8 +58,10 @@ def runtime_client() -> Any:
 def post(payload: dict[str, Any]) -> Any:
     """Send a payload to the agent at UNDERCOVER_AGENT, or on the laptop."""
     address = os.getenv("UNDERCOVER_AGENT") or DEFAULT_ADDRESS
-    key = {"Authorization": f"Bearer {os.environ['UNDERCOVER_API_KEY']}"}
-    answer = client.post(f"{address}/invocations", json=payload, headers=key)
+    if not (key := os.getenv("UNDERCOVER_API_KEY")):
+        raise NoKey("UNDERCOVER_API_KEY isn't set")
+    headers = {"Authorization": f"Bearer {key}"}
+    answer = client.post(f"{address}/invocations", json=payload, headers=headers)
     return answer.raise_for_status().json()
 
 

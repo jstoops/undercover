@@ -437,3 +437,16 @@ The scores are level with before, and a claim costs about a quarter more. The cl
 The other three misses are CLM-1019, CLM-1023 and CLM-1025, which a handler would have referred and the agent approved, as before.
 
 Most of the agent's document searches find nothing: 122 of 153 in these runs, and 688 of 952 in the runs before the build. `search_documents` looks for the exact phrase, and the model often asks for several words at once. It then reads sections by number from the contents in its instructions. Nothing has been changed in answer to this.
+
+### With the agent as an AgentCore app, on Supabase
+
+The live runs on December 31, 2026, with version 1 on GPT-6 Luna at `low`, after one reseed. The agent ran on the laptop, on the direct route with no memory. Nothing has run on AgentCore Runtime yet: the lab does that.
+
+- A dispatch at N=25 worked all 26 claims in 46 seconds for $0.029. Starting another while it ran was refused on the dashboard: "Dispatch 1 is running. Try again once it ends".
+- Dana Whitfield sent CLM-1008 back with a note. The agent decided again in 16 seconds, for the same $2,240.00, and the claim waits for a sign-off again. Its page shows both decisions, the note and the new steps.
+- Dana signed off CLM-1003. It was paid in about 3 seconds, and its thread has no interrupt left.
+- The five `tiny` claims of the evaluation set finished with all five right, beside the send back. All 25, started by mistake, finished with 84% decision accuracy, 76% accuracy and a grade of 1.46.
+- No claim has two decisions or two payments, and every approval has its calculation. The pages had no errors in the console but the 409 of the refused start.
+- Ctrl-C stops all four parts of `npm run dev` on Windows in 2 seconds and frees their ports.
+- `runtime/main.py`, with only the `runtime` group's packages, answers the health check. The first try failed, because `.env` has Langfuse's keys and the group leaves Langfuse out. Tracing is now off without the package.
+- The live runs cost about $0.065.

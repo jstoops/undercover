@@ -70,9 +70,17 @@ def graded(probabilities=(0, 0.1, 0.8, 0.1), grounds=0.9, section=0.2, cost=0.00
 
 
 def judge(answer):
-    """The judge's client, on a stub endpoint that answers each request."""
+    """The judge's client, on a stub endpoint that answers each request.
+
+    It is given an async client too. It would close one of its own with asyncio.run
+    whenever it is garbage collected, which clears the event loop of the test going on.
+    """
     transport = httpx.MockTransport(answer)
-    return OpenRouter(api_key="test-key", client=httpx.Client(transport=transport))
+    return OpenRouter(
+        api_key="test-key",
+        client=httpx.Client(transport=transport),
+        async_client=httpx.AsyncClient(transport=transport),
+    )
 
 
 def calculated(claim_id, payout):
