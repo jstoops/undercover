@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from contextvars import Context
 from dataclasses import dataclass
 from functools import partial
+from importlib import import_module
 from typing import Any, cast
 
 import httpx
@@ -32,7 +33,6 @@ from langchain_core.messages import (
 )
 from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_openai import ChatOpenAI
-from langfuse.langchain import CallbackHandler
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
@@ -160,7 +160,10 @@ def make_model(name: str, effort: str, max_tokens: int) -> ChatOpenAI:
 
 def tracing() -> list[BaseCallbackHandler]:
     """Return Langfuse's tracing, or none when its keys aren't set."""
-    return [CallbackHandler()] if os.getenv("LANGFUSE_PUBLIC_KEY") else []
+    if not os.getenv("LANGFUSE_PUBLIC_KEY"):
+        return []
+    # Imported only here, because the packages on Runtime leave Langfuse out.
+    return [import_module("langfuse.langchain").CallbackHandler()]
 
 
 def show_refusal(error: Exception) -> str:
@@ -382,7 +385,7 @@ def connection_pool() -> Connections:
         open=False,
         kwargs={
             "autocommit": True,
-            "prepare_threshold": 0,
+            "prepare_threshold": None,  # A transaction pooler can't keep them.
             "row_factory": dict_row,
             "options": f"-c search_path={SCHEMA}",
         },
@@ -583,8 +586,7 @@ def first_input(claim: api.Json, version: api.Json) -> ClaimState:
 @contextmanager
 def open_claim_agent() -> Iterator[ClaimAgent]:
     """Open the claim agent on Supabase and Langfuse, for either entry point."""
-    if not os.getenv(api.KEY):
-        raise SystemExit(f"{api.KEY} is missing. Add it to .env, then start again")
+    api.key()
     with open_checkpoints() as pool:
         yield ClaimAgent(
             new_model=partial(make_model, max_tokens=max_reply_tokens()),

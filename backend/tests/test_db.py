@@ -44,7 +44,7 @@ def test_asking_the_agent_holds_no_connection(client, monkeypatch):
 
     def agent(request):
         read.append(client.get("/api/claims/CLM-1003").json()["status"])
-        return httpx.Response(202)
+        return httpx.Response(200, json={"accepted": True})
 
     stub = httpx.Client(transport=httpx.MockTransport(agent))
     monkeypatch.setattr(agent_service, "client", stub)

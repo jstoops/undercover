@@ -231,22 +231,27 @@ The dashboard's paths for starting work don't change. The claim agent's API docu
 
 **Success criteria**
 
-- [ ] Importing `agent.entrypoint` starts no thread, opens no connection and reads no credential
-- [ ] On Runtime, with a stand-in Identity, the first request puts each credential in its setting, and the next request fetches nothing. Two first requests at once get ready once
-- [ ] When getting ready fails, the request answers with the error, and the next one gets ready
-- [ ] Each operation accepts its work, and refuses it where the service answers 409 today
-- [ ] An unknown operation, a missing or wrong input, and a payload that isn't an object each get a 400 that says what's wrong
-- [ ] The ping is `HealthyBusy` while work is going, and `Healthy` after it finished and after it failed
-- [ ] Off Runtime, a request with no key or a wrong one gets a 401, and a health check doesn't need it. On Runtime no request needs it
-- [ ] On the laptop route: the key, the payload and the 10-second limit. On the Runtime route: the payload, a new session id of at least 33 characters each time, one attempt, and 5 and 20 seconds
-- [ ] On both routes: an acceptance, and each row of the table above
-- [ ] The pool sets `prepare_threshold=None`
-- [ ] `npm run check:runtime`, `check:server` and `check:context` pass, and leave `.venv` unchanged
-- [ ] The `runtime` group installs for Linux on ARM and Python 3.12 from wheels alone, in a temporary folder
-- [ ] The app's package with boto3, built in a temporary folder the way the lab builds it, is under Lambda's 50 MB zipped
-- [ ] With `npm run dev` stopped, `uv run --env-file .env --isolated --only-group runtime python -m runtime.main` starts and serves `/ping` on port 8080. Its health check is one of the live checks: until phase 4, getting ready asks the app to stop what was left running, and the app isn't up
+- [x] Importing `agent.entrypoint` starts no thread, opens no connection and reads no credential
+- [x] On Runtime, with a stand-in Identity, the first request puts each credential in its setting, and the next request fetches nothing. Two first requests at once get ready once
+- [x] When getting ready fails, the request answers with the error, and the next one gets ready
+- [x] Each operation accepts its work, and refuses it where the service answers 409 today
+- [x] An unknown operation, a missing or wrong input, and a payload that isn't an object each get a 400 that says what's wrong
+- [x] The ping is `HealthyBusy` while work is going, and `Healthy` after it finished and after it failed
+- [x] Off Runtime, a request with no key or a wrong one gets a 401, and a health check doesn't need it. On Runtime no request needs it
+- [x] On the laptop route: the key, the payload and the 10-second limit. On the Runtime route: the payload, a new session id of at least 33 characters each time, one attempt, and 5 and 20 seconds
+- [x] On both routes: an acceptance, and each row of the table above
+- [x] The pool sets `prepare_threshold=None`
+- [x] `npm run check:runtime`, `check:server` and `check:context` pass, and leave `.venv` unchanged
+- [x] The `runtime` group installs for Linux on ARM and Python 3.12 from wheels alone, in a temporary folder
+- [x] The app's package with boto3, built in a temporary folder the way the lab builds it, is under Lambda's 50 MB zipped
+- [x] With `npm run dev` stopped, `uv run --env-file .env --isolated --only-group runtime python -m runtime.main` starts and serves `/ping` on port 8080. Its health check is one of the live checks: until phase 4, getting ready asks the app to stop what was left running, and the app isn't up
 - [ ] Ctrl-C and a reload each end the agent within a few seconds while a stand-in dispatch is working, on Windows
-- [ ] `npm run check` passes
+- [x] `npm run check` passes
+
+**As built.** Two things differ from the plan.
+
+- **A reload on Windows.** Ctrl-C ends the agent in 0.3 seconds while claims are being worked. Saving a file doesn't: uvicorn's `--reload` signals its worker in a way this version of Windows (build 26300) doesn't deliver, so the old code keeps running. An idle app with nothing going does the same, so it isn't the agent's code, and the backend's reload works the same way. Once the signal does arrive, the agent leaves and comes back at once. `docs/STATUS.md` lists it as a known gap.
+- **The package sizes.** The app's package with boto3 is 38.2 MB zipped. The 76 packages for Runtime install from wheels for Linux on ARM with glibc 2.28, since `psycopg-binary` has none for older ones.
 
 ## Phase 4: The app keeps one run at a time
 

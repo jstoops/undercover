@@ -186,13 +186,13 @@ def test_an_evaluation_is_asked_for_and_never_created_by_the_backend(
     asked = []
 
     def handle(request):
-        asked.append((request.url.path, json.loads(request.content)))
-        return httpx.Response(202)
+        asked.append(json.loads(request.content))
+        return httpx.Response(200, json={"accepted": True})
 
     stub = httpx.Client(transport=httpx.MockTransport(handle))
     monkeypatch.setattr(agent_service, "client", stub)
     chosen = {"agents": 5, "claim_set": HELD_OUT, "tiny": True}
     answer = client.post("/api/agent/evaluations", json=chosen)
     assert (answer.status_code, answer.json()) == (202, chosen)
-    assert asked == [("/evaluations", chosen)]
+    assert asked == [{"operation": "start_evaluation", **chosen}]
     assert client.get("/api/evaluations").json() == []

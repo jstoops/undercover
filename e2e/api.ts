@@ -31,13 +31,14 @@ export const CLAIMS = "/api/claims";
 /** Each version's scores, for a test that answers in its place. */
 export const SCORES = "/api/scores";
 
-/** What the backend has asked the agent's service to do at a path. */
-export async function askedOfAgent(request: APIRequestContext, path: string) {
-  const asked = (await (await request.get(AGENT_SERVICE)).json()) as {
-    path: string;
-    body: unknown;
-  }[];
-  return asked.filter((one) => one.path === path).map(({ body }) => body);
+/** Each payload the backend has asked the agent to take for an operation. */
+export async function askedOfAgent(
+  request: APIRequestContext,
+  operation: string,
+) {
+  const listed = await request.get(`${AGENT_SERVICE}/asked`);
+  const asked = (await listed.json()) as { operation: string }[];
+  return asked.filter((one) => one.operation === operation);
 }
 
 /** Dana's sign-in, for what a handler reads in the dashboard. */

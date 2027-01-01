@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 from sqlalchemy import update
@@ -151,11 +153,11 @@ def test_the_summary_comes_from_the_records(client):
 
 
 def answers(monkeypatch, answer):
-    """Stand in for the agent's service, and note what it is asked."""
+    """Stand in for the agent, and note what it is asked."""
     asked = []
 
     def handle(request):
-        asked.append((request.url.path, request.content))
+        asked.append(json.loads(request.content))
         return answer(request)
 
     stub = httpx.Client(transport=httpx.MockTransport(handle))
@@ -164,10 +166,10 @@ def answers(monkeypatch, answer):
 
 
 def test_a_dispatch_is_asked_for_and_never_created_by_the_backend(client, monkeypatch):
-    asked = answers(monkeypatch, lambda _: httpx.Response(202))
+    asked = answers(monkeypatch, lambda _: httpx.Response(200, json={"accepted": True}))
     answer = client.post("/api/agent/dispatches", json={"agents": 7})
     assert (answer.status_code, answer.json()) == (202, {"agents": 7})
-    assert asked == [("/dispatches", b'{"agents":7}')]
+    assert asked == [{"operation": "start_dispatch", "agents": 7}]
     assert current(client) is None
     for agents in (0, 26):
         refused = client.post("/api/agent/dispatches", json={"agents": agents})
@@ -175,19 +177,19 @@ def test_a_dispatch_is_asked_for_and_never_created_by_the_backend(client, monkey
     assert len(asked) == 1
 
 
-def test_the_services_refusal_is_passed_on(client, monkeypatch):
-    busy = {"detail": "A dispatch or an evaluation is already running"}
-    answers(monkeypatch, lambda _: httpx.Response(409, json=busy))
+def test_the_agents_refusal_is_passed_on(client, monkeypatch):
+    busy = "A dispatch is running. Try again once it ends"
+    answers(monkeypatch, lambda _: httpx.Response(200, json={"refused": busy}))
     refused = client.post("/api/agent/dispatches", json={"agents": 3})
-    assert (refused.status_code, refused.json()) == (409, busy)
+    assert (refused.status_code, refused.json()) == (409, {"detail": busy})
 
 
-def test_a_start_says_when_the_service_is_away(client, monkeypatch):
+def test_a_start_says_when_the_agent_is_away(client, monkeypatch):
     def refuse(_):
         raise httpx.ConnectError("Nobody is listening")
 
     answers(monkeypatch, refuse)
     away = client.post("/api/agent/dispatches", json={"agents": 3})
     assert away.status_code == 503
-    assert away.json()["detail"] == "The agent's service isn't running"
+    assert away.json()["detail"] == "The agent isn't running"
     assert current(client) is None

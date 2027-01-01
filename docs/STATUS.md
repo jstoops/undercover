@@ -16,18 +16,19 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 - `uv sync` and `npm install` install everything.
 - `.env.example` lists every variable for `.env`, with where each comes from. Copy it to `.env` and fill it in.
 - `.env` needs `OPENROUTER_API_KEY` and `DATABASE_URL`, Supabase's session pooler connection string. Langfuse's three keys turn tracing on.
-- `.env` also needs `UNDERCOVER_API_KEY`, the agent's key, a long random string. The backend starts without it and refuses the agent. The agent's service and `uv run -m agent` refuse to start without it.
+- `.env` also needs `UNDERCOVER_API_KEY`, the agent's key, a long random string. The backend starts without it and refuses the agent. Without it the agent answers every request with an error, and `uv run -m agent` refuses to start.
 - Handlers sign in with Supabase Auth. `.env` needs `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD`, from "Setting up for the product" at the end of `labs/week2day5.ipynb`.
 - `npm run seed` creates or resets the queue on Supabase: every claim goes back to waiting, with no decisions, payments, steps, dispatches or evaluations, and version 1 of the configuration, the recipe and the settings. Run it once before the first `npm run dev`, and again before working the queue afresh, since a decided claim is final. It is safe while the app is running, but not during a run. It leaves the agent's old saved threads in the database, where nothing looks them up again.
 - `npm run build` builds the dashboard to `dashboard/dist`, and `uv run --env-file .env -m uvicorn backend.main:app` then serves it with the API at http://127.0.0.1:8000. While that folder exists, the backend in `npm run dev` serves it too, and FastAPI's `/docs` is off. See Deployment in `docs/TECH_STACK.md`.
-- `npm run dev` starts the backend on port 8000, the context layer on port 8006, the agent's service on port 8002 and the dashboard at http://localhost:5173. The service doesn't reload when its code changes, so restart it.
-- A dispatch works every claim in progress and every waiting claim, oldest submitted first. Start one on the queue page, with 1 to 25 claim agents at once. Only one runs at a time. The service prints a line per claim, such as "CLM-1001: approve $420.00, paid".
+- `npm run dev` starts the backend on port 8000, the context layer on port 8006, the agent on port 8080 and the dashboard at http://localhost:5173. Lab 1's `agentcore dev` also uses port 8080, so stop it first. The agent gets ready on its first request, not as it starts.
+- `npm run check:runtime` checks that `runtime/main.py` imports with only the packages it gets on AgentCore Runtime.
+- A dispatch works every claim in progress and every waiting claim, oldest submitted first. Start one on the queue page, with 1 to 25 claim agents at once. Only one runs at a time. The agent prints a line per claim, such as "CLM-1001: approve $420.00, paid".
 - `uv run -m agent CLM-1001` works one claim, or carries on with it, outside any dispatch.
 - The backend must be running for any of these. Each claim makes several model calls on your OpenRouter key: `openai/gpt-6-luna` at the reasoning effort of the current version, `low` in version 1, or the model in `MODEL_NAME`, which runs with no reasoning effort set.
 - `OPENROUTER_IGNORE` in `.env` lists the OpenRouter providers to skip, separated by commas. It defaults to `wafer`, which ignored GLM 5.3 Flash's low reasoning setting in the Week 1 Day 4 lab. Set it to nothing to skip none.
 - `MAX_REPLY_TOKENS` in `.env` caps each model reply, reasoning included, for the claim agent, the security check and the improver. It defaults to 8000, and a normal reply is under 2,000. A claim whose reply is cut off fails and is tried once more, and the improver asks its model again. Raise it if replies are cut off at a higher reasoning effort, then restart `npm run dev`.
 - Without `DATABASE_URL` in its environment, the backend uses a local SQLite file, which `uv run -m backend.seed` resets. An `undercover.db` from before durable state has the old tables, so reset it first. The tests work this way. The agent itself always needs Supabase, to save its progress.
-- `npm run check` runs every check, including the Playwright tests, which start their own backend (port 8001), dashboard (port 5174) and stand-ins for the agent's service (port 8003), Supabase Auth (8004) and the judge (8005) on a fresh SQLite database, so they never touch the queue in `npm run dev`.
+- `npm run check` runs every check, including the Playwright tests, which start their own backend (port 8001), dashboard (port 5174) and stand-ins for the agent (port 8003), Supabase Auth (8004) and the judge (8005) on a fresh SQLite database, so they never touch the queue in `npm run dev`.
 
 ## What's built
 
@@ -137,9 +138,10 @@ The rules the backend enforces:
 - `take_claim` moves a claim from `sent_back` to `in_progress`, and only the first to ask gets it. A resume holds its claim: `keep_claim` says every minute that it is still working, in `heard_at`. A dispatch works every claim that is waiting, sent back or in progress, except one held by a resume heard from in the last 5 minutes (`heartbeat.py`).
 - A calculation from before a send back still counts for an approval. A new one replaces it.
 - A run has a number of claim agents, the model and its effort, a status (`running`, `finished` or `stopped`), its times and its claims in order, chosen when it starts. Its cost and time on each claim are its own, failed attempts included.
-- `request_dispatch` asks the agent's service to start a dispatch and creates nothing itself. It passes on the service's 409 while a run is going, and answers 503 when the service isn't running. The service then calls `start_dispatch`.
+- `request_dispatch` asks the agent to start a dispatch and creates nothing itself. The agent then calls `start_dispatch`.
+- `agent_service.ask` posts a payload to `/invocations` at `UNDERCOVER_AGENT`, with the agent's key and a 10-second limit. When `UNDERCOVER_AGENT_RUNTIME` is set, it invokes that runtime instead, once, in a new session. It passes on a refusal with a 409, and answers 503 when the agent can't be reached, 502 when it answers with an error, and 504 when no answer comes back, since the work may then have started.
 - `get_current_dispatch` adds a summary once the dispatch has ended, built from the claims' records each time it is read.
-- `stop_runs`, called when the agent's service starts, marks a run still running as stopped, and ends its open work at the last step recorded. Its claims stay in progress for the next dispatch.
+- `stop_runs`, called when the agent gets ready, marks a run still running as stopped, and ends its open work at the last step recorded. Its claims stay in progress for the next dispatch.
 - An evaluation works copies of a labelled set, the queue's 25 claims or the 25 held out, or just a set's five `tiny` ones. A copy holds the claim as submitted, under a new id such as `CLM-100301`, and has its run's id in `evaluation_id`. Copies never show in `list_claims`, no dispatch works them, and `sign_off_claim` refuses them. An approved copy of $1,000 or less gets a payment record like any other claim, so leave copies out of any count of payments.
 - `scoring.py` holds the measures as plain functions. A claim the agent didn't decide counts as a referral. An evaluation has no measures while it runs. One that stopped has them, over all its claims.
 
@@ -173,8 +175,11 @@ The UnderCover Agent, in modules with one job each:
 - `dispatcher.py`: works a run's claims, up to N at once, with no model.
 - `improver.py`: the improver, a LangChain `create_agent` with four tools: `read_results`, `propose_change`, `run_evaluation` and `propose_recipe`. It pauses at each proposal, and its progress is on Supabase, so a round that waits for a handler survives a restart.
 - `improver_api.py`: the improver's calls to the backend.
-- `service.py`: the agent's web service, which the backend calls. It starts dispatches, evaluations and rounds, one at a time, and passes a handler's answer to the improver. `resume_claim` carries on a claim that a handler has answered, beside anything else.
-  Stopped during a dispatch, it leaves at once, and the next dispatch carries on. On Windows, ending `npm run dev` by any means but Ctrl-C can leave the backend and the service running, so check ports 8000 and 8002.
+- `entrypoint.py`: the agent's AgentCore app, which `npm run dev` serves and `runtime/main.py` runs on AgentCore Runtime. It reads each payload, such as `{"operation": "start_dispatch", "agents": 25}`, and answers `{"accepted": true}` or `{"refused": "<the reason>"}` at once. A payload that makes no sense gets a 400, and a caller without our key a 401. On Runtime, AWS checks the caller instead.
+- `operations.py`: what each operation takes, checks and does. Dispatches, evaluations and rounds go one at a time, and `resume_claim` goes beside anything else.
+- `background.py`: one piece of work on a thread of its own, registered with AgentCore until it ends, so a session on Runtime lasts as long as its work.
+- `startup.py`: getting ready on the first request. On Runtime it fetches the credentials from AgentCore Identity. Importing the agent opens nothing, because every session there starts from one snapshot.
+  Stopped during a dispatch, it leaves at once, and the next dispatch carries on. On Windows, ending `npm run dev` by any means but Ctrl-C can leave the backend and the agent running, so check ports 8000 and 8080.
 - `__main__.py`: the `uv run -m agent CLM-1001` command.
 
 The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`):

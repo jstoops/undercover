@@ -22,7 +22,9 @@ test("a handler starts a dispatch and watches it to its summary", async ({
   await agents.fill("7");
   await panel.getByRole("button", { name: "Start dispatch" }).click();
   await expect(panel.getByRole("status")).toContainText("asked to start");
-  expect(await askedOfAgent(request, "/dispatches")).toEqual([{ agents: 7 }]);
+  expect(await askedOfAgent(request, "start_dispatch")).toEqual([
+    { operation: "start_dispatch", agents: 7 },
+  ]);
 
   const runId = await startDispatch(request, 7);
   await expect(panel).toContainText("Running");

@@ -24,7 +24,7 @@ LineKind = Literal[
 ]
 Json = dict[str, Any]
 
-# The service may start before the backend, so a refused connection is tried again.
+# The agent may start before the backend, so a refused connection is tried again.
 # The backend closes an idle connection after 5 seconds, so we let go of it first.
 client = httpx.Client(
     timeout=TIMEOUT,
@@ -64,6 +64,10 @@ class GatewayRefused(Refused):
     by = "gateway"
 
 
+class MissingKey(Exception):
+    """The agent has no key, so the app would refuse everything it asks."""
+
+
 def is_refusal(status: int) -> bool:
     """Say whether an answer is a refusal. A wrong key is an error in our setup."""
     return httpx.codes.is_client_error(status) and status != httpx.codes.UNAUTHORIZED
@@ -88,13 +92,20 @@ def address() -> str:
     return f"{os.getenv('UNDERCOVER_API') or LAPTOP}/api"
 
 
+def key() -> str:
+    """Return the agent's key, which the app has too."""
+    if not (value := os.getenv(KEY)):
+        raise MissingKey(f"{KEY} is missing. Add it to .env, then start again")
+    return value
+
+
 def call(method: str, path: str, body: Json | None = None) -> Any:
     """Call the backend and return its reply, or raise Refused when it says no.
 
     The address and the key are read for each request, since .env may load after this
     module. A wrong key stops the work rather than being a refusal.
     """
-    headers = {"X-API-Key": os.environ[KEY]}
+    headers = {"X-API-Key": key()}
     response = client.request(method, address() + path, json=body, headers=headers)
     if is_refusal(response.status_code):
         raise Refused(refusal_text(response.json()))

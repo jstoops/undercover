@@ -45,6 +45,7 @@ def test_the_agents_version_holds_no_scores():
 def test_one_way_to_reach_the_database_and_the_agent():
     assert set(homes(r"create_engine\(")) == {"db.py"}
     assert set(homes(r"httpx\.Client\(")) == {"agent_service.py"}
+    assert set(homes(r"boto3")) == {"agent_service.py"}
     assert homes(r"sqlite3|\btext\(") == []
     assert homes(r"execute\(\s*f?\"") == []
 

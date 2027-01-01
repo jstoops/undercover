@@ -2,18 +2,18 @@
 
 import json
 import re
+import threading
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
-from agent import harness, improver, service
-from agent.tests.stubs import ClaimStub, StubModel, Trace, calls, cut_off
+from agent import api, dispatcher, harness, improver
+from agent.tests.stubs import AgentClient, ClaimStub, StubModel, Trace, calls, cut_off
 from backend import agent_service, judge
 from backend.db import engine
 from backend.tables import handler_decisions
@@ -100,8 +100,8 @@ class World:
     bound: list[Any] = field(default_factory=list)
 
     @cached_property
-    def app(self):
-        return service.create_app(self.agent())
+    def client(self):
+        return AgentClient(self.agent())
 
     def agent(self):
         def new_model(name, effort):
@@ -167,7 +167,7 @@ def world(backend, monkeypatch):
     made = World(backend, Answers(actions={}, backend=backend, known={}))
     # A test's times are only noise. The rule on time is tested with the scoring.
     made.set(seconds_noise=1, seconds_tolerance=10)
-    with TestClient(made.app) as reached:
+    with made.client as reached:
         monkeypatch.setattr(agent_service, "client", reached)
         yield made
 
@@ -346,10 +346,19 @@ def test_an_evaluation_with_nothing_to_test_is_refused(world):
     )
 
 
-def test_nothing_is_recorded_while_something_else_runs(world):
+def test_nothing_is_recorded_while_something_else_runs(world, monkeypatch):
     world.start(change(), evaluate(), DONE)
-    desk = world.app.state.desk
-    desk.take("A dispatch")
+    started, release = threading.Event(), threading.Event()
+
+    def work_run(run, claims):
+        started.set()
+        assert release.wait(10)
+        api.finish_run(run)
+
+    with monkeypatch.context() as held:
+        held.setattr(dispatcher, "work_run", work_run)
+        world.client.ask({"operation": "start_dispatch", "agents": 1})
+        assert started.wait(10)
     before = world.rounds()
     refused = world.approve()
     assert (refused.status_code, refused.json()["detail"]) == (
@@ -358,7 +367,8 @@ def test_nothing_is_recorded_while_something_else_runs(world):
     )
     assert (world.rounds(), world.statuses()) == (before, {1: "kept"})
     assert world.reject("No.").status_code == 409
-    desk.running.release()
+    release.set()
+    world.client.wait()
     second = world.backend.post("/api/agent/rounds")
     assert second.json()["detail"] == "Round 1 is still open"
     # A dispatch may run while the round waits.
@@ -370,18 +380,18 @@ def test_nothing_is_recorded_while_something_else_runs(world):
 
 def test_a_waiting_round_survives_a_restart_and_a_working_one_is_stopped(world):
     world.start(change(), evaluate(), DONE)
-    another = service.create_app(world.agent())
-    with TestClient(another) as app:
-        assert world.round["stage"] == "change_waiting"
-        agent_service.client = app  # Put back by the world's monkeypatch.
-        world.approve()
+    another = AgentClient(world.agent())
+    another.ask({"operation": "health"})
+    assert world.round["stage"] == "change_waiting"
+    agent_service.client = another  # Put back by the world's monkeypatch.
+    world.approve()
     assert (world.round["stage"], world.version()) == ("finished", 2)
 
     world.backend.post("/api/rounds", json={"handler_id": "HND-01"})
     assert world.round["stage"] == "improving"
-    with TestClient(service.create_app(world.agent())):
-        assert world.round["stage"] == "stopped"
-    assert world.round["why_stopped"] == "The agent's service was restarted"
+    AgentClient(world.agent()).ask({"operation": "health"})
+    assert world.round["stage"] == "stopped"
+    assert world.round["why_stopped"] == "The agent was restarted"
 
 
 def test_a_round_stopped_before_its_verdict_changes_nothing(world):
@@ -431,7 +441,7 @@ def test_a_round_stopped_during_its_evaluations(world, monkeypatch):
     assert shown["cost"] > 0
     # The call that asked for the evaluation, and none after the stop.
     assert stopped["cost"]["improver"] == pytest.approx(calls_before + 0.001)
-    assert not world.app.state.desk.running.locked()
+    assert not world.client.is_working()
 
 
 def test_a_round_keeps_the_settings_it_started_with(world):
@@ -562,7 +572,7 @@ def test_openrouters_own_limit_stops_a_round_with_the_reason(world, status):
     assert world.statuses() == {2: "abandoned", 1: "kept"}
     last = world.backend.get("/api/evaluations").json()[0]
     assert (last["status"], "used up" in last["why_stopped"]) == ("stopped", True)
-    assert not world.app.state.desk.running.locked()
+    assert not world.client.is_working()
 
 
 def test_openrouters_limit_stops_a_dispatch_and_fails_no_claim(world):
@@ -592,9 +602,7 @@ def test_which_refusals_are_waited_out():
     assert not harness.may_pass(harness.OutOfCredit("Spent"))
 
 
-def test_a_broken_improver_stops_its_round(world, monkeypatch):
-    app = TestClient(world.app, raise_server_exceptions=False)
-    monkeypatch.setattr(agent_service, "client", app)
+def test_a_broken_improver_stops_its_round(world):
     world.start()  # With no reply left, the stub raises.
     assert world.round["stage"] == "stopped"
     assert world.round["why_stopped"].startswith("The work broke off")

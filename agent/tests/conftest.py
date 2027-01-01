@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -24,6 +26,12 @@ AWS = {
 def no_retry_waits(monkeypatch):
     monkeypatch.setattr(harness, "RETRY_DELAY", 0)
     monkeypatch.setattr(dispatcher, "FIRST_WAIT", 0)
+
+
+@pytest.fixture(autouse=True)
+def stay(monkeypatch):
+    """Keep an app that ends with work going from ending the tests with it."""
+    monkeypatch.setattr(os, "_exit", lambda code: pytest.fail("It left"))
 
 
 @pytest.fixture(autouse=True)

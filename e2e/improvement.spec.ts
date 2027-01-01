@@ -37,8 +37,8 @@ test("a senior handler runs a round, and answers what it proposes", async ({
   expect.soft(await offCenter(dialog)).toBeLessThan(2);
   await dialog.getByRole("button", { name: "Start the round" }).click();
   await expect(dialog).toBeHidden();
-  expect(await askedOfAgent(request, "/rounds")).toEqual([
-    { handler_id: "HND-01" },
+  expect(await askedOfAgent(request, "start_round")).toEqual([
+    { operation: "start_round", handler_id: "HND-01" },
   ]);
 
   const roundId = await startRound(request);
@@ -57,10 +57,11 @@ test("a senior handler runs a round, and answers what it proposes", async ({
   await dialog.getByLabel("Reason").fill("Handlers need the full reason.");
   await dialog.getByRole("button", { name: "Reject" }).click();
   await expect(dialog).toBeHidden();
-  const path = `/rounds/${String(roundId)}`;
   const reason = "Handlers need the full reason.";
   const rejection = { proposal_id: first, handler_id: "HND-01", reason };
-  expect(await askedOfAgent(request, `${path}/rejection`)).toEqual([rejection]);
+  expect(await askedOfAgent(request, "reject")).toEqual([
+    { operation: "reject", round_id: roundId, ...rejection },
+  ]);
   await answerProposal(request, roundId, {
     proposal_id: first,
     approved: false,
@@ -73,8 +74,13 @@ test("a senior handler runs a round, and answers what it proposes", async ({
   expect.soft(await offCenter(dialog)).toBeLessThan(2);
   await dialog.getByRole("button", { name: "Approve" }).click();
   await expect(dialog).toBeHidden();
-  expect(await askedOfAgent(request, `${path}/approval`)).toEqual([
-    { proposal_id: second, handler_id: "HND-01" },
+  expect(await askedOfAgent(request, "approve")).toEqual([
+    {
+      operation: "approve",
+      round_id: roundId,
+      proposal_id: second,
+      handler_id: "HND-01",
+    },
   ]);
   await answerProposal(request, roundId, {
     proposal_id: second,

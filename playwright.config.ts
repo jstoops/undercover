@@ -24,7 +24,7 @@ export default defineConfig({
   webServer: [
     {
       command: "node e2e/agent-service.ts",
-      url: AGENT_SERVICE,
+      url: `${AGENT_SERVICE}/ping`,
       reuseExistingServer: false,
     },
     {
@@ -45,6 +45,7 @@ export default defineConfig({
         UNDERCOVER_DB: database,
         DATABASE_URL: "",
         UNDERCOVER_AGENT: AGENT_SERVICE,
+        UNDERCOVER_AGENT_RUNTIME: "",
         UNDERCOVER_API_KEY: API_KEY,
         VITE_SUPABASE_URL: AUTH_SERVICE,
         OPENROUTER_ORIGIN: JUDGE,

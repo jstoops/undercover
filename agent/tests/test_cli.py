@@ -1,7 +1,6 @@
 import pytest
 
 from agent import __main__ as cli
-from agent import harness
 
 
 def test_reads_the_named_claim():
@@ -19,8 +18,5 @@ def test_nothing_starts_without_the_key(monkeypatch, key):
     monkeypatch.delenv("UNDERCOVER_API_KEY", raising=False)
     if key is not None:
         monkeypatch.setenv("UNDERCOVER_API_KEY", key)
-    with (
-        pytest.raises(SystemExit, match="UNDERCOVER_API_KEY is missing"),
-        harness.open_claim_agent(),
-    ):
-        pass
+    with pytest.raises(SystemExit, match="UNDERCOVER_API_KEY is missing"):
+        cli.work("CLM-1001")

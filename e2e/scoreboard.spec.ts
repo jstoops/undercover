@@ -24,8 +24,13 @@ test("a handler starts an evaluation and sees how the agent scored", async ({
   await page.getByLabel("Claim agents at once").fill("5");
   await page.getByRole("button", { name: "Start evaluation" }).click();
   await expect(page.getByRole("status")).toContainText("asked to start");
-  expect(await askedOfAgent(request, "/evaluations")).toEqual([
-    { agents: 5, claim_set: "held_out", tiny: true },
+  expect(await askedOfAgent(request, "start_evaluation")).toEqual([
+    {
+      operation: "start_evaluation",
+      agents: 5,
+      claim_set: "held_out",
+      tiny: true,
+    },
   ]);
 
   const { runId, claims } = await startEvaluation(request, "held_out");

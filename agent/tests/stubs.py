@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import re
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,12 +18,14 @@ from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.base import BaseStore, PutOp, SearchItem, SearchOp
 
-from agent import harness, service
+from agent import harness
+from agent.entrypoint import create_app
 from backend import agent_service
-from backend.tests.stubs import calculated
+from backend.tests.stubs import API_KEY, calculated
 
 REASON = "The delay was over the waiting period. The receipts total $420.00."
 WHEN = datetime(2026, 12, 30, tzinfo=UTC)
+AS_THE_APP = {"Authorization": f"Bearer {API_KEY}"}
 
 
 def metered_message(message, tokens_in=100, tokens_out=20, cost=0.001):
@@ -170,9 +173,43 @@ def claim_agent(model, saver=None, callbacks=(), store=None):
     )
 
 
+class AgentClient(TestClient):
+    """The agent's app on these claim agents, and the backend's way to reach it.
+
+    The backend's own calls come back once the work is done, so a test can go on.
+    """
+
+    def __init__(self, claims: Any = None, app=None):
+        self.agent = app or create_app(lambda: contextlib.nullcontext(claims))
+        super().__init__(self.agent)
+
+    def ask(self, payload, headers=AS_THE_APP):
+        """Send a payload, and come back while its work may still be going."""
+        return super().post("/invocations", json=payload, headers=headers)
+
+    def post(self, *args, **kwargs):
+        answer = super().post(*args, **kwargs)
+        if answer.json().get("accepted"):
+            self.wait()
+        return answer
+
+    def ping(self):
+        return self.get("/ping").json()["status"]
+
+    def is_working(self):
+        return self.agent.get_async_task_info()["active_count"] > 0
+
+    def wait(self):
+        """Wait for the work in the background to end."""
+        late = time.monotonic() + 30
+        while self.is_working():
+            assert time.monotonic() < late, "The agent's work never ended"
+            time.sleep(0.005)
+
+
 def reach(claims, monkeypatch):
     """Have the backend reach an agent that runs on these claim agents."""
-    agent = TestClient(service.create_app(claims))
+    agent = AgentClient(claims)
     monkeypatch.setattr(agent_service, "client", agent)
     return agent
 

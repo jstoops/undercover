@@ -135,13 +135,13 @@ def test_a_sign_off_stands_whatever_happens_to_the_agent(
     signed = sign_off(backend)
     assert signed.status_code == 200
     assert signed.json()["payment"]["amount"] == 3750
-    [warning] = [r for r in caplog.records if r.name == "backend.agent_service"]
-    assert "The agent didn't resume CLM-1003" in warning.getMessage()
+    [warning] = [r for r in caplog.messages if "didn't resume" in r]
+    assert warning.startswith("The agent didn't resume CLM-1003")
 
 
 def test_a_sign_off_stands_when_the_agent_refuses(backend, monkeypatch, caplog):
     reach(claim_agent(script()), monkeypatch)  # It has no thread for this claim.
     work_claim(CLAIM, claim_agent(approve()))
     assert sign_off(backend).json()["status"] == "decided"
-    [warning] = [r for r in caplog.records if r.name == "backend.agent_service"]
-    assert "isn't paused" in warning.getMessage()
+    [warning] = [r for r in caplog.messages if "didn't resume" in r]
+    assert "isn't paused" in warning

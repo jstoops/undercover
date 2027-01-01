@@ -3,11 +3,10 @@
 import json
 
 import pytest
-from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
 
-from agent import api, dispatcher, service, tools
-from agent.tests.stubs import ClaimStub, Trace, claim_agent
+from agent import api, dispatcher, tools
+from agent.tests.stubs import AgentClient, ClaimStub, Trace, claim_agent
 
 COPIES = [f"CLM-10010{n}" for n in range(1, 6)]
 HELD, FAILS, DECLINED = COPIES[0], COPIES[1], COPIES[2]
@@ -20,9 +19,11 @@ def evaluated(backend):
     actions |= {HELD: [("approve", 3750)], FAILS: [RuntimeError("Boom")] * 2}
     saver, trace = InMemorySaver(), Trace()
     claims = claim_agent(ClaimStub(actions=actions), saver, [trace])
-    app = TestClient(service.create_app(claims))
+    agent = AgentClient(claims)
     chosen = {"agents": 5, "claim_set": "held_out", "tiny": True}
-    assert app.post("/evaluations", json=chosen).status_code == 202
+    taken = agent.ask({"operation": "start_evaluation", **chosen})
+    assert taken.json() == {"accepted": True}
+    agent.wait()
     return saver, trace
 
 
@@ -64,18 +65,3 @@ def test_the_agent_cant_tell_a_copy_from_another_claim(backend, evaluated):
     copy = json.loads(tools.claim_text(api.get_claim(DECLINED)))
     assert set(copy) == set(json.loads(tools.claim_text(api.get_claim("CLM-1001"))))
     assert not [name for name in copy if "evaluation" in name]
-
-
-@pytest.mark.parametrize(
-    ("path", "chosen"),
-    [
-        ("/dispatches", {}),
-        ("/evaluations", {"claim_set": "held_out", "tiny": True}),
-    ],
-)
-def test_only_one_run_of_either_kind(backend, path, chosen):
-    app = service.create_app(claim_agent(ClaimStub(actions={})))
-    with app.state.desk.running:
-        refused = TestClient(app).post(path, json={"agents": 3, **chosen})
-    assert refused.status_code == 409
-    assert backend.get("/api/evaluations").json() == []
