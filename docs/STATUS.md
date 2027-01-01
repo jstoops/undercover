@@ -252,8 +252,44 @@ The dictionary is data governance's, so these are for you to pass on to them.
 - **An agent killed between the app recording a decision and the agent saving it** repeats that decision when it carries on. If a handler sent it back in between, the same decision comes back without the note having been read, and the handler has to send it back again.
 - **An agent that loses touch for five minutes but is still alive**, such as on a laptop that slept, can go on working beside the next dispatch. The app still allows one decision and one payment for each claim.
 - **A round that a handler stops** lets the claims in hand finish, so a new dispatch can start beside them for a few seconds.
-- **A reload of the agent on Windows**: when a file changes in `npm run dev`, uvicorn's reloader doesn't get its signal through to the agent on the Windows build we tested (26300), so the old code can keep running. An idle app of any kind does the same. Press Ctrl-C and start it again.
+- **A reload of the agent on Windows**: when a file changes in `npm run dev`, uvicorn's reloader doesn't get its signal through to the agent on the Windows build we tested (26300), so the old code can keep running. An idle app of any kind does the same. Press Ctrl-C and start it again. To test it in your own terminal, see "Testing a reload and Ctrl-C on Windows" below.
 - **Nothing has run on AgentCore Runtime yet.** The tests use stand-ins for it and for AgentCore Identity.
+
+### Testing a reload and Ctrl-C on Windows
+
+This checks the one item still open in Phase 3 of `docs/PLAN_RUNTIME.md`: a reload and Ctrl-C each end the agent within a few seconds while it is working. It takes about ten minutes, five of them waiting, and costs about a cent. Use a normal PowerShell terminal, since the earlier tests ran in a hidden console window, which may behave differently.
+
+**1. Give the agent something to do.** An idle agent has nothing to interrupt, so the test needs it in the middle of a run. A small evaluation does that: it works copies of five claims, one at a time, for about a minute, and leaves the queue alone. A dispatch would do too, but only when the queue has claims left to work.
+
+1. In the first terminal, at the repo root, run `npm run dev`. Open http://localhost:5173 and sign in.
+2. On the Scoreboard page, under "Start an evaluation", choose "Evaluation set" and "The 5 tiny claims", set "Claim agents at once" to 1, and press "Start evaluation".
+3. In a second terminal, at the repo root, run `Invoke-RestMethod http://127.0.0.1:8080/ping`. The status `HealthyBusy` means the agent is working. `Healthy` means it is idle, so the evaluation hasn't started or has ended.
+
+**2. Test the reload,** while the status is `HealthyBusy`. In the second terminal, give a file a new timestamp, which triggers a reload and changes no code:
+
+```powershell
+(Get-Item agent\api.py).LastWriteTime = Get-Date
+```
+
+Watch the `[agent]` lines in the first terminal.
+
+- It passes if `Reloading...` is followed within a few seconds by `Started server process` with a new number, and the status is then `Healthy`.
+- It fails if no new `Started server process` follows, and the agent goes on printing finished claims.
+
+**3. Test Ctrl-C.** The agent needs to be working again, so start a second evaluation.
+
+1. If the reload failed, press Ctrl-C and run `npm run dev` again.
+2. Wait five minutes. The first evaluation still shows as running, because its agent was stopped partway, and until then the app refuses another start.
+3. Start another evaluation as in step 1. The first now shows "The agent stopped answering".
+4. While the status is `HealthyBusy`, press Ctrl-C in the first terminal. Then, in the second, run:
+
+```powershell
+Get-NetTCPConnection -State Listen -LocalPort 8000,8006,8080,5173 -ErrorAction SilentlyContinue
+```
+
+It passes if this prints nothing within a few seconds, so all four ports are free.
+
+**4. Record the result.** If both pass, tick the item in the plan and remove the reload from the known gaps above, with this section. If the reload fails, leave the item open. Restarting `npm run dev` after a change to the agent's code gets around it, and AgentCore Runtime doesn't use reload.
 
 ## Review fixes
 
