@@ -10,7 +10,13 @@ from sqlalchemy import func, select, update
 from backend import agent_service
 from backend.db import engine, timestamp
 from backend.tables import claims, payments
-from backend.tests.stubs import MARCUS, decide, sign_in
+from backend.tests.stubs import (
+    MARCUS,
+    decide,
+    sign_in,
+    start_dispatch,
+    start_evaluation,
+)
 
 CLAIM = "CLM-1003"
 NOTE = "The deductible applies here. Look at section 1 again."
@@ -40,8 +46,8 @@ def last_heard(ago):
         db.execute(update(claims).values(heard_at=then))
 
 
-def dispatched(client):
-    run = client.post("/api/dispatches", json={"agents": 3}).json()
+def dispatched():
+    run = start_dispatch()
     return [listed["claim_id"] for listed in run["claims"]]
 
 
@@ -110,8 +116,7 @@ def test_only_a_claim_waiting_for_sign_off_is_sent_back(client):
         "Claim CLM-1003 is sent back to the agent",
     )
     assert send_back(client, "CLM-9999").status_code == 404
-    asked = {"agents": 1, "claim_set": "evaluation", "tiny": True}
-    run = client.post("/api/evaluations", json=asked).json()
+    run = start_evaluation()
     copy = run["claims"][0]["claim_id"]
     hold(client, copy)
     assert send_back(client, copy).status_code == 409
@@ -145,16 +150,16 @@ def test_a_sent_back_claim_is_taken_once(client):
 def test_a_dispatch_leaves_a_resumed_claim_alone_while_it_is_heard_from(client):
     hold(client)
     send_back(client)
-    assert CLAIM in dispatched(client)
+    assert CLAIM in dispatched()
     assert take(client, resumes=True).json()["held"] is True
-    assert CLAIM not in dispatched(client)
+    assert CLAIM not in dispatched()
     last_heard(timedelta(minutes=4, seconds=50))
-    assert CLAIM not in dispatched(client)
+    assert CLAIM not in dispatched()
     last_heard(timedelta(minutes=5, seconds=10))
     assert claim(client)["held"] is False
-    assert CLAIM in dispatched(client)
+    assert CLAIM in dispatched()
     client.post(f"/api/claims/{CLAIM}/heard")
-    assert CLAIM not in dispatched(client)
+    assert CLAIM not in dispatched()
 
 
 def test_a_claim_taken_by_a_dispatch_is_never_held(client):
@@ -163,7 +168,7 @@ def test_a_claim_taken_by_a_dispatch_is_never_held(client):
     assert take(client).json()["held"] is False
     client.post(f"/api/claims/{CLAIM}/heard")
     assert claim(client)["held"] is False
-    assert CLAIM in dispatched(client)
+    assert CLAIM in dispatched()
 
 
 def test_a_claim_that_starts_afresh_is_no_longer_held(client):
@@ -205,7 +210,7 @@ def test_a_send_back_stands_when_the_agent_is_away(client, monkeypatch, caplog):
 
 
 def test_the_summary_lists_what_is_sent_back(client):
-    client.post("/api/dispatches", json={"agents": 3})
+    start_dispatch()
     hold(client)
     send_back(client)
     client.post("/api/runs/1/finish")

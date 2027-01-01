@@ -269,22 +269,24 @@ The dashboard's paths for starting work don't change. The claim agent's API docu
 
 **Success criteria**
 
-- [ ] A second start of each kind gets a 409 that names what is going, while a dispatch, an evaluation or a working round is going. With a proposal waiting, a dispatch may start
-- [ ] Of two starts at the same moment, one goes through
-- [ ] A start goes ahead after five minutes of quiet, and the old work is stopped with its reason. At four minutes it is refused. A review restarts a round's five minutes
-- [ ] For each start the agent didn't take: the run or the round is stopped with the reason, the handler gets the answer in phase 3's table, and another start goes ahead
-- [ ] A review the agent didn't take waits for a review again, with no new version or recipe, and can be approved again
-- [ ] A timeout leaves the run running, the round open or the review recorded
-- [ ] A run that fails stops only itself, and a round that fails stops with its evaluation. Getting ready stops nothing
-- [ ] A resume works beside a dispatch, and a dispatch beside a resume
-- [ ] The agent refuses a finished run, a stopped round and a proposal that was never reviewed
-- [ ] The whole rounds in `test_improver.py` pass through the AgentCore app, with the app creating rounds and recording reviews
-- [ ] The app never holds a connection while it calls the agent, and a structure test holds that only `starts.py` and `claims.py` call `agent_service`
-- [ ] Structure tests: the AgentCore app only in `entrypoint.py`, Identity only in `startup.py`, and boto3 in the backend only in `agent_service.py`
-- [ ] Playwright: the app creates the dispatch, the evaluation, the round and the reviews, and a second dispatch is refused on the page
-- [ ] No test can call AWS: `UNDERCOVER_AGENT_RUNTIME` is blank in pytest's setup and in the end-to-end backend
-- [ ] A search of the docs finds no port 8002, `agent.service`, or operation that no longer exists
-- [ ] `npm run check` passes
+- [x] A second start of each kind gets a 409 that names what is going, while a dispatch, an evaluation or a working round is going. With a proposal waiting, a dispatch may start
+- [x] Of two starts at the same moment, one goes through
+- [x] A start goes ahead after five minutes of quiet, and the old work is stopped with its reason. At four minutes it is refused. A review restarts a round's five minutes
+- [x] For each start the agent didn't take: the run or the round is stopped with the reason, the handler gets the answer in phase 3's table, and another start goes ahead
+- [x] A review the agent didn't take waits for a review again, with no new version or recipe, and can be approved again
+- [x] A timeout leaves the run running, the round open or the review recorded
+- [x] A run that fails stops only itself, and a round that fails stops with its evaluation. Getting ready stops nothing
+- [x] A resume works beside a dispatch, and a dispatch beside a resume
+- [x] The agent refuses a finished run, a stopped round and a proposal that was never reviewed
+- [x] The whole rounds in `test_improver.py` pass through the AgentCore app, with the app creating rounds and recording reviews
+- [x] The app never holds a connection while it calls the agent, and a structure test holds that only `starts.py` and `claims.py` call `agent_service`
+- [x] Structure tests: the AgentCore app only in `entrypoint.py`, Identity only in `startup.py`, and boto3 in the backend only in `agent_service.py`
+- [x] Playwright: the app creates the dispatch, the evaluation, the round and the reviews, and a second dispatch is refused on the page
+- [x] No test can call AWS: `UNDERCOVER_AGENT_RUNTIME` is blank in pytest's setup and in the end-to-end backend
+- [x] A search of the docs finds no port 8002, `agent.service`, or operation that no longer exists
+- [x] `npm run check` passes
+
+**As built.** A dispatch and a proposal's review can't overlap, in either order: approving or rejecting while a dispatch runs is refused like any other start. `docs/RISKS.md` still names `decide_proposal`, because it describes the code as it stood on December 28, 2026.
 
 ## The live checks
 

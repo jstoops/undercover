@@ -21,6 +21,7 @@ from backend import (
     runs,
     screening,
     settings,
+    starts,
     work,
 )
 from backend.db import ROOT, engine
@@ -55,6 +56,7 @@ ROUTERS = (
     runs.handler_routes,
     screening.agent_routes,
     settings.handler_routes,
+    starts.handler_routes,
     work.agent_routes,
     open_routes,
 )

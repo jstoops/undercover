@@ -10,7 +10,13 @@ from jwt.algorithms import ECAlgorithm
 from openrouter import OpenRouter
 from sqlalchemy import insert, select
 
+from backend.auth import find_handler
+from backend.configuration import current_version
 from backend.db import engine
+from backend.evaluations import add_evaluation
+from backend.models import ClaimSet, EvaluationRequest, Handler
+from backend.rounds import open_round
+from backend.runs import create_dispatch, load_run
 from backend.tables import calculations, claims
 
 SUPABASE_URL = "https://project.supabase.test"
@@ -91,3 +97,32 @@ def decide(client, claim_id, decision, payout=0.0, **changed):
         "decided_by": "UnderCover Agent, version 1",
     }
     return client.post(f"/api/claims/{claim_id}/decision", json=record | changed)
+
+
+# Work of the agent's, recorded as a handler's request records it. These take no turn
+# and ask no agent, so a test can have several pieces of work at once.
+
+
+def started(record, *given):
+    """Record a run, and return it with its claims."""
+    with engine().begin() as db:
+        return load_run(db, record(db, *given)).model_dump(mode="json")
+
+
+def start_dispatch(agents=3):
+    return started(create_dispatch, agents)
+
+
+def start_evaluation(claim_set: ClaimSet = "evaluation", tiny=True, agents=5):
+    asked = EvaluationRequest(agents=agents, claim_set=claim_set, tiny=tiny)
+    with engine().begin() as db:
+        version = current_version(db)
+    return started(add_evaluation, asked, version, None)
+
+
+def start_round(email=DANA):
+    """Open a round for a handler, and return its id."""
+    with engine().connect() as db:
+        handler = Handler.model_validate(dict(find_handler(db, email) or {}))
+    with engine().begin() as db:
+        return open_round(db, handler)

@@ -1,20 +1,10 @@
-import json
-
-import httpx
-import pytest
 from sqlalchemy import update
 
-from backend import agent_service
 from backend.db import engine
 from backend.tables import claims, steps, work
-from backend.tests.stubs import decide
+from backend.tests.stubs import decide, start_dispatch
 
-WHY = {"why": "The service was restarted"}
-RUN = {"agents": 3}
-
-
-def start_run(client, **chosen):
-    return client.post("/api/dispatches", json=RUN | chosen)
+WHY = {"why": "The agent broke off"}
 
 
 def start_claim(client, claim_id):
@@ -45,7 +35,7 @@ def test_a_dispatch_lists_its_claims_oldest_first(client):
     assert current(client) is None
     settle(client, "CLM-1002", "decline")
     start_claim(client, "CLM-1003")
-    run = start_run(client).json()
+    run = start_dispatch()
     ran_with = {"agents": 3, "version": 1, "model": "openai/gpt-6-luna"}
     assert run | ran_with | {"effort": "low"} == run
     assert (run["run_id"], run["kind"], run["status"]) == (1, "dispatch", "running")
@@ -60,25 +50,20 @@ def test_a_dispatch_lists_its_claims_oldest_first(client):
     assert current(client)["claims"] == client.get("/api/runs/1").json()["claims"]
 
 
-@pytest.mark.parametrize("wrong", [{"agents": 0}, {"agents": 26}])
-def test_input_checks(client, wrong):
-    assert start_run(client, **wrong).status_code == 422
-    assert current(client) is None
-
-
 def test_finish_a_run(client):
-    start_run(client)
+    start_dispatch()
     run = client.post("/api/runs/1/finish").json()
     assert run["status"] == "finished"
     assert run["finished_at"]
     again = client.post("/api/runs/1/finish")
     assert (again.status_code, again.json()["detail"]) == (409, "Run 1 is finished")
     assert client.post("/api/runs/99/finish").status_code == 404
-    assert client.post("/api/runs/stop", json=WHY).json() == []
+    late = client.post("/api/runs/1/failure", json=WHY)
+    assert (late.status_code, current(client)["status"]) == (409, "finished")
 
 
 def test_a_stopped_runs_work_ends_at_its_last_step(client):
-    start_run(client)
+    start_dispatch()
     start_claim(client, "CLM-1001")
     start_work(client, "CLM-1001", 1)
     alone = start_work(client, "CLM-1002", None)
@@ -86,7 +71,7 @@ def test_a_stopped_runs_work_ends_at_its_last_step(client):
     client.post("/api/claims/CLM-1001/steps", json=step)
     at(work, started_at="2026-07-01T09:00:00.000+00:00")
     at(steps, created_at="2026-07-01T09:00:07.500+00:00")
-    assert client.post("/api/runs/stop", json=WHY).json() == [1]
+    client.post("/api/runs/1/failure", json=WHY)
     run = current(client)
     assert run["status"] == "stopped"
     assert run["finished_at"] == "2026-07-01T09:00:07.500+00:00"
@@ -98,9 +83,9 @@ def test_a_stopped_runs_work_ends_at_its_last_step(client):
 
 
 def test_a_run_stopped_before_any_work_took_no_time(client):
-    start_run(client)
+    start_dispatch()
     start_work(client, "CLM-1001", 1)
-    client.post("/api/runs/stop", json=WHY)
+    client.post("/api/runs/1/failure", json=WHY)
     run = current(client)
     assert {c["seconds"] for c in run["claims"]} == {0}
     assert run["seconds"] < 5
@@ -109,9 +94,7 @@ def test_a_run_stopped_before_any_work_took_no_time(client):
 def test_a_run_keeps_its_own_cost_and_time(client):
     call = {"tokens_in": 10, "tokens_out": 5, "steps": []}
     for run_id, cost in [(1, 0.25), (2, 0.5), (2, 0.125)]:
-        if run_id > 1:
-            client.post("/api/runs/stop", json=WHY)
-        start_run(client)
+        start_dispatch()
         work_id = start_work(client, "CLM-1001", run_id)
         client.post(f"/api/work/{work_id}/model-calls", json=call | {"cost": cost})
         client.post(f"/api/work/{work_id}/finish")
@@ -122,7 +105,7 @@ def test_a_run_keeps_its_own_cost_and_time(client):
 def test_the_summary_comes_from_the_records(client):
     at(claims, failures=1)
     kept = [f"CLM-{n}" for n in range(1001, 1008)]
-    start_run(client)
+    start_dispatch()
     settle(client, kept[0], "approve", 420)
     client.post(f"/api/claims/{kept[0]}/payment", json={"amount": 420})
     settle(client, kept[1], "approve", 3750)
@@ -152,44 +135,8 @@ def test_the_summary_comes_from_the_records(client):
     assert after["in_progress"] == [kept[5]]
 
 
-def answers(monkeypatch, answer):
-    """Stand in for the agent, and note what it is asked."""
-    asked = []
-
-    def handle(request):
-        asked.append(json.loads(request.content))
-        return answer(request)
-
-    stub = httpx.Client(transport=httpx.MockTransport(handle))
-    monkeypatch.setattr(agent_service, "client", stub)
-    return asked
-
-
-def test_a_dispatch_is_asked_for_and_never_created_by_the_backend(client, monkeypatch):
-    asked = answers(monkeypatch, lambda _: httpx.Response(200, json={"accepted": True}))
-    answer = client.post("/api/agent/dispatches", json={"agents": 7})
-    assert (answer.status_code, answer.json()) == (202, {"agents": 7})
-    assert asked == [{"operation": "start_dispatch", "agents": 7}]
-    assert current(client) is None
+def test_a_dispatch_has_1_to_25_claim_agents(client):
     for agents in (0, 26):
-        refused = client.post("/api/agent/dispatches", json={"agents": agents})
-        assert refused.status_code == 422
-    assert len(asked) == 1
-
-
-def test_the_agents_refusal_is_passed_on(client, monkeypatch):
-    busy = "A dispatch is running. Try again once it ends"
-    answers(monkeypatch, lambda _: httpx.Response(200, json={"refused": busy}))
-    refused = client.post("/api/agent/dispatches", json={"agents": 3})
-    assert (refused.status_code, refused.json()) == (409, {"detail": busy})
-
-
-def test_a_start_says_when_the_agent_is_away(client, monkeypatch):
-    def refuse(_):
-        raise httpx.ConnectError("Nobody is listening")
-
-    answers(monkeypatch, refuse)
-    away = client.post("/api/agent/dispatches", json={"agents": 3})
-    assert away.status_code == 503
-    assert away.json()["detail"] == "The agent isn't running"
+        asked = client.post("/api/agent/dispatches", json={"agents": agents})
+        assert asked.status_code == 422
     assert current(client) is None

@@ -21,8 +21,7 @@ from sqlalchemy import (
     update,
 )
 
-from backend import agent_service
-from backend.auth import AGENT_ONLY, HANDLER_ONLY, Senior, require_senior
+from backend.auth import AGENT_ONLY, HANDLER_ONLY, Senior
 from backend.claims import money
 from backend.configuration import (
     add_recipe,
@@ -33,9 +32,10 @@ from backend.configuration import (
     load_recipe,
     load_version,
     recipe_change,
+    remove_untried,
     set_version_status,
 )
-from backend.db import Db, StatementDb, found, now
+from backend.db import Db, StatementDb, found, now, one
 from backend.evaluations import (
     add_evaluation,
     claims_in,
@@ -44,25 +44,23 @@ from backend.evaluations import (
 )
 from backend.models import (
     AllowedModel,
-    ApprovalInput,
     ChangeProposal,
     ClaimSet,
     Configuration,
     EarlierRound,
     EvaluationRequest,
     Handler,
+    Heard,
     ImproverCallInput,
     ModelChoice,
     Proposal,
-    ProposalDecision,
     ProposalInput,
-    RejectionInput,
+    ProposalReview,
     Results,
     Round,
     RoundBrief,
     RoundCost,
     RoundEvaluation,
-    RoundInput,
     RoundStarted,
     Run,
     Settings,
@@ -71,7 +69,7 @@ from backend.models import (
     Verdict,
     WaitingProposal,
 )
-from backend.runs import load_run
+from backend.runs import load_run, stop_if_running
 from backend.scoring import RULE, keep
 from backend.settings import allowed_models, current_settings, runs_on
 from backend.spending import estimate, left, round_costs, why_ended
@@ -93,11 +91,16 @@ def load_round(db: Connection, round_id: int) -> RowMapping:
     return found(db, wanted, f"Round {round_id}")
 
 
-def lock_open(db: Connection, round_id: int) -> RowMapping:
-    """Read a round to change it, holding others off, or refuse once it is over."""
+def lock_round(db: Connection, round_id: int) -> RowMapping:
+    """Read a round to change it, holding others off."""
     # As in claims.py, an update that changes nothing holds it on either database.
     change_round(db, round_id, thread_id=rounds.c.thread_id)
-    row = load_round(db, round_id)
+    return load_round(db, round_id)
+
+
+def lock_open(db: Connection, round_id: int) -> RowMapping:
+    """Lock a round that is still open, or refuse to change it."""
+    row = lock_round(db, round_id)
     if row["status"] != "open":
         raise HTTPException(409, f"Round {round_id} is {row['status']}")
     return row
@@ -156,8 +159,15 @@ def cut_short(done: Sequence[RowMapping], round_id: int, version: int) -> bool:
 
 
 def end_round(db: Connection, row: RowMapping, why_stopped: str | None) -> None:
-    """End a round, and let go of a version our rule never judged."""
+    """End a round, and let go of a version our rule never judged.
+
+    Stopping it stops the evaluation it is on.
+    """
     round_id = row["round_id"]
+    if why_stopped:
+        for run in rounds_runs(db):
+            if run["round_id"] == round_id:
+                stop_if_running(db, run["run_id"], why_stopped)
     if row["version"] is not None and row["kept"] is None:
         if why_stopped:
             set_version_status(db, row["version"], "abandoned")
@@ -189,16 +199,6 @@ def roll_back(db: Connection, row: RowMapping, why: str) -> None:
         why=why,
         scores_before=before and before.model_dump(),
     )
-
-
-def load_senior(db: Connection, handler_id: str) -> Handler:
-    """Read the handler the service names, who must be one who can approve."""
-    row = found(
-        db,
-        select(handlers).where(handlers.c.handler_id == handler_id),
-        f"Handler {handler_id}",
-    )
-    return require_senior(Handler.model_validate(dict(row)))
 
 
 def stage_of(
@@ -302,59 +302,45 @@ def list_rounds(db: StatementDb) -> list[Round]:
     return [full_round(db, row, records) for row in listed]
 
 
-@handler_routes.post("/agent/rounds", operation_id="request_round", status_code=202)
-def request_round(handler: Senior) -> Handler:
-    """Ask the agent's service to start a round for the signed-in handler."""
-    agent_service.start_round(handler.handler_id)
-    return handler
+def open_round(db: Connection, handler: Handler) -> int:
+    """Open a round for a handler, on the settings and models as they are now.
+
+    It is for the caller's transaction. Return the round's id.
+    """
+    going = select(rounds.c.round_id).where(rounds.c.status == "open")
+    if (round_id := db.execute(going).scalar()) is not None:
+        raise HTTPException(409, f"Round {round_id} is still open")
+    started_at = now()
+    values = {
+        "status": "open",
+        "thread_id": str(uuid.uuid4()),
+        "recipe_version": latest_recipe(db).version,
+        "base_version": current_version(db).version,
+        "settings": current_settings(db).model_dump(),
+        "models": [model.model_dump() for model in allowed_models()],
+        "started_by": handler.handler_id,
+        "started_at": started_at,
+        "heard_at": started_at,
+    }
+    added = insert(rounds).values(values).returning(rounds.c.round_id)
+    return db.execute(added).scalar_one()
 
 
-@handler_routes.post(
-    "/agent/rounds/{round_id}/approval",
-    operation_id="request_approval",
-    status_code=202,
-)
-def request_approval(
-    round_id: int, asked: ApprovalInput, handler: Senior
-) -> ApprovalInput:
-    """Pass the signed-in handler's approval of a proposal to the agent's service."""
-    agent_service.approve(round_id, asked.proposal_id, handler.handler_id)
-    return asked
+def rounds_going(db: Connection) -> list[RowMapping]:
+    """List the open rounds that the improver is working on, not a handler."""
+    still_open = select(rounds).where(rounds.c.status == "open")
+    return [
+        row
+        for row in db.execute(still_open).mappings().all()
+        if waiting_proposal(db, row["round_id"]) is None
+    ]
 
 
-@handler_routes.post(
-    "/agent/rounds/{round_id}/rejection",
-    operation_id="request_rejection",
-    status_code=202,
-)
-def request_rejection(
-    round_id: int, asked: RejectionInput, handler: Senior
-) -> RejectionInput:
-    """Pass the signed-in handler's rejection, with its reason, to the service."""
-    agent_service.reject(round_id, asked.proposal_id, handler.handler_id, asked.reason)
-    return asked
-
-
-@agent_routes.post("/rounds", operation_id="start_round")
-def start_round(asked: RoundInput, db: Db) -> RoundStarted:
-    """Start a round for a handler, on the settings and models as they are now."""
-    with db.begin():
-        load_senior(db, asked.handler_id)
-        going = select(rounds.c.round_id).where(rounds.c.status == "open")
-        if (round_id := db.execute(going).scalar()) is not None:
-            raise HTTPException(409, f"Round {round_id} is still open")
-        values = {
-            "status": "open",
-            "thread_id": str(uuid.uuid4()),
-            "recipe_version": latest_recipe(db).version,
-            "base_version": current_version(db).version,
-            "settings": current_settings(db).model_dump(),
-            "models": [model.model_dump() for model in allowed_models()],
-            "started_by": asked.handler_id,
-            "started_at": now(),
-        }
-        added = insert(rounds).values(values).returning(rounds.c.round_id)
-        return RoundStarted(round_id=db.execute(added).scalar_one())
+def stop_if_open(db: Connection, round_id: int, why: str) -> None:
+    """Stop a round, unless it has ended meanwhile."""
+    row = lock_round(db, round_id)
+    if row["status"] == "open":
+        end_round(db, row, why)
 
 
 @agent_routes.get("/rounds/{round_id}/brief", operation_id="get_round_brief")
@@ -362,14 +348,38 @@ def get_round_brief(round_id: int, db: StatementDb) -> RoundBrief:
     """Read what the improver needs for a round, and whether it may go on."""
     row = load_round(db, round_id)
     recipe = load_recipe(db, row["recipe_version"]).recipe
-    return RoundBrief(
-        round_id=round_id,
-        thread_id=row["thread_id"],
-        may_go_on=why_ended(db, round_id) is None,
-        instructions=f"{INSTRUCTIONS.read_text(encoding='utf-8')}\n{recipe}",
-        models=models_of(row),
-        version=row["version"],
-        **runs_on(IMPROVERS_MODEL).model_dump(),
+    return RoundBrief.model_validate(
+        {
+            "round_id": round_id,
+            "status": row["status"],
+            "review": last_review(db, round_id),
+            "thread_id": row["thread_id"],
+            "may_go_on": why_ended(db, round_id) is None,
+            "instructions": f"{INSTRUCTIONS.read_text(encoding='utf-8')}\n{recipe}",
+            "models": models_of(row),
+            "version": row["version"],
+            **runs_on(IMPROVERS_MODEL).model_dump(),
+        }
+    )
+
+
+def last_review(db: Connection, round_id: int) -> ProposalReview | None:
+    """Read a handler's latest answer in a round, if there is one."""
+    answered = (
+        select(proposals)
+        .where(
+            proposals.c.round_id == round_id,
+            proposals.c.status.in_(["approved", "rejected"]),
+        )
+        .order_by(proposals.c.proposal_id.desc())
+    )
+    row = db.execute(answered).mappings().first()
+    if row is None:
+        return None
+    return ProposalReview(
+        proposal_id=row["proposal_id"],
+        approved=row["status"] == "approved",
+        reason=row["answer"],
     )
 
 
@@ -565,33 +575,69 @@ def require_allowed(row: RowMapping, asked: ChangeProposal) -> None:
         raise HTTPException(409, f"{asked.model} at {asked.effort} isn't allowed")
 
 
-@agent_routes.post("/rounds/{round_id}/decision", operation_id="decide_proposal")
-def decide_proposal(round_id: int, given: ProposalDecision, db: Db) -> Proposal:
-    """Record a handler's answer to a proposal; an approval saves it as a version."""
-    with db.begin():
-        row = lock_open(db, round_id)
-        handler = load_senior(db, given.handler_id)
-        waiting = waiting_proposal(db, round_id)
-        if waiting is None or waiting["proposal_id"] != given.proposal_id:
-            raise HTTPException(409, "That proposal isn't waiting for an answer")
-        if given.approved:
-            save_approved(db, row, waiting, handler)
-        decided = {
-            "status": "approved" if given.approved else "rejected",
-            "decided_by": handler.handler_id,
-            "decided_at": now(),
-            "answer": given.reason,
-        }
-        mine = update(proposals).where(proposals.c.proposal_id == given.proposal_id)
-        answered = mine.values(decided)
-        saved = db.execute(answered.returning(proposals)).mappings().one()
-        return Proposal.model_validate({**saved, "decided_by": handler.name})
+@dataclass(frozen=True)
+class Review:
+    """A review as it was recorded, to take back if the agent never hears of it."""
+
+    round_id: int
+    proposal_id: int
+    decided_at: str
+    made: int | None  # The version or the recipe that an approval saved.
+
+
+def record_review(
+    db: Connection,
+    round_id: int,
+    proposal_id: int,
+    handler: Handler,
+    reason: str | None,
+) -> Review:
+    """Record a handler's approval, or a rejection with its reason.
+
+    It is for the caller's transaction. An approval saves the proposal as a version.
+    """
+    row = lock_open(db, round_id)
+    waiting = waiting_proposal(db, round_id)
+    if waiting is None or waiting["proposal_id"] != proposal_id:
+        raise HTTPException(409, "That proposal isn't waiting for an answer")
+    decided_at = now()
+    decided = {
+        "status": "approved" if reason is None else "rejected",
+        "decided_by": handler.handler_id,
+        "decided_at": decided_at,
+        "answer": reason,
+    }
+    made = save_approved(db, row, waiting, handler) if reason is None else None
+    mine = proposals.c.proposal_id == proposal_id
+    db.execute(update(proposals).where(mine).values(decided))
+    change_round(db, round_id, heard_at=decided_at)
+    return Review(round_id, proposal_id, decided_at, made)
+
+
+def clear_review(db: Connection, review: Review) -> None:
+    """Have a proposal wait for a review again, without what its approval saved.
+
+    It changes nothing if the round has moved on since the review.
+    """
+    still_open = lock_round(db, review.round_id)["status"] == "open"
+    mine = (proposals.c.proposal_id == review.proposal_id) & (
+        proposals.c.decided_at == review.decided_at
+    )
+    asked = one(db, select(proposals).where(mine))
+    if asked is None or not still_open:
+        return
+    if review.made is not None:
+        if asked["kind"] == "change":
+            change_round(db, review.round_id, version=None)
+        remove_untried(db, asked["kind"], review.made)
+    answer = dict.fromkeys(("decided_by", "decided_at", "answer"))
+    db.execute(update(proposals).where(mine).values({"status": "waiting", **answer}))
 
 
 def save_approved(
     db: Connection, row: RowMapping, approved: RowMapping, handler: Handler
-) -> None:
-    """Save the text the handler saw as a version, in the caller's transaction."""
+) -> int:
+    """Save the text the handler saw as a version, and return its number."""
     made = {
         "reason": approved["reason"],
         "proposed_by": IMPROVER,
@@ -599,11 +645,11 @@ def save_approved(
         "created_at": now(),
     }
     if approved["kind"] == "recipe":
-        add_recipe(db, approved["text"], row["recipe_version"], made)
-        return
+        return add_recipe(db, approved["text"], row["recipe_version"], made)
     choice = ModelChoice(model=approved["model"], effort=approved["effort"])
     version = add_version(db, choice, approved["text"], row["base_version"], made)
     change_round(db, row["round_id"], version=version)
+    return version
 
 
 @agent_routes.post("/rounds/{round_id}/finish", operation_id="finish_round")
@@ -622,16 +668,19 @@ def stop_round(round_id: int, handler: Senior, db: Db) -> RoundStarted:
         return RoundStarted(round_id=round_id)
 
 
-@agent_routes.post("/rounds/stop", operation_id="stop_rounds")
-def stop_rounds(stop: StopInput, db: Db) -> list[int]:
+@agent_routes.post("/rounds/{round_id}/heard", operation_id="keep_round")
+def keep_round(round_id: int, db: StatementDb) -> Heard:
+    """Note that the agent is still working on a round, or on its evaluation."""
+    word = Heard(heard_at=now())
+    change_round(db, round_id, **word.model_dump())
+    return word
+
+
+@agent_routes.post("/rounds/{round_id}/failure", operation_id="fail_round")
+def fail_round(round_id: int, stop: StopInput, db: Db) -> RoundStarted:
     """Stop a round whose work broke off; one waiting for a handler goes on waiting."""
     with db.begin():
-        going = select(rounds).where(rounds.c.status == "open")
-        broken = [
-            row
-            for row in db.execute(going).mappings().all()
-            if waiting_proposal(db, row["round_id"]) is None
-        ]
-        for row in broken:
+        row = lock_open(db, round_id)
+        if waiting_proposal(db, round_id) is None:
             end_round(db, row, stop.why)
-        return [row["round_id"] for row in broken]
+        return RoundStarted(round_id=round_id)

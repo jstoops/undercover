@@ -4,6 +4,7 @@ from backend.configuration import diff
 from backend.db import engine
 from backend.seed import INSTRUCTIONS, seed
 from backend.tables import recipes, versions
+from backend.tests.stubs import start_dispatch
 
 LAB_STEP = "For each of those claims, add a rule to the instructions"
 
@@ -62,7 +63,7 @@ def test_the_current_version_is_the_latest_one_kept(client):
     listed = client.get("/api/versions").json()
     assert [v["version"] for v in listed] == [4, 3, 2, 1]
     assert listed[0]["approved_by"] == "Dana Whitfield"
-    run = client.post("/api/dispatches", json={"agents": 3}).json()
+    run = start_dispatch()
     assert (run["version"], run["effort"]) == (2, "medium")
 
 

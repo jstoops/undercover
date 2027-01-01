@@ -15,11 +15,6 @@ def call(
     return api.call(method, f"/rounds/{round_id}/{part}", body)
 
 
-def start_round(handler_id: str) -> int:
-    """Start a round for a handler, and return its id."""
-    return api.call("POST", "/rounds", {"handler_id": handler_id})["round_id"]
-
-
 def get_brief(round_id: int) -> api.Json:
     """What the improver needs for a round, and whether it may go on."""
     return call(round_id, "brief", method="GET")
@@ -41,11 +36,6 @@ def add_proposal(round_id: int, proposal: api.Json) -> None:
     call(round_id, "proposals", proposal)
 
 
-def decide_proposal(round_id: int, decision: api.Json) -> None:
-    """Record a handler's approval or rejection of a proposal."""
-    call(round_id, "decision", decision)
-
-
 def start_evaluation(round_id: int) -> api.Json | None:
     """Start the next evaluation the round needs, or none when it can run no more."""
     return call(round_id, "evaluations")
@@ -61,6 +51,11 @@ def finish_round(round_id: int) -> None:
     call(round_id, "finish")
 
 
-def stop_rounds(why: str) -> None:
+def keep_round(round_id: int) -> None:
+    """Say that the agent is still working on a round."""
+    call(round_id, "heard")
+
+
+def fail_round(round_id: int, why: str) -> None:
     """Stop a round whose work broke off, unless it waits for a handler."""
-    api.call("POST", "/rounds/stop", {"why": why})
+    call(round_id, "failure", {"why": why})

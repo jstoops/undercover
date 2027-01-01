@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md`, the security changes from `docs/PLAN_SECURE.md` and the context layer from `docs/PLAN_CONTEXT.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs in the context layer, decides its claim and pays it. Every decision record holds what claims manual section 14 asks for. A payout over $1,000 waits for a handler, who signs it off, which pays it, or sends it back with a note, and the agent decides again. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
+The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md`, the security changes from `docs/PLAN_SECURE.md`, the context layer from `docs/PLAN_CONTEXT.md` and the agent on AgentCore Runtime from `docs/PLAN_RUNTIME.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs in the context layer, decides its claim and pays it. Every decision record holds what claims manual section 14 asks for. A payout over $1,000 waits for a handler, who signs it off, which pays it, or sends it back with a note, and the agent decides again. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. The agent is an AgentCore app, which the app reaches on the laptop or on AgentCore Runtime. Nothing has run on Runtime yet: Lab 2 does that. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
 
 After the harness build, a code review (`docs/HUMAN_REVIEW_HARNESS.md`) found problems in the code and the instructions:
 
@@ -22,7 +22,7 @@ The agent, the backend, the dashboard's labels and the end-to-end tests' API cal
 - `npm run build` builds the dashboard to `dashboard/dist`, and `uv run --env-file .env -m uvicorn backend.main:app` then serves it with the API at http://127.0.0.1:8000. While that folder exists, the backend in `npm run dev` serves it too, and FastAPI's `/docs` is off. See Deployment in `docs/TECH_STACK.md`.
 - `npm run dev` starts the backend on port 8000, the context layer on port 8006, the agent on port 8080 and the dashboard at http://localhost:5173. Lab 1's `agentcore dev` also uses port 8080, so stop it first. The agent gets ready on its first request, not as it starts.
 - `npm run check:runtime` checks that `runtime/main.py` imports with only the packages it gets on AgentCore Runtime.
-- A dispatch works every claim in progress and every waiting claim, oldest submitted first. Start one on the queue page, with 1 to 25 claim agents at once. Only one runs at a time. The agent prints a line per claim, such as "CLM-1001: approve $420.00, paid".
+- A dispatch works every claim in progress and every waiting claim, oldest submitted first. Start one on the queue page, with 1 to 25 claim agents at once. Only one dispatch, evaluation or round runs at a time. If the agent is killed, its work shows as running until someone starts something five minutes later, which stops it. The agent prints a line per claim, such as "CLM-1001: approve $420.00, paid".
 - `uv run -m agent CLM-1001` works one claim, or carries on with it, outside any dispatch.
 - The backend must be running for any of these. Each claim makes several model calls on your OpenRouter key: `openai/gpt-6-luna` at the reasoning effort of the current version, `low` in version 1, or the model in `MODEL_NAME`, which runs with no reasoning effort set.
 - `OPENROUTER_IGNORE` in `.env` lists the OpenRouter providers to skip, separated by commas. It defaults to `wafer`, which ignored GLM 5.3 Flash's low reasoning setting in the Week 1 Day 4 lab. Set it to nothing to skip none.
@@ -39,6 +39,7 @@ FastAPI on the Supabase database in `DATABASE_URL` when that is in its environme
 `main.py` puts the app together from its routers, all under `/api`. `app` is for a web server and `handler` for Lambda. The routers:
 
 - `claims.py`: the queue and the rules for working a claim
+- `starts.py`: a handler's requests that start the agent's work, one at a time
 - `runs.py`: dispatches, with the time and cost of each claim in them
 - `evaluations.py`: evaluations and their scores, and the only reader of the handlers' decisions
 - `records.py`: policies, customers and handlers
@@ -81,7 +82,6 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 | `list_recipes`           | `GET /api/recipes`                            |
 | `get_recipe_change`      | `GET /api/recipes/{version}/change`           |
 | `list_evaluations`       | `GET /api/evaluations`                        |
-| `start_evaluation`       | `POST /api/evaluations`                       |
 | `finish_evaluation`      | `POST /api/evaluations/{run_id}/finish`       |
 | `request_evaluation`     | `POST /api/agent/evaluations`                 |
 | `get_evaluation`         | `GET /api/evaluations/{run_id}`               |
@@ -91,24 +91,23 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 | `get_policy`             | `GET /api/policies/{policy_id}`               |
 | `get_customer`           | `GET /api/customers/{customer_id}`            |
 | `list_rounds`            | `GET /api/rounds`                             |
-| `start_round`            | `POST /api/rounds`                            |
 | `get_round_brief`        | `GET /api/rounds/{round_id}/brief`            |
 | `add_improver_call`      | `POST /api/rounds/{round_id}/calls`           |
 | `read_results`           | `GET /api/rounds/{round_id}/results`          |
 | `start_round_evaluation` | `POST /api/rounds/{round_id}/evaluations`     |
 | `settle_round`           | `POST /api/rounds/{round_id}/verdict`         |
 | `add_proposal`           | `POST /api/rounds/{round_id}/proposals`       |
-| `decide_proposal`        | `POST /api/rounds/{round_id}/decision`        |
 | `finish_round`           | `POST /api/rounds/{round_id}/finish`          |
-| `stop_rounds`            | `POST /api/rounds/stop`                       |
+| `keep_round`             | `POST /api/rounds/{round_id}/heard`           |
+| `fail_round`             | `POST /api/rounds/{round_id}/failure`         |
 | `request_round`          | `POST /api/agent/rounds`                      |
 | `request_approval`       | `POST /api/agent/rounds/{round_id}/approval`  |
 | `request_rejection`      | `POST /api/agent/rounds/{round_id}/rejection` |
 | `stop_round`             | `POST /api/rounds/{round_id}/stop`            |
-| `start_dispatch`         | `POST /api/dispatches`                        |
 | `get_run`                | `GET /api/runs/{run_id}`                      |
 | `finish_run`             | `POST /api/runs/{run_id}/finish`              |
-| `stop_runs`              | `POST /api/runs/stop`                         |
+| `keep_run`               | `POST /api/runs/{run_id}/heard`               |
+| `fail_run`               | `POST /api/runs/{run_id}/failure`             |
 | `request_dispatch`       | `POST /api/agent/dispatches`                  |
 | `get_current_dispatch`   | `GET /api/dispatches/current`                 |
 | `get_screening`          | `GET /api/screening`                          |
@@ -123,7 +122,7 @@ Every operation has an `operation_id`, a one-line docstring and no optional inpu
 The rules the backend enforces:
 
 - Every operation but `health` needs the agent's key, a handler's sign-in or either (`backend/auth.py`), and answers 401 without. The key never opens a handler's operation.
-- The improver works in rounds (`backend/rounds.py`, `agent/improver.py`). Only `decide_proposal` turns a proposal into a version, from the text the handler saw. Our rule is `keep` in `backend/scoring.py`, and `backend/spending.py` says whether a round may start another claim or model call.
+- The improver works in rounds (`backend/rounds.py`, `agent/improver.py`). Only an approval (`request_approval`) turns a proposal into a version, from the text the handler saw. Our rule is `keep` in `backend/scoring.py`, and `backend/spending.py` says whether a round may start another claim or model call.
 - When OpenRouter refuses a call because our own limit there is used up, the work stops and the dashboard says why. Claims in hand stay in progress with no failure counted.
 - The judge, Jev, grades each explanation as an evaluation finishes (`backend/judge.py`). A claim it can't grade in 15 seconds, or because OpenRouter refuses, stays "Not graded", and the evaluation finishes all the same. It isn't called when `MODEL_NAME` is set.
 - A claim goes from `waiting` to `in_progress` (`start_claim`, which saves the thread this try is on). A decline or a referral makes it `decided`. An approval stays `in_progress` until it is paid, and one over $1,000 goes to `waiting_for_sign_off` until a handler signs it off. Only a waiting claim can be started, so two agents never start the same claim.
@@ -138,10 +137,11 @@ The rules the backend enforces:
 - `take_claim` moves a claim from `sent_back` to `in_progress`, and only the first to ask gets it. A resume holds its claim: `keep_claim` says every minute that it is still working, in `heard_at`. A dispatch works every claim that is waiting, sent back or in progress, except one held by a resume heard from in the last 5 minutes (`heartbeat.py`).
 - A calculation from before a send back still counts for an approval. A new one replaces it.
 - A run has a number of claim agents, the model and its effort, a status (`running`, `finished` or `stopped`), its times and its claims in order, chosen when it starts. Its cost and time on each claim are its own, failed attempts included.
-- `request_dispatch` asks the agent to start a dispatch and creates nothing itself. The agent then calls `start_dispatch`.
+- Each start (`starts.py`) goes in two steps. First one transaction locks the `turns` row, refuses with a 409 if a dispatch, an evaluation or a working round is going, and creates the run or the round, or records the review. Then the app asks the agent, holding no connection. If the agent didn't take the work, the run or the round is stopped with the reason, and a review waits again without the version or the recipe it saved. After a 504 the record stays, since the work may have started.
+- `keep_run` and `keep_round` say every minute that the work is still going. A start stops work that hasn't been heard from for five minutes, with "The agent stopped answering". A round is stopped with the evaluation it is on. A round that waits for a handler is never stopped this way, and a dispatch may run beside it.
 - `agent_service.ask` posts a payload to `/invocations` at `UNDERCOVER_AGENT`, with the agent's key and a 10-second limit. When `UNDERCOVER_AGENT_RUNTIME` is set, it invokes that runtime instead, once, in a new session. It passes on a refusal with a 409, and answers 503 when the agent can't be reached, 502 when it answers with an error, and 504 when no answer comes back, since the work may then have started.
 - `get_current_dispatch` adds a summary once the dispatch has ended, built from the claims' records each time it is read.
-- `stop_runs`, called when the agent gets ready, marks a run still running as stopped, and ends its open work at the last step recorded. Its claims stay in progress for the next dispatch.
+- `fail_run` and `fail_round` stop one run or round whose work broke off, and no other. A run's open work ends at the last step recorded, and its claims stay in progress for the next dispatch.
 - An evaluation works copies of a labelled set, the queue's 25 claims or the 25 held out, or just a set's five `tiny` ones. A copy holds the claim as submitted, under a new id such as `CLM-100301`, and has its run's id in `evaluation_id`. Copies never show in `list_claims`, no dispatch works them, and `sign_off_claim` refuses them. An approved copy of $1,000 or less gets a payment record like any other claim, so leave copies out of any count of payments.
 - `scoring.py` holds the measures as plain functions. A claim the agent didn't decide counts as a referral. An evaluation has no measures while it runs. One that stopped has them, over all its claims.
 
@@ -175,11 +175,11 @@ The UnderCover Agent, in modules with one job each:
 - `dispatcher.py`: works a run's claims, up to N at once, with no model.
 - `improver.py`: the improver, a LangChain `create_agent` with four tools: `read_results`, `propose_change`, `run_evaluation` and `propose_recipe`. It pauses at each proposal, and its progress is on Supabase, so a round that waits for a handler survives a restart.
 - `improver_api.py`: the improver's calls to the backend.
-- `entrypoint.py`: the agent's AgentCore app, which `npm run dev` serves and `runtime/main.py` runs on AgentCore Runtime. It reads each payload, such as `{"operation": "start_dispatch", "agents": 25}`, and answers `{"accepted": true}` or `{"refused": "<the reason>"}` at once. A payload that makes no sense gets a 400, and a caller without our key a 401. On Runtime, AWS checks the caller instead.
-- `operations.py`: what each operation takes, checks and does. Dispatches, evaluations and rounds go one at a time, and `resume_claim` goes beside anything else.
-- `background.py`: one piece of work on a thread of its own, registered with AgentCore until it ends, so a session on Runtime lasts as long as its work.
+- `entrypoint.py`: the agent's AgentCore app, which `npm run dev` serves and `runtime/main.py` runs on AgentCore Runtime. It reads each payload, such as `{"operation": "work_run", "run_id": 3}`, and answers `{"accepted": true}` or `{"refused": "<the reason>"}` at once. A payload that makes no sense gets a 400, and a caller without our key a 401. On Runtime, AWS checks the caller instead.
+- `operations.py`: what each operation takes and does. Each reads the app's record first, and refuses a run that isn't running, a round that isn't open or a proposal with no review. The app, not the agent, keeps to one piece of work at a time, and `resume_claim` goes beside anything else.
+- `background.py`: one piece of work on a thread of its own, registered with AgentCore until it ends, and telling the app every minute that it is still going, so a session on Runtime lasts as long as its work.
 - `startup.py`: getting ready on the first request. On Runtime it fetches the credentials from AgentCore Identity. Importing the agent opens nothing, because every session there starts from one snapshot.
-  Stopped during a dispatch, it leaves at once, and the next dispatch carries on. On Windows, ending `npm run dev` by any means but Ctrl-C can leave the backend and the agent running, so check ports 8000 and 8080.
+  Stopped during a dispatch, it leaves at once, and the next dispatch carries on once the five minutes are up. On Windows, ending `npm run dev` by any means but Ctrl-C can leave the backend and the agent running, so check ports 8000 and 8080.
 - `__main__.py`: the `uv run -m agent CLM-1001` command.
 
 The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`):
@@ -224,7 +224,7 @@ React, Vite and React Router in UnderCover's brand (`dashboard/src/styles.css`),
 
 ### `e2e/`
 
-Playwright tests of signing in, how every page looks, the queue, the settings, the configuration, a round of improvement, a claim in full, the agent's steps arriving, the context it used with a refusal and its next attempt, a claim left for a handler, a claim the security check refers, a handler's sign-off that pays, a decision sent back and made again, a dispatch from its start to its summary, and an evaluation from its start to its misses. `e2e/run.spec.ts` is the only test that starts a dispatch, and `e2e/scoreboard.spec.ts` the only one that starts an evaluation. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
+Playwright tests of signing in, how every page looks, the queue, the settings, the configuration, a round of improvement, a claim in full, the agent's steps arriving, the context it used with a refusal and its next attempt, a claim left for a handler, a claim the security check refers, a handler's sign-off that pays, a decision sent back and made again, a dispatch from its start to its summary, and an evaluation from its start to its misses. The dispatch, the evaluation and the round start through the page, so their three files run one at a time, since the app allows one at once. They drive the API the way the agent does, through `e2e/api.ts`, and never run a model.
 
 ### Other
 
@@ -245,6 +245,15 @@ Playwright tests of signing in, how every page looks, the queue, the settings, t
 | Not listed                                         | `decision.approval_limit`, `decision.held_for`     | They say why a payment waits for a handler                                                  |
 
 The dictionary is data governance's, so these are for you to pass on to them.
+
+## Known gaps
+
+- **A sign-off the agent never hears about** is paid, but the claim isn't saved to memory. A sign-off in the moment before the graph pauses ends the same way.
+- **An agent killed between the app recording a decision and the agent saving it** repeats that decision when it carries on. If a handler sent it back in between, the same decision comes back without the note having been read, and the handler has to send it back again.
+- **An agent that loses touch for five minutes but is still alive**, such as on a laptop that slept, can go on working beside the next dispatch. The app still allows one decision and one payment for each claim.
+- **A round that a handler stops** lets the claims in hand finish, so a new dispatch can start beside them for a few seconds.
+- **A reload of the agent on Windows**: when a file changes in `npm run dev`, uvicorn's reloader doesn't get its signal through to the agent on the Windows build we tested (26300), so the old code can keep running. An idle app of any kind does the same. Press Ctrl-C and start it again.
+- **Nothing has run on AgentCore Runtime yet.** The tests use stand-ins for it and for AgentCore Identity.
 
 ## Review fixes
 

@@ -11,11 +11,9 @@ from typing import Any
 from bedrock_agentcore.identity.auth import requires_api_key
 
 from agent import harness
-from agent.background import stop_everything
 
 # The deployment names each credential's provider in Identity, in a setting like this.
 PROVIDER = re.compile(r"AGENTCORE_CREDENTIAL_(\w+)_NAME")
-RESTARTED = "The agent was restarted"
 
 OpenAgent = Callable[[], AbstractContextManager[harness.ClaimAgent]]
 
@@ -63,7 +61,6 @@ class Startup:
                     settle_in()
                 with ExitStack() as opening:
                     claims = opening.enter_context(self.open_agent())
-                    stop_everything(RESTARTED)
                     self.opened = opening.pop_all()
                 self.claims = claims
             return self.claims

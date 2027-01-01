@@ -7,8 +7,6 @@ import pytest
 
 FOLDER = Path(__file__).parent.parent
 MODULES = sorted(FOLDER.glob("*.py"))
-# What takes the improver's work, and records it when it breaks off.
-STARTS = ("background.py", "operations.py")
 HOMES = {
     "an HTTP client": ("httpx.Client", ["api.py"]),
     "an MCP client": ("MultiServerMCPClient(", ["mcp_calls.py"]),
@@ -48,7 +46,7 @@ def test_the_dispatcher_touches_the_claim_agent_in_one_place():
 
 
 def test_the_claim_agent_never_reads_the_answer_key_or_a_score():
-    improving = {"improver.py", "improver_api.py", *STARTS}
+    improving = {"improver.py", "improver_api.py", "operations.py"}
     for module in MODULES:
         if module.name not in improving:
             found = r"evals|handler_|\bscore|\bgrade\b|improver_api"
@@ -57,7 +55,7 @@ def test_the_claim_agent_never_reads_the_answer_key_or_a_score():
 
 def test_only_the_improver_and_what_starts_it_reach_a_round():
     using = {m.name for m in MODULES if "improver_api" in source(m)}
-    assert using == {"improver.py", *STARTS}
+    assert using == {"improver.py", "operations.py"}
 
 
 def test_the_agent_never_applies_the_limit():

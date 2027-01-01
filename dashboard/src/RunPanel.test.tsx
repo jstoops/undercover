@@ -135,11 +135,13 @@ it("shows the summary when the dispatch ends", async () => {
   ).toBe("/claims/CLM-1008");
 });
 
-it("shows a dispatch that stopped", async () => {
+it("shows a dispatch that stopped, and why", async () => {
+  const why_stopped = "The agent stopped answering";
   stubApi({
     "GET /api/claims": queue,
-    [CURRENT]: { ...dispatch, status: "stopped" },
+    [CURRENT]: { ...dispatch, status: "stopped", why_stopped },
   });
   renderAt("/");
   expect(await screen.findByText("Stopped")).toBeDefined();
+  expect(screen.getByText(`Stopped: ${why_stopped}`)).toBeDefined();
 });

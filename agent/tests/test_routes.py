@@ -16,6 +16,7 @@ from agent.direct import Direct
 from agent.gateway import Gateway
 from agent.tests.servers import answered, read
 from agent.tests.stubs import calls, claim_agent, decision, script, work_claim
+from backend.tests.stubs import start_evaluation
 
 TAXI = {"description": "Taxi", "amount": 420, "kind": "expense"}
 APP = "undercover-app___"
@@ -166,8 +167,7 @@ def test_a_context_layer_that_is_away_is_tried_again(backend, monkeypatch):
 def test_the_model_reads_the_claim_the_security_check_read(request, backend, on):
     if on == "gateway":
         request.getfixturevalue("gateway")
-    asked = {"agents": 1, "claim_set": "evaluation", "tiny": True}
-    copy = backend.post("/api/evaluations", json=asked).json()["claims"][0]["claim_id"]
+    copy = start_evaluation()["claims"][0]["claim_id"]
     model = script(calls("get_claim", {}, "1"), *approve(420).messages)
     work_claim(copy, claim_agent(model))
     checked = model.checked[0][1][1]

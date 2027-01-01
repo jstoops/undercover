@@ -35,6 +35,8 @@ RunStatus = Literal["running", "finished", "stopped"]
 RunKind = Literal["dispatch", "evaluation"]
 ClaimSet = Literal["evaluation", "held_out"]
 Letter = Literal["F", "C", "B", "A"]
+RoundStatus = Literal["open", "finished", "stopped"]
+ProposalKind = Literal["change", "recipe"]
 Stage = Literal[
     "first_evaluations",
     "improving",
@@ -529,7 +531,7 @@ ProposalInput = Annotated[ChangeProposal | RecipeProposal, Field(discriminator="
 
 class Proposal(BaseModel):
     proposal_id: int
-    kind: Literal["change", "recipe"]
+    kind: ProposalKind
     reason: str
     proposed_at: str
     status: ProposalStatus
@@ -540,7 +542,7 @@ class Proposal(BaseModel):
 
 class WaitingProposal(BaseModel):
     proposal_id: int
-    kind: Literal["change", "recipe"]
+    kind: ProposalKind
     reason: str
     change: ConfigurationChange | TextChange
 
@@ -575,10 +577,6 @@ class Round(BaseModel):
     why_stopped: str | None
 
 
-class RoundInput(BaseModel):
-    handler_id: str
-
-
 class ApprovalInput(BaseModel):
     proposal_id: int
 
@@ -587,17 +585,20 @@ class RejectionInput(ApprovalInput):
     reason: str = Field(min_length=1)
 
 
-class ProposalDecision(RoundInput, ApprovalInput):
-    approved: bool
-    reason: str | None
-
-
 class RoundStarted(BaseModel):
     round_id: int
 
 
+class ProposalReview(BaseModel):
+    proposal_id: int
+    approved: bool
+    reason: str | None
+
+
 class RoundBrief(ModelChoice):
     round_id: int
+    status: RoundStatus
+    review: ProposalReview | None
     thread_id: str
     may_go_on: bool
     instructions: str

@@ -46,6 +46,8 @@ def test_one_way_to_reach_the_database_and_the_agent():
     assert set(homes(r"create_engine\(")) == {"db.py"}
     assert set(homes(r"httpx\.Client\(")) == {"agent_service.py"}
     assert set(homes(r"boto3")) == {"agent_service.py"}
+    callers = homes(r"agent_service\.(?:ask|resume_claim)\b")
+    assert set(callers) == {"claims.py", "starts.py"}
     assert homes(r"sqlite3|\btext\(") == []
     assert homes(r"execute\(\s*f?\"") == []
 

@@ -304,12 +304,21 @@ describe("the record", () => {
         scores_before: { ...before, grade: null },
         scores_after: null,
       },
-      { ...ended, round_id: 0, version: null, evaluations: [], proposals: [] },
+      {
+        ...ended,
+        round_id: 0,
+        version: null,
+        evaluations: [],
+        proposals: [],
+        why_stopped: "The agent stopped answering",
+      },
     );
     stubApi(api);
     renderAt("/improvement");
     const stopped = await screen.findByRole("region", { name: "Round 3" });
     expect(stopped.textContent).toContain("Stopped by Dana Whitfield");
+    const quiet = screen.getByRole("region", { name: "Round 0" });
+    expect(quiet.textContent).toContain("The agent stopped answering");
     const untested = screen.getByRole("region", { name: "Round 1" });
     expect(untested.textContent).toContain("Rolled back Version 2 couldn't");
     expect(untested.textContent).toContain("Not gradedNot tested");

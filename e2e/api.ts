@@ -8,7 +8,7 @@ import { DANA, PASSWORD } from "./handlers.ts";
 // The backend's API, driven the way the agent drives it: every path the
 // end-to-end tests call is here. The tests never run a model.
 
-/** The stand-in for the agent's service, in e2e/agent-service.ts. */
+/** The stand-in for the agent, in e2e/agent-service.ts. */
 export const AGENT_SERVICE = "http://127.0.0.1:8003";
 
 /** The stand-in for Supabase Auth, in e2e/auth-service.ts. */
@@ -166,38 +166,47 @@ export async function failClaim(
   );
 }
 
-export async function startDispatch(
-  request: APIRequestContext,
-  agents: number,
-) {
-  const started = await request.post("/api/dispatches", {
-    headers: AS_AGENT,
-    data: { agents },
-  });
-  return ((await started.json()) as { run_id: number }).run_id;
-}
-
 interface EvaluatedClaim {
   claim_id: string;
   handler_decision: string;
   handler_payout: number;
 }
 
-/** Start an evaluation of a set's tiny claims, and return it with its copies. */
-export async function startEvaluation(
-  request: APIRequestContext,
-  claimSet: string,
-) {
-  const started = await request.post("/api/evaluations", {
-    headers: AS_AGENT,
-    data: { agents: 5, claim_set: claimSet, tiny: true },
-  });
-  const { run_id } = (await started.json()) as { run_id: number };
-  const evaluation = await request.get(`/api/evaluations/${String(run_id)}`, {
-    headers: await asDana(request),
-  });
-  const { claims } = (await evaluation.json()) as { claims: EvaluatedClaim[] };
+/** Read a record as Dana does. */
+async function read<T>(request: APIRequestContext, path: string): Promise<T> {
+  const answer = await request.get(path, { headers: await asDana(request) });
+  return (await answer.json()) as T;
+}
+
+/** The dispatch that a handler has just started. */
+export async function currentDispatch(request: APIRequestContext) {
+  const run = await read<{ run_id: number }>(
+    request,
+    "/api/dispatches/current",
+  );
+  return run.run_id;
+}
+
+/** The evaluation that a handler has just started, with its copies. */
+export async function newestEvaluation(request: APIRequestContext) {
+  const [{ run_id }] = await read<[{ run_id: number }]>(
+    request,
+    "/api/evaluations",
+  );
+  const { claims } = await read<{ claims: EvaluatedClaim[] }>(
+    request,
+    `/api/evaluations/${String(run_id)}`,
+  );
   return { runId: run_id, claims };
+}
+
+/** The round that a handler has just started. */
+export async function newestRound(request: APIRequestContext) {
+  const [{ round_id }] = await read<[{ round_id: number }]>(
+    request,
+    "/api/rounds",
+  );
+  return round_id;
 }
 
 export async function finishEvaluation(
@@ -215,15 +224,6 @@ export async function finishRun(request: APIRequestContext, runId: number) {
   await ok(
     request.post(`/api/runs/${String(runId)}/finish`, { headers: AS_AGENT }),
   );
-}
-
-/** Start a round for Dana, as the agent's service does once she asks for one. */
-export async function startRound(request: APIRequestContext) {
-  const started = await request.post("/api/rounds", {
-    headers: AS_AGENT,
-    data: { handler_id: "HND-01" },
-  });
-  return ((await started.json()) as { round_id: number }).round_id;
 }
 
 /** Propose instructions with one line more, as the improver does. */
@@ -252,18 +252,4 @@ export async function propose(
     },
   );
   return ((await proposed.json()) as { proposal_id: number }).proposal_id;
-}
-
-/** Record Dana's answer to a proposal, as the agent's service does. */
-export async function answerProposal(
-  request: APIRequestContext,
-  roundId: number,
-  answer: { proposal_id: number; approved: boolean; reason: string | null },
-) {
-  await ok(
-    request.post(`/api/rounds/${String(roundId)}/decision`, {
-      headers: AS_AGENT,
-      data: { handler_id: "HND-01", ...answer },
-    }),
-  );
 }

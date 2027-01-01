@@ -13,8 +13,6 @@ from botocore import exceptions as aws
 from botocore.config import Config
 from fastapi import HTTPException
 
-from backend.models import ClaimSet
-
 DEFAULT_ADDRESS = "http://127.0.0.1:8080"
 TIMEOUT = 10
 # One attempt, since a second could start the same work twice, inside Lambda's 30
@@ -89,33 +87,6 @@ def ask(operation: str, **inputs: Any) -> None:
         ) from error
     if refused:
         raise NotTaken(409, refused)
-
-
-def start_dispatch(agents: int) -> None:
-    """Ask the agent to start a dispatch."""
-    ask("start_dispatch", agents=agents)
-
-
-def start_evaluation(agents: int, claim_set: ClaimSet, tiny: bool) -> None:
-    """Ask the agent to start an evaluation on one of the labelled sets."""
-    ask("start_evaluation", agents=agents, claim_set=claim_set, tiny=tiny)
-
-
-def start_round(handler_id: str) -> None:
-    """Ask the agent to start a round of the improver for a handler."""
-    ask("start_round", handler_id=handler_id)
-
-
-def approve(round_id: int, proposal_id: int, handler_id: str) -> None:
-    """Pass a handler's approval of a proposal to the agent."""
-    given = {"proposal_id": proposal_id, "handler_id": handler_id}
-    ask("approve", round_id=round_id, **given)
-
-
-def reject(round_id: int, proposal_id: int, handler_id: str, reason: str) -> None:
-    """Pass a handler's rejection of a proposal, with the reason, to the agent."""
-    given = {"proposal_id": proposal_id, "handler_id": handler_id}
-    ask("reject", round_id=round_id, **given, reason=reason)
 
 
 def resume_claim(claim_id: str) -> None:

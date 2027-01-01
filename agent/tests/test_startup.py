@@ -10,9 +10,10 @@ from typing import Any
 
 import pytest
 
-from agent import api, harness, startup
+from agent import harness, startup
 from agent.entrypoint import create_app
 from agent.tests.stubs import AgentClient, claim_agent, script
+from backend.tests.stubs import start_dispatch
 
 HEALTH = {"operation": "health"}
 CREDENTIALS = ("OPENROUTER_API_KEY", "UNDERCOVER_API_KEY", "DATABASE_URL")
@@ -66,7 +67,6 @@ def identity(monkeypatch):
     monkeypatch.setenv("AWS_DEFAULT_REGION", "")
     monkeypatch.delenv("AWS_DEFAULT_REGION")
     monkeypatch.setenv("AWS_REGION", "us-west-2")
-    monkeypatch.setattr(startup, "stop_everything", lambda why: None)
     return fetched
 
 
@@ -81,7 +81,7 @@ def test_the_first_request_on_runtime_fetches_each_credential_once(identity):
         assert os.environ[name] == f"the value of provider-{name}"
     assert os.environ["AWS_DEFAULT_REGION"] == "us-west-2"
     assert random.getstate() != from_the_snapshot
-    wrong = agent.ask({"operation": "start_dispatch"}, {})
+    wrong = agent.ask({"operation": "work_run"}, {})
     assert wrong.status_code == 400
     assert len(identity) == 3
 
@@ -111,28 +111,31 @@ def test_two_first_requests_get_ready_once(backend):
     assert opened == [True]
 
 
-def test_getting_ready_is_tried_again_after_it_fails(backend, monkeypatch):
-    opened, closed, real = [], [], api.stop_runs
+def test_getting_ready_is_tried_again_after_it_fails(backend):
+    opened = []
 
     @contextmanager
     def open_agent():
         opened.append(True)
-        try:
-            yield claim_agent(script())
-        finally:
-            closed.append(True)
-
-    def away(why):
-        raise RuntimeError("The app is away")
+        if len(opened) == 1:
+            raise RuntimeError("The database is away")
+        yield claim_agent(script())
 
     agent = AgentClient(app=create_app(open_agent))
-    monkeypatch.setattr(api, "stop_runs", away)
     failed = agent.ask(HEALTH)
-    assert (failed.status_code, failed.json()) == (500, {"error": "The app is away"})
-    assert (len(opened), len(closed)) == (1, 1)
-    monkeypatch.setattr(api, "stop_runs", real)
+    assert (failed.status_code, failed.json()) == (
+        500,
+        {"error": "The database is away"},
+    )
     assert agent.ask(HEALTH).json() == {"healthy": True}
-    assert (len(opened), len(closed)) == (2, 1)
+    assert agent.ask(HEALTH).json() == {"healthy": True}
+    assert len(opened) == 2
+
+
+def test_getting_ready_stops_nothing(backend):
+    start_dispatch()
+    AgentClient(claim_agent(script())).ask(HEALTH)
+    assert backend.get("/api/dispatches/current").json()["status"] == "running"
 
 
 def test_the_pool_is_let_go_as_the_app_ends(backend):
@@ -147,17 +150,6 @@ def test_the_pool_is_let_go_as_the_app_ends(backend):
         agent.ask(HEALTH)
         assert closed == []
     assert closed == [True]
-
-
-def test_what_was_left_running_is_stopped_on_the_first_request(backend):
-    api.start_dispatch(3)
-    api.start_claim("CLM-1001", "the-thread")
-    api.start_work("CLM-1001", 1)
-    AgentClient(claim_agent(script())).ask(HEALTH)
-    run = backend.get("/api/dispatches/current").json()
-    assert (run["status"], run["why_stopped"]) == ("stopped", "The agent was restarted")
-    stopped = api.get_claim("CLM-1001")
-    assert (stopped["status"], stopped["failures"]) == ("in_progress", 0)
 
 
 def test_the_pool_prepares_no_statements(monkeypatch):

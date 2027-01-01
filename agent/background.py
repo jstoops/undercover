@@ -1,7 +1,7 @@
 """The agent's work in the background: one piece on a thread of its own, to its end.
 
 AgentCore keeps a session for as long as its work is registered as a task, and the app
-hears every minute that a claim is still being worked.
+hears every minute that it is still going.
 """
 
 import logging
@@ -12,15 +12,15 @@ from threading import Event, Thread
 
 from bedrock_agentcore import BedrockAgentCoreApp
 
-from agent import api, harness, improver_api
+from agent import api, harness
 
 EVERY = 60  # Seconds. The app counts work as stopped after five minutes' silence.
 
 logger = logging.getLogger(__name__)
 
 
-def nothing(*_: object) -> None:
-    """Do nothing, where a piece of work has nothing to say or to let go of."""
+def only_logged(_: str) -> None:
+    """Record nothing for a claim, which stays in progress for the next dispatch."""
 
 
 @dataclass(frozen=True)
@@ -29,15 +29,8 @@ class Work:
 
     name: str
     do: Callable[[], object]
-    keep: Callable[[], None] | None = None
-    fail: Callable[[str], None] = nothing
-    ended: Callable[[], None] = nothing
-
-
-def stop_everything(why: str) -> None:
-    """Mark a run and a round that broke off as stopped."""
-    api.stop_runs(why)
-    improver_api.stop_rounds(why)
+    keep: Callable[[], None]
+    fail: Callable[[str], None] = only_logged
 
 
 @contextmanager
@@ -62,10 +55,7 @@ def telling(still_going: Callable[[], None]) -> Iterator[None]:
 def work_to_its_end(work: Work) -> None:
     """Do some work, and record why if it breaks off."""
     try:
-        if work.keep:
-            with telling(work.keep):
-                work.do()
-        else:
+        with telling(work.keep):
             work.do()
     except (api.Refused, harness.OutOfCredit, harness.ReplyTooLong) as known:
         # Such as a round that a handler stopped meanwhile.
@@ -86,7 +76,6 @@ def start(app: BedrockAgentCoreApp, work: Work) -> None:
         except Exception as error:
             logger.warning("The app couldn't be told that it ended: %r", error)
         finally:
-            work.ended()
             app.complete_async_task(task)
 
     Thread(target=run, name=work.name, daemon=True).start()

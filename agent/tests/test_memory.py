@@ -18,6 +18,7 @@ from agent.tests.stubs import (
     script,
     work_claim,
 )
+from backend.tests.stubs import start_evaluation
 
 CLAIM, CUSTOMER = "CLM-1001", "CUS-3001"
 AWAY = EndpointConnectionError(endpoint_url="https://memory.test")
@@ -74,8 +75,7 @@ def test_a_claim_with_no_decision_of_the_agents_isnt_saved(backend):
 
 
 def test_an_evaluations_copy_has_no_memory(backend):
-    asked = {"agents": 5, "claim_set": "evaluation", "tiny": True}
-    run = backend.post("/api/evaluations", json=asked).json()
+    run = start_evaluation()
     store, model = StandInStore(), script(decide("decline", 0))
     claim_agent(model, store=store).run_claim(run["claims"][0]["claim_id"], run)
     assert (store.saved, store.searched) == ([], [])

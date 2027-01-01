@@ -5,7 +5,9 @@ import threading
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
-from agent import api, dispatcher, entrypoint
+from agent import api, background, dispatcher, entrypoint, improver_api
+from agent.harness import ClaimAgent
+from agent.improver import Improver
 from agent.tests.stubs import (
     AgentClient,
     calls,
@@ -14,11 +16,15 @@ from agent.tests.stubs import (
     script,
     work_claim,
 )
-from backend.tests.stubs import API_KEY
+from backend.tests.stubs import (
+    API_KEY,
+    start_dispatch,
+    start_evaluation,
+    start_round,
+)
 
-DISPATCH = {"operation": "start_dispatch", "agents": 3}
-EVALUATION = {"agents": 3, "claim_set": "held_out", "tiny": True}
-EVALUATION |= {"operation": "start_evaluation"}
+DISPATCH = {"operation": "work_run", "run_id": 1}
+CARRY_ON = {"operation": "carry_round_on", "round_id": 1, "proposal_id": 1}
 HEALTH = {"operation": "health"}
 HELD = decision("approve", 3750)
 
@@ -49,31 +55,65 @@ def busy(monkeypatch):
 
 def test_the_ping_is_busy_while_work_is_going(backend, agent, busy):
     started, release = busy
+    start_dispatch()
     assert agent.ping() == "Healthy"
     assert agent.ask(DISPATCH).json() == {"accepted": True}
     assert started.wait(10)
     assert agent.ping() == "HealthyBusy"
-    for asked in (DISPATCH, EVALUATION):
-        assert agent.ask(asked).json() == {
-            "refused": "A dispatch is running. Try again once it ends"
-        }
     release.set()
     agent.wait()
     assert agent.ping() == "Healthy"
-    run = current(backend)
-    assert (run["run_id"], run["agents"], run["status"]) == (1, 3, "finished")
-    assert (run["version"], run["model"]) == (1, "openai/gpt-6-luna")
-    assert backend.get("/api/evaluations").json() == []
-    assert agent.ask(DISPATCH).json() == {"accepted": True}
+    assert current(backend)["status"] == "finished"
 
 
-def test_work_that_breaks_off_is_stopped_and_more_can_start(
-    backend, agent, monkeypatch
-):
+def test_a_resume_and_a_dispatch_go_beside_each_other(backend, busy, monkeypatch):
+    started, release = busy
+    claims = claim_agent(script(calls("record_decision", HELD, "1")))
+    work_claim("CLM-1003", claims)
+    resumed = []
+
+    def work(self, claim, run):
+        resumed.append(claim["claim_id"])
+        assert release.wait(10)
+
+    monkeypatch.setattr(ClaimAgent, "work", work)
+    answered = {"claim_id": "CLM-1003"}
+    monkeypatch.setattr(ClaimAgent, "take_answer", lambda self, _: answered)
+    resume = {"operation": "resume_claim", "claim_id": "CLM-1003"}
+    agent = AgentClient(claims)
+    start_dispatch()
+    for asked in (resume, DISPATCH, resume):
+        assert agent.ask(asked).json() == {"accepted": True}
+    assert started.wait(10)
+    release.set()
+    agent.wait()
+    assert resumed == ["CLM-1003", "CLM-1003"]
+
+
+def test_what_the_agent_refuses(backend, agent):
+    """It works only what the app has going, by the app's own record."""
+    start_dispatch()
+    backend.post("/api/runs/1/finish")
+    start_round()
+    refusals = {
+        "Run 1 is finished": DISPATCH,
+        "Run 9 not found": DISPATCH | {"run_id": 9},
+        "Proposal 1 has no review to carry on from": CARRY_ON,
+    }
+    for why, asked in refusals.items():
+        assert agent.ask(asked).json() == {"refused": why}
+    backend.post("/api/rounds/1/stop")
+    for asked in (CARRY_ON, {"operation": "work_round", "round_id": 1}):
+        assert agent.ask(asked).json() == {"refused": "Round 1 is stopped"}
+
+
+def test_work_that_breaks_off_stops_only_itself(backend, agent, monkeypatch):
     def broken(run, claims):
         raise RuntimeError("The dispatcher broke")
 
     monkeypatch.setattr(dispatcher, "work_run", broken)
+    start_dispatch()
+    start_evaluation()
     assert agent.ask(DISPATCH).json() == {"accepted": True}
     agent.wait()
     assert agent.ping() == "Healthy"
@@ -82,22 +122,49 @@ def test_work_that_breaks_off_is_stopped_and_more_can_start(
         "stopped",
         "The work broke off: RuntimeError",
     )
-    assert agent.ask(DISPATCH).json() == {"accepted": True}
+    assert backend.get("/api/evaluations/2").json()["status"] == "running"
 
 
 def test_a_failure_that_cant_be_recorded_still_ends_the_task(
-    agent, monkeypatch, caplog
+    backend, agent, monkeypatch, caplog
 ):
     def away(*_):
         raise RuntimeError("The app is away")
 
-    agent.ask(HEALTH)
-    monkeypatch.setattr(api, "start_dispatch", away)
-    monkeypatch.setattr(api, "stop_runs", away)
+    start_dispatch()
+    monkeypatch.setattr(dispatcher, "work_run", away)
+    monkeypatch.setattr(api, "fail_run", away)
     agent.ask(DISPATCH)
     agent.wait()
     assert agent.ping() == "Healthy"
     assert "The app couldn't be told that it ended" in caplog.text
+
+
+@pytest.mark.parametrize("kind", ["run", "round"])
+def test_the_app_is_told_every_minute_of_a_run_and_a_round(
+    backend, agent, monkeypatch, kind
+):
+    told = threading.Event()
+
+    def keep(number):
+        told.set()
+
+    def work(*_):
+        assert told.wait(10)
+
+    monkeypatch.setattr(background, "EVERY", 0.01)
+    if kind == "run":
+        start_dispatch()
+        monkeypatch.setattr(api, "keep_run", keep)
+        monkeypatch.setattr(dispatcher, "work_run", work)
+        agent.ask(DISPATCH)
+    else:
+        start_round()
+        monkeypatch.setattr(improver_api, "keep_round", keep)
+        monkeypatch.setattr(Improver, "begin", work)
+        agent.ask({"operation": "work_round", "round_id": 1})
+    agent.wait()
+    assert told.is_set()
 
 
 @pytest.mark.parametrize(
@@ -105,8 +172,8 @@ def test_a_failure_that_cant_be_recorded_still_ends_the_task(
     [
         ({"operation": "dance"}, "'dance'"),
         ({}, "operation"),
-        ({"operation": "start_dispatch"}, "agents: Field required"),
-        (DISPATCH | {"agents": "many"}, "agents: Input should be a valid integer"),
+        ({"operation": "work_run"}, "run_id: Field required"),
+        (DISPATCH | {"run_id": "many"}, "run_id: Input should be a valid integer"),
         (DISPATCH | {"tiny": True}, "tiny: Extra inputs are not permitted"),
         ([DISPATCH], "valid dictionary"),
         ("health", "valid dictionary"),
@@ -126,7 +193,6 @@ def test_a_caller_needs_the_key_except_for_a_health_check(backend, agent):
             {"error": "This needs the agent's key"},
         )
     assert agent.ask([DISPATCH], {}).status_code == 401
-    assert current(backend) is None
     assert agent.ask(HEALTH, {}).json() == {"healthy": True}
 
 
@@ -147,6 +213,7 @@ def test_a_resume_goes_beside_a_dispatch(backend, busy):
     saver, reply = InMemorySaver(), calls("record_decision", HELD, "decide")
     work_claim("CLM-1003", claim_agent(script(reply), saver))
     agent = AgentClient(claim_agent(script(), saver))
+    start_dispatch()
     agent.ask(DISPATCH)
     assert started.wait(10)
     assert backend.post("/api/claims/CLM-1003/sign-off").status_code == 200
@@ -164,6 +231,7 @@ def test_the_process_leaves_at_once_if_work_is_going(
     left = []
     monkeypatch.setattr(entrypoint.os, "_exit", left.append)
     started, _ = busy
+    start_dispatch()
     agent = AgentClient(claim_agent(script()))
     with agent:
         if working:

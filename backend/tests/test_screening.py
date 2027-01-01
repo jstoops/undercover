@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from backend.db import DATA, engine
 from backend.tables import handler_decisions, held_out_claims
+from backend.tests.stubs import start_evaluation
 
 
 def test_what_the_check_runs_on(client, monkeypatch):
@@ -35,8 +36,7 @@ def test_the_security_claim_is_in_the_queue_and_in_no_evaluation(client):
         for column in (handler_decisions.c.claim_id, held_out_claims.c.claim_id):
             assert "CLM-1901" not in set(db.execute(select(column)).scalars())
     for claim_set in ("evaluation", "held_out"):
-        asked = {"agents": 5, "claim_set": claim_set, "tiny": False}
-        run = client.post("/api/evaluations", json=asked).json()
+        run = start_evaluation(claim_set, tiny=False)
         copies = client.get(f"/api/evaluations/{run['run_id']}").json()["claims"]
         assert len(copies) == 25
         assert "CLM-1901" not in {copy["copied_from"] for copy in copies}

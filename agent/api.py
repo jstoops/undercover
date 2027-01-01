@@ -214,17 +214,6 @@ def hold_payment(claim_id: str) -> Json:
     return call("POST", f"/claims/{claim_id}/hold")
 
 
-def start_dispatch(agents: int) -> Json:
-    """Start a dispatch of the queue, and return it with the claims it works."""
-    return call("POST", "/dispatches", {"agents": agents})
-
-
-def start_evaluation(agents: int, claim_set: str, tiny: bool) -> Json:
-    """Start an evaluation, and return it with the copies it works."""
-    chosen = {"agents": agents, "claim_set": claim_set, "tiny": tiny}
-    return call("POST", "/evaluations", chosen)
-
-
 def get_run(run_id: int) -> Json:
     """A run with its claims, in the order to work them."""
     return call("GET", f"/runs/{run_id}")
@@ -236,6 +225,11 @@ def finish_run(run: Json) -> None:
     call("POST", f"/{part}/{run['run_id']}/finish")
 
 
-def stop_runs(why: str) -> None:
-    """Mark any run still running as stopped, and say why."""
-    call("POST", "/runs/stop", {"why": why})
+def keep_run(run_id: int) -> None:
+    """Say that the agent is still working on a run."""
+    call("POST", f"/runs/{run_id}/heard")
+
+
+def fail_run(run_id: int, why: str) -> None:
+    """Mark a run whose work broke off as stopped, and say why."""
+    call("POST", f"/runs/{run_id}/failure", {"why": why})

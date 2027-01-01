@@ -3,11 +3,11 @@ import {
   askedOfAgent,
   decide,
   finishEvaluation,
+  newestEvaluation,
   startClaim,
-  startEvaluation,
 } from "./api";
 
-// This test drives the API the way the agent's service does; it never runs a
+// This test drives the API the way the agent does; it never runs a
 // model. It is the only test that starts an evaluation.
 
 test("a handler starts an evaluation and sees how the agent scored", async ({
@@ -24,16 +24,11 @@ test("a handler starts an evaluation and sees how the agent scored", async ({
   await page.getByLabel("Claim agents at once").fill("5");
   await page.getByRole("button", { name: "Start evaluation" }).click();
   await expect(page.getByRole("status")).toContainText("asked to start");
-  expect(await askedOfAgent(request, "start_evaluation")).toEqual([
-    {
-      operation: "start_evaluation",
-      agents: 5,
-      claim_set: "held_out",
-      tiny: true,
-    },
-  ]);
-
-  const { runId, claims } = await startEvaluation(request, "held_out");
+  const { runId, claims } = await newestEvaluation(request);
+  expect(await askedOfAgent(request, "work_run")).toContainEqual({
+    operation: "work_run",
+    run_id: runId,
+  });
   const card = page.getByRole("region", {
     name: `Evaluation ${String(runId)}`,
   });

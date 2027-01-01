@@ -8,6 +8,13 @@ import { DANA_SIGNED_IN } from "./e2e/handlers";
 // of their own, with a freshly seeded database, apart from npm run dev.
 const database = path.join(os.tmpdir(), "undercover-e2e.db");
 
+// These start the agent's work, and the app keeps one piece of it going at a time.
+const STARTS_WORK = /(run|scoreboard|improvement)\.spec\.ts/;
+const SIGNED_IN = {
+  dependencies: ["sign in"],
+  use: { storageState: DANA_SIGNED_IN },
+};
+
 export default defineConfig({
   testDir: "e2e",
   outputDir: "e2e/test-results",
@@ -15,11 +22,8 @@ export default defineConfig({
   use: { baseURL: "http://localhost:5174" },
   projects: [
     { name: "sign in", testMatch: "sign-in.setup.ts" },
-    {
-      name: "dashboard",
-      dependencies: ["sign in"],
-      use: { storageState: DANA_SIGNED_IN },
-    },
+    { ...SIGNED_IN, name: "dashboard", testIgnore: STARTS_WORK },
+    { ...SIGNED_IN, name: "one at a time", testMatch: STARTS_WORK, workers: 1 },
   ],
   webServer: [
     {

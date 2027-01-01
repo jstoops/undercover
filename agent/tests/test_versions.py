@@ -7,6 +7,7 @@ from agent.harness import ClaimAgent
 from agent.tests.stubs import ClaimStub, work_claim
 from backend.db import engine
 from backend.tables import claims
+from backend.tests.stubs import start_dispatch
 from backend.tests.test_configuration import add_version
 
 
@@ -28,7 +29,7 @@ def test_a_dispatch_works_with_the_current_versions_model_and_instructions(backe
 
     saver = InMemorySaver()
     agent = ClaimAgent(new_model=new_model, new_saver=lambda: saver, callbacks=[])
-    dispatcher.work_run(api.start_dispatch(3), agent)
+    dispatcher.work_run(start_dispatch(3), agent)
     assert api.get_claim("CLM-1001")["status"] == "decided"
     assert asked == [("another/model", "none"), ("openai/gpt-6-luna", "none")]
     assert {text.splitlines()[0] for text in seen} == {"Version two."}

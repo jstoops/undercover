@@ -2,7 +2,6 @@
 
 import json
 import re
-import threading
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any
@@ -12,7 +11,7 @@ import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
-from agent import api, dispatcher, harness, improver
+from agent import harness, improver
 from agent.tests.stubs import AgentClient, ClaimStub, StubModel, Trace, calls, cut_off
 from backend import agent_service, judge
 from backend.db import engine
@@ -89,7 +88,7 @@ class ImproverStub(StubModel):
 
 @dataclass
 class World:
-    """The service with the improver and claim agents on stubs, called as it is live."""
+    """The agent with the improver and claim agents on stubs, called as it is live."""
 
     backend: Any
     claims_model: Answers
@@ -346,52 +345,33 @@ def test_an_evaluation_with_nothing_to_test_is_refused(world):
     )
 
 
-def test_nothing_is_recorded_while_something_else_runs(world, monkeypatch):
+def test_a_dispatch_may_run_while_a_round_waits_and_not_while_it_works(
+    world, monkeypatch
+):
     world.start(change(), evaluate(), DONE)
-    started, release = threading.Event(), threading.Event()
-
-    def work_run(run, claims):
-        started.set()
-        assert release.wait(10)
-        api.finish_run(run)
-
-    with monkeypatch.context() as held:
-        held.setattr(dispatcher, "work_run", work_run)
-        world.client.ask({"operation": "start_dispatch", "agents": 1})
-        assert started.wait(10)
-    before = world.rounds()
-    refused = world.approve()
-    assert (refused.status_code, refused.json()["detail"]) == (
-        409,
-        "A dispatch is running. Try again once it ends",
-    )
-    assert (world.rounds(), world.statuses()) == (before, {1: "kept"})
-    assert world.reject("No.").status_code == 409
-    release.set()
-    world.client.wait()
-    second = world.backend.post("/api/agent/rounds")
-    assert second.json()["detail"] == "Round 1 is still open"
-    # A dispatch may run while the round waits.
     asked = {"agents": 1, "claim_set": "evaluation", "tiny": True}
     assert world.backend.post("/api/agent/evaluations", json=asked).status_code == 202
     assert world.backend.get("/api/evaluations").json()[0]["status"] == "finished"
+    tried = []
+    answer = Answers.answer
+
+    def also_dispatch(self, claim_id):
+        if not tried:
+            path = "/api/agent/dispatches"
+            tried.append(world.backend.post(path, json={"agents": 1}).json()["detail"])
+        return answer(self, claim_id)
+
+    monkeypatch.setattr(Answers, "answer", also_dispatch)
     assert world.approve().status_code == 202
+    assert set(tried) == {"Round 1 is running. Try again once it ends"}
+    assert world.round["stage"] == "finished"
 
 
-def test_a_waiting_round_survives_a_restart_and_a_working_one_is_stopped(world):
+def test_a_waiting_round_is_carried_on_by_another_process(world):
     world.start(change(), evaluate(), DONE)
-    another = AgentClient(world.agent())
-    another.ask({"operation": "health"})
-    assert world.round["stage"] == "change_waiting"
-    agent_service.client = another  # Put back by the world's monkeypatch.
+    agent_service.client = AgentClient(world.agent())  # The world puts it back.
     world.approve()
     assert (world.round["stage"], world.version()) == ("finished", 2)
-
-    world.backend.post("/api/rounds", json={"handler_id": "HND-01"})
-    assert world.round["stage"] == "improving"
-    AgentClient(world.agent()).ask({"operation": "health"})
-    assert world.round["stage"] == "stopped"
-    assert world.round["why_stopped"] == "The agent was restarted"
 
 
 def test_a_round_stopped_before_its_verdict_changes_nothing(world):
@@ -436,7 +416,7 @@ def test_a_round_stopped_during_its_evaluations(world, monkeypatch):
     last = stopped["evaluations"][-1]
     assert (last["version"], last["status"]) == (2, "stopped")
     shown = world.backend.get(f"/api/evaluations/{last['run_id']}").json()
-    assert shown["why_stopped"] == "Round 1 is over"
+    assert shown["why_stopped"] == "Stopped by Dana Whitfield"
     assert shown["scores"]["grade"] is None
     assert shown["cost"] > 0
     # The call that asked for the evaluation, and none after the stop.
@@ -543,9 +523,7 @@ def test_only_a_senior_handler_runs_a_round(world):
     tried = [world.start(), world.approve(), world.reject("No."), world.stop()]
     assert [refused.status_code for refused in tried] == [403] * 4
     assert world.rounds() == before
-    named = {"proposal_id": 1, "handler_id": "HND-02", "approved": True, "reason": None}
-    sent = world.backend.post("/api/rounds/1/decision", json=named)
-    assert (sent.status_code, world.statuses()) == (403, {1: "kept"})
+    assert world.statuses() == {1: "kept"}
 
 
 def refusal(status, source):

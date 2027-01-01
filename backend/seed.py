@@ -114,6 +114,7 @@ def seed(database: Engine) -> dict[str, int]:
             counts[name] = insert_records(db, tables.handler_decisions, rows)
         db.execute(insert(tables.payout_rules), context_rules())
         db.execute(insert(tables.documents), context_documents())
+        db.execute(insert(tables.turns).values(turn_id=1))
         add_first_versions(db)
     return counts
 

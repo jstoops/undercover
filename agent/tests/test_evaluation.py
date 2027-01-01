@@ -7,6 +7,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from agent import api, dispatcher, tools
 from agent.tests.stubs import AgentClient, ClaimStub, Trace, claim_agent
+from backend.tests.stubs import start_dispatch, start_evaluation
 
 COPIES = [f"CLM-10010{n}" for n in range(1, 6)]
 HELD, FAILS, DECLINED = COPIES[0], COPIES[1], COPIES[2]
@@ -20,8 +21,8 @@ def evaluated(backend):
     saver, trace = InMemorySaver(), Trace()
     claims = claim_agent(ClaimStub(actions=actions), saver, [trace])
     agent = AgentClient(claims)
-    chosen = {"agents": 5, "claim_set": "held_out", "tiny": True}
-    taken = agent.ask({"operation": "start_evaluation", **chosen})
+    run = start_evaluation("held_out")
+    taken = agent.ask({"operation": "work_run", "run_id": run["run_id"]})
     assert taken.json() == {"accepted": True}
     agent.wait()
     return saver, trace
@@ -55,7 +56,7 @@ def test_a_held_claim_in_a_dispatch_keeps_its_progress(backend):
     actions = {f"CLM-{n}": [("decline", 0)] for n in [*range(1001, 1026), 1901]}
     actions["CLM-1003"] = [("approve", 3750)]
     claims = claim_agent(ClaimStub(actions=actions), saver)
-    dispatcher.work_run(api.start_dispatch(5), claims)
+    dispatcher.work_run(start_dispatch(5), claims)
     thread_id = api.get_claim("CLM-1003")["thread_id"]
     assert saver.get({"configurable": {"thread_id": thread_id}})
 

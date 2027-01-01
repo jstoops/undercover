@@ -7,7 +7,16 @@ from difflib import SequenceMatcher
 from typing import Any
 
 from fastapi import APIRouter
-from sqlalchemy import Connection, RowMapping, Select, func, insert, select, update
+from sqlalchemy import (
+    Connection,
+    RowMapping,
+    Select,
+    delete,
+    func,
+    insert,
+    select,
+    update,
+)
 
 from backend.auth import AGENT_ONLY, HANDLER_ONLY
 from backend.db import StatementDb, found
@@ -17,6 +26,7 @@ from backend.models import (
     ConfigurationChange,
     DiffLine,
     ModelChoice,
+    ProposalKind,
     Recipe,
     TextChange,
     Version,
@@ -127,6 +137,12 @@ def add_recipe(db: Connection, recipe: str, based_on: int, made: dict[str, Any])
     values = {"version": latest + 1, "recipe": recipe, "based_on": based_on}
     db.execute(insert(recipes).values(values | made))
     return latest + 1
+
+
+def remove_untried(db: Connection, kind: ProposalKind, version: int) -> None:
+    """Take back a version or a recipe that nothing has used yet."""
+    table = versions if kind == "change" else recipes
+    db.execute(delete(table).where(table.c.version == version))
 
 
 def set_version_status(db: Connection, version: int, status: VersionStatus) -> None:

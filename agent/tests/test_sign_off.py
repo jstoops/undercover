@@ -15,6 +15,7 @@ from agent.tests.stubs import (
     work_claim,
 )
 from backend import agent_service
+from backend.tests.stubs import start_evaluation
 
 CLAIM = "CLM-1003"
 
@@ -69,8 +70,7 @@ def test_a_limit_that_falls_before_the_payment_pauses(backend, monkeypatch):
 
 
 def test_an_evaluations_copy_never_pauses(backend):
-    asked = {"agents": 5, "claim_set": "evaluation", "tiny": True}
-    run = backend.post("/api/evaluations", json=asked).json()
+    run = start_evaluation()
     saver, copy = InMemorySaver(), run["claims"][0]["claim_id"]
     claims = claim_agent(approve(), saver)
     assert claims.run_claim(copy, run) is False

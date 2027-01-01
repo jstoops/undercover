@@ -61,7 +61,7 @@ def leave_at_once(
 
 def create_app(open_agent: startup.OpenAgent | None = None) -> BedrockAgentCoreApp:
     """Build the app, around our claim agent unless it is given another."""
-    started, desk = startup.Startup(open_agent), operations.Desk()
+    started = startup.Startup(open_agent)
     app = BedrockAgentCoreApp(lifespan=leave_at_once(started))
 
     @app.entrypoint
@@ -73,7 +73,7 @@ def create_app(open_agent: startup.OpenAgent | None = None) -> BedrockAgentCoreA
         if isinstance(asked, operations.Health):
             return {"healthy": True}
         try:
-            work = desk.take(asked, claims)
+            work = operations.take(asked, claims)
         except api.Refused as refused:
             return {"refused": refused.detail}
         background.start(app, work)

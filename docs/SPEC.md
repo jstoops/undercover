@@ -22,7 +22,7 @@ Our goal is to handle claims straight through, as accurately as our handlers do.
 
 A dispatcher works the queue with a swarm of claim agents:
 
-- A handler starts a dispatch from the queue page and chooses how many claim agents work at once, from 1 to 25. It works every claim in progress and every waiting claim, oldest submitted first, then finishes with a short summary. Only one dispatch or evaluation runs at a time. We can also run the agent on one named claim.
+- A handler starts a dispatch from the queue page and chooses how many claim agents work at once, from 1 to 25. It works every claim in progress and every waiting claim, oldest submitted first, then finishes with a short summary. Only one dispatch, evaluation or improvement round runs at a time, and a start is refused while another goes on. A round that waits for a handler holds nothing up. Work that hasn't been heard from for five minutes is stopped by the next start. We can also run the agent on one named claim.
 - Each claim goes to a fresh claim agent that works that one claim from a clean start and reports back in a line: the decision and payout, or what went wrong.
 - One bad claim never stops the dispatch or leaves a claim stuck. A claim that fails before it is decided goes back in the queue and is tried once more in the same dispatch, and a claim that fails twice is left for a handler. When the model is busy, the agent waits and carries on, and that doesn't count as a failed try.
 - It pays every claim it approves. When a payout needs a handler's sign-off, the agent's work ends there, and the sign-off pays the claim, whether or not the agent is running. An approved claim is in progress until it is paid, or waiting for sign-off, and the payment records who signed off and when.

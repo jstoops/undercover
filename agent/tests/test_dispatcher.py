@@ -14,6 +14,7 @@ from agent import api, dispatcher
 from agent.tests.stubs import ClaimStub, Trace, claim_agent
 from backend.db import engine
 from backend.tables import claims, work
+from backend.tests.stubs import start_dispatch
 
 BOOM = RuntimeError("The model broke")
 LIMITED, SLOW = ModelRateLimitError("Slow down"), ModelTimeoutError("Timed out")
@@ -36,7 +37,7 @@ def queue(backend):
 
 def dispatch(claim_agent, agents=3):
     """Run one dispatch to its end, and return it as the backend has it."""
-    run = api.start_dispatch(agents)
+    run = start_dispatch(agents)
     dispatcher.work_run(run, claim_agent)
     return api.get_run(run["run_id"])
 

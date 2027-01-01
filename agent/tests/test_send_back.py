@@ -17,6 +17,7 @@ from agent.tests.stubs import (
     script,
     work_claim,
 )
+from backend.tests.stubs import start_dispatch
 
 CLAIM, NOTE = "CLM-1003", "The deductible applies here. Look at section 1 again."
 
@@ -105,7 +106,7 @@ def test_the_next_dispatch_works_a_send_back_the_agent_never_had(backend):
             return super()._generate(messages, *args, **kwargs)
 
     claims = claim_agent(Watched(actions=actions), saver)
-    dispatcher.work_run(api.start_dispatch(5), claims)
+    dispatcher.work_run(start_dispatch(5), claims)
     after = api.get_claim(CLAIM)
     assert (after["status"], after["payment"]["amount"]) == ("decided", 800)
     assert len([text for text in seen if NOTE in text]) == 1

@@ -19,10 +19,9 @@ from sqlalchemy import (
     select,
 )
 
-from backend import agent_service, judge
+from backend import judge
 from backend.auth import AGENT_ONLY, HANDLER_ONLY
 from backend.claims import add_copies
-from backend.configuration import current_version
 from backend.db import Db, StatementDb, found, now
 from backend.judge import AgentsAnswer, HandlersAnswer
 from backend.models import (
@@ -46,7 +45,7 @@ from backend.runs import (
     create_run,
     end_run,
     load_run,
-    require_running,
+    lock_running,
     run_facts,
     select_run_claims,
 )
@@ -149,15 +148,6 @@ def select_evaluated() -> Select[Any]:
     )
 
 
-@handler_routes.post(
-    "/agent/evaluations", operation_id="request_evaluation", status_code=202
-)
-def request_evaluation(asked: EvaluationRequest) -> EvaluationRequest:
-    """Ask the agent's service to start an evaluation on a labelled set of claims."""
-    agent_service.start_evaluation(asked.agents, asked.claim_set, asked.tiny)
-    return asked
-
-
 def claims_in(db: Connection, claim_set: ClaimSet) -> int:
     """Count the claims in a labelled set."""
     mine = handler_decisions.c.claim_set == claim_set
@@ -207,13 +197,6 @@ def add_evaluation(
     return run_id
 
 
-@agent_routes.post("/evaluations", operation_id="start_evaluation")
-def start_evaluation(asked: EvaluationRequest, db: Db) -> Run:
-    """Start an evaluation of the current version on a labelled set of claims."""
-    with db.begin():
-        return load_run(db, add_evaluation(db, asked, current_version(db), None))
-
-
 def load_evaluated(db: Connection, run_id: int) -> list[EvaluatedClaim]:
     """Read an evaluation's claims, each beside the handler's decision."""
     mine = select_evaluated().where(run_claims.c.run_id == run_id)
@@ -246,7 +229,7 @@ def why_cut_short(
 def finish_evaluation(run_id: int, db: Db) -> Run:
     """Record that an evaluation ended, and grade its explanations if it's complete."""
     with db.begin():
-        require_running(db, run_id)
+        lock_running(db, run_id)
         listed = load_evaluated(db, run_id)
         why = why_cut_short(db, run_id, listed)
         if why:
@@ -258,7 +241,7 @@ def finish_evaluation(run_id: int, db: Db) -> Run:
     judged = {claim.claim_id: explanations(claim) for claim in listed}
     graded = {} if only_model() else judge.grade_claims(judged)
     with db.begin():
-        require_running(db, run_id)
+        lock_running(db, run_id)
         if graded:
             rows = [
                 {"claim_id": c, **grade.model_dump()} for c, grade in graded.items()

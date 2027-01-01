@@ -104,7 +104,7 @@ def test_an_answer_with_no_probabilities_is_no_grade(asks):
 
 def test_an_evaluation_is_graded_as_it_finishes(client, asks):
     """Five claims: one undecided, one the judge can't grade and three graded."""
-    start(client, QUEUE)
+    start(QUEUE)
     claims = details(client)["claims"]
     undecided, broken, *rest = (claim["claim_id"] for claim in claims)
     reasons = {c["handler_reason"]: c["claim_id"] for c in claims}
@@ -142,7 +142,7 @@ def test_an_evaluation_is_graded_as_it_finishes(client, asks):
 
 def test_the_judge_sees_the_handlers_reason_and_reference(client, asks):
     asked = asks(lambda _: stubs.graded())
-    start(client, QUEUE)
+    start(QUEUE)
     copy = details(client)["claims"][0]
     decide(client, copy["claim_id"], "decline")
     finish(client)
@@ -160,7 +160,7 @@ def test_the_judge_sees_the_handlers_reason_and_reference(client, asks):
 
 def test_an_evaluation_with_no_graded_claims_has_no_grade(client, asks):
     asks(lambda _: httpx.Response(403, json=KEY_LIMIT))
-    start(client, QUEUE)
+    start(QUEUE)
     for claim in details(client)["claims"]:
         decide(client, claim["claim_id"], "decline")
     finish(client)
@@ -172,7 +172,7 @@ def test_an_evaluation_with_no_graded_claims_has_no_grade(client, asks):
 def test_the_judge_isnt_called_on_a_students_free_model(client, asks, monkeypatch):
     asked = asks(lambda _: stubs.graded())
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
-    start(client, QUEUE)
+    start(QUEUE)
     decide(client, details(client)["claims"][0]["claim_id"], "decline")
     finish(client)
     assert (asked, details(client)["scores"]["grade"]) == ([], None)
@@ -189,7 +189,7 @@ def test_a_judge_that_never_answers_doesnt_hold_up_the_finish(
 
     asks(never)
     monkeypatch.setattr(judge, "DEADLINE", 0.2)
-    start(client, QUEUE)
+    start(QUEUE)
     decide(client, details(client)["claims"][0]["claim_id"], "decline")
     began = time.monotonic()
     assert finish(client).json()["status"] == "finished"
@@ -206,12 +206,12 @@ def test_the_deadline_leaves_the_backend_time_to_answer():
 
 def test_a_stopped_evaluation_isnt_graded_and_only_a_dispatch_is_finished(client, asks):
     asked = asks(lambda _: stubs.graded())
-    start(client, QUEUE)
+    start(QUEUE)
     decide(client, details(client)["claims"][0]["claim_id"], "decline")
     refused = client.post("/api/runs/1/finish")
     assert (refused.status_code, "an evaluation" in refused.text) == (409, True)
-    client.post("/api/runs/stop", json=WHY)
+    client.post("/api/runs/1/failure", json=WHY)
     assert finish(client).status_code == 409
     assert (asked, details(client)["scores"]["grade"]) == ([], None)
-    client.post("/api/dispatches", json={"agents": 3})
+    stubs.start_dispatch()
     assert client.get("/api/evaluations/2").status_code == 404

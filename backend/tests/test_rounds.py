@@ -8,6 +8,7 @@ from backend.models import AllowedModel, ModelChoice
 from backend.settings import allowed_models
 from backend.spending import estimate, round_costs
 from backend.tables import runs
+from backend.tests.stubs import start_evaluation, start_round
 from backend.tests.test_configuration import add_version
 from backend.tests.test_evaluations import decide, spend
 
@@ -16,14 +17,9 @@ GEMINI = ModelChoice(model="google/gemini-3.5-flash-lite", effort="low")
 WHOLE = {"agents": 5, "claim_set": "held_out", "tiny": False}
 
 
-def start_round(client):
-    started = client.post("/api/rounds", json={"handler_id": "HND-01"})
-    return started.json()["round_id"]
-
-
 def evaluate(client, **chosen):
     """Run an evaluation that decides nothing, and return its run's id."""
-    run = client.post("/api/evaluations", json=WHOLE | chosen).json()
+    run = start_evaluation(**WHOLE | chosen)
     client.post(f"/api/evaluations/{run['run_id']}/finish")
     return run["run_id"]
 
@@ -35,7 +31,7 @@ def put_in_round(run_id, round_id=1, **changed):
 
 
 def test_a_versions_scores_count_only_the_whole_sets_its_rounds_ran(client):
-    start_round(client)
+    start_round()
     add_version(2, "rolled_back")
     evaluate(client)  # Started on the Scoreboard.
     assert client.get("/api/scores").json() == []
@@ -49,7 +45,7 @@ def test_a_versions_scores_count_only_the_whole_sets_its_rounds_ran(client):
 
 
 def test_a_round_starts_with_the_evaluations_its_version_lacks(client):
-    start_round(client)
+    start_round()
     put_in_round(evaluate(client, claim_set="evaluation"))
     [shown] = client.get("/api/rounds").json()
     assert (shown["stage"], shown["evaluation"]) == ("first_evaluations", 2)
@@ -60,7 +56,7 @@ def test_a_round_starts_with_the_evaluations_its_version_lacks(client):
 
 
 def test_a_rounds_cost_is_its_calls_its_evaluations_and_the_judge(client):
-    start_round(client)
+    start_round()
     run = client.post("/api/rounds/1/evaluations").json()
     first, second = (claim["claim_id"] for claim in run["claims"][:2])
     for claim_id, cost in ((first, 0.002), (second, 0.004)):
@@ -86,7 +82,7 @@ def test_a_rounds_cost_is_its_calls_its_evaluations_and_the_judge(client):
 def test_the_estimate_for_a_model_with_runs_and_one_without(client):
     """Luna's dearest run cost $0.003 a claim. Gemini's output is 5 times dearer."""
     for cost in (0.003, 0.001):
-        run = client.post("/api/evaluations", json=WHOLE).json()
+        run = start_evaluation(**WHOLE)
         claim_id = run["claims"][0]["claim_id"]
         decide(client, claim_id, "decline")
         spend(client, claim_id, cost, run_id=run["run_id"])
@@ -100,8 +96,8 @@ def test_the_estimate_for_a_model_with_runs_and_one_without(client):
         assert estimate(db, 75, GEMINI, unknown, [*allowed, free]) == 0
 
 
-def test_the_models_limits_hold_whatever_the_service_sends(client):
-    start_round(client)
+def test_the_models_limits_hold_whatever_the_agent_sends(client):
+    start_round()
     sent = {
         "kind": "change",
         "instructions": "Be fair.",
@@ -117,11 +113,11 @@ def test_the_models_limits_hold_whatever_the_service_sends(client):
     allowed = sent | {"model": LUNA.model}
     assert client.post("/api/rounds/1/proposals", json=allowed).status_code == 200
     assert client.post("/api/rounds/1/proposals", json=allowed).status_code == 409
-    wrong = {"handler_id": "HND-01", "approved": True, "reason": None}
-    gone = client.post("/api/rounds/1/decision", json=wrong | {"proposal_id": 9})
+    approval = "/api/agent/rounds/1/approval"
+    gone = client.post(approval, json={"proposal_id": 9})
     assert gone.status_code == 409
     assert client.post("/api/rounds/1/verdict").status_code == 409
-    client.post("/api/rounds/1/decision", json=wrong | {"proposal_id": 1})
+    client.post(approval, json={"proposal_id": 1})
     early = client.post("/api/rounds/1/verdict").json()["detail"]
     assert early == "Version 2 is still being evaluated"
     assert client.post("/api/rounds/1/proposals", json=allowed).status_code == 409

@@ -169,6 +169,7 @@ rounds = Table(
     Column("why", String),
     Column("started_by", ForeignKey("handlers.handler_id"), nullable=False),
     Column("started_at", String, nullable=False),
+    Column("heard_at", String, nullable=False),
     Column("finished_at", String),
     Column("why_stopped", String),
 )
@@ -269,6 +270,7 @@ runs = Table(
     Column("round_id", ForeignKey("rounds.round_id"), index=True),
     Column("status", String, nullable=False),
     Column("started_at", String, nullable=False),
+    Column("heard_at", String, nullable=False),
     Column("finished_at", String),
     Column("why_stopped", String),
 )
@@ -313,3 +315,5 @@ model_calls = Table(
     Column("tokens_out", Integer, nullable=False),
     Column("cost", Float, nullable=False),
 )
+# One row, which a request that starts the agent's work holds while it checks.
+turns = Table("turns", metadata, Column("turn_id", Integer, primary_key=True))
