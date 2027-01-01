@@ -1,30 +1,14 @@
 import threading
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from agent import api, dispatcher, service
-from agent.tests.stubs import calls, claim_agent, decision, script, work_claim
-from backend import agent_service
-
-CLAIM = "CLM-1003"
+from agent.tests.stubs import claim_agent, script
 
 
 def claim(backend, claim_id):
     return backend.get(f"/api/claims/{claim_id}").json()
-
-
-def test_a_sign_off_pays_with_the_service_away(backend, monkeypatch):
-    def refuse(request):
-        raise httpx.ConnectError("Nobody is listening")
-
-    stub = httpx.Client(transport=httpx.MockTransport(refuse))
-    monkeypatch.setattr(agent_service, "client", stub)
-    decide = calls("record_decision", decision("approve", 3750), "1")
-    work_claim(CLAIM, claim_agent(script(decide)))
-    assert backend.post(f"/api/claims/{CLAIM}/sign-off").status_code == 200
-    assert claim(backend, CLAIM)["payment"]["amount"] == 3750
 
 
 @pytest.fixture

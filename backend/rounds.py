@@ -95,8 +95,8 @@ def load_round(db: Connection, round_id: int) -> RowMapping:
 
 def lock_open(db: Connection, round_id: int) -> RowMapping:
     """Read a round to change it, holding others off, or refuse once it is over."""
-    held = select(rounds.c.round_id).where(rounds.c.round_id == round_id)
-    db.execute(held.with_for_update())
+    # As in claims.py, an update that changes nothing holds it on either database.
+    change_round(db, round_id, thread_id=rounds.c.thread_id)
     row = load_round(db, round_id)
     if row["status"] != "open":
         raise HTTPException(409, f"Round {round_id} is {row['status']}")

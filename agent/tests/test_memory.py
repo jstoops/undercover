@@ -2,17 +2,15 @@
 
 import json
 import logging
-from datetime import UTC, datetime
-from typing import Any
 
 import pytest
 from botocore.exceptions import EndpointConnectionError
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.store.base import BaseStore, PutOp, SearchItem, SearchOp
 
 from agent import api, harness, memory
 from agent.tests.stubs import (
+    StandInStore,
     calls,
     claim_agent,
     decision,
@@ -22,41 +20,7 @@ from agent.tests.stubs import (
 )
 
 CLAIM, CUSTOMER = "CLM-1001", "CUS-3001"
-WHEN = datetime(2026, 12, 30, tzinfo=UTC)
 AWAY = EndpointConnectionError(endpoint_url="https://memory.test")
-
-
-class StandInStore(BaseStore):
-    """Keeps what is saved, and finds the memories it is given, or fails."""
-
-    def __init__(self, found=(), error=None):
-        self.found, self.error = list(found), error
-        self.saved, self.searched = [], []
-
-    def batch(self, ops) -> list[Any]:
-        return [self.answer(op) for op in ops]
-
-    async def abatch(self, ops) -> list[Any]:
-        return self.batch(ops)
-
-    def answer(self, op):
-        if self.error:
-            raise self.error
-        if isinstance(op, PutOp) and op.value:
-            self.saved.append((op.namespace, op.value["message"]))
-            return None
-        assert isinstance(op, SearchOp)
-        self.searched.append((op.namespace_prefix, op.query))
-        return [
-            SearchItem(
-                namespace=op.namespace_prefix,
-                key=str(number),
-                value={"content": text, "namespaces": [path]},
-                created_at=WHEN,
-                updated_at=WHEN,
-            )
-            for number, (path, text) in enumerate(self.found)
-        ]
 
 
 def decide(kind="approve", payout=420):
@@ -92,11 +56,11 @@ def test_a_decided_claim_is_saved_as_two_events(backend):
     ]
 
 
-def test_an_approval_that_waits_for_a_handler_is_saved(backend):
+def test_an_approval_that_waits_for_a_handler_isnt_saved_yet(backend):
     store = StandInStore()
     work_claim(CLAIM, claim_agent(script(decide(payout=1500)), store=store))
     assert api.get_claim(CLAIM)["status"] == "waiting_for_sign_off"
-    assert len(store.saved) == 2
+    assert store.saved == []
 
 
 def test_a_claim_with_no_decision_of_the_agents_isnt_saved(backend):
@@ -159,7 +123,7 @@ def test_a_memory_that_cant_be_reached_stops_nothing(backend, caplog):
     assert steps(backend, "memory_save") == []
 
 
-def test_a_claim_carried_on_isnt_saved_again(backend, monkeypatch):
+def test_a_claim_is_saved_once_it_is_paid(backend, monkeypatch):
     def stop(**arguments):
         raise KeyboardInterrupt
 
@@ -168,7 +132,7 @@ def test_a_claim_carried_on_isnt_saved_again(backend, monkeypatch):
         stopped.setattr(api, "pay_claim", stop)
         with pytest.raises(KeyboardInterrupt):
             work_claim(CLAIM, claim_agent(script(decide()), saver, store=store))
-    assert len(store.saved) == 2
+    assert store.saved == []
     line = work_claim(CLAIM, claim_agent(script(), saver, store=store))
     assert line == "CLM-1001: approve $420.00, paid"
     assert len(store.saved) == 2

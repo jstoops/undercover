@@ -1,5 +1,6 @@
 """The agent's service: the backend's calls to it, to start work."""
 
+import logging
 import os
 from typing import Any
 
@@ -12,6 +13,7 @@ DEFAULT_ADDRESS = "http://127.0.0.1:8002"
 TIMEOUT = 15
 
 client = httpx.Client(timeout=TIMEOUT)
+logger = logging.getLogger(__name__)
 
 
 def post(path: str, body: dict[str, Any]) -> httpx.Response:
@@ -57,3 +59,16 @@ def reject(round_id: int, proposal_id: int, handler_id: str, reason: str) -> Non
     """Pass a handler's rejection of a proposal, with the reason, to the service."""
     given = {"proposal_id": proposal_id, "handler_id": handler_id}
     ask(f"/rounds/{round_id}/rejection", given | {"reason": reason})
+
+
+def resume_claim(claim_id: str) -> None:
+    """Ask the service to carry on a claim that a handler has answered.
+
+    The handler's answer stands whatever happens, so a failure is only logged.
+    """
+    try:
+        ask(f"/claims/{claim_id}/resume", {})
+    except HTTPException as error:
+        logger.warning("The agent didn't resume %s: %s", claim_id, error.detail)
+    except httpx.HTTPError as error:
+        logger.warning("The agent didn't resume %s: %r", claim_id, error)

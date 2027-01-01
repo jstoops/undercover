@@ -2,7 +2,7 @@
 
 import json
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -83,6 +83,23 @@ async def get_db() -> AsyncIterator[Connection]:
             yield connection
         finally:
             await run_in_threadpool(connection.close)
+
+
+async def on_own_connection[*Given, T](
+    work: Callable[[Connection, *Given], T], *given: *Given
+) -> T:
+    """Do one piece of work on a connection of its own, and let go of it at once.
+
+    It is for a request that has more to do once it has used the database, such as
+    asking the agent for something, so that waiting for it holds no connection.
+    """
+
+    def run() -> T:
+        with engine().connect() as connection:
+            return work(connection, *given)
+
+    async with limiter():
+        return await run_in_threadpool(run)
 
 
 def get_statement_db(db: "Db") -> Connection:

@@ -35,11 +35,12 @@ from langfuse.langchain import CallbackHandler
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolInvocationError
 from langgraph.runtime import get_runtime
 from langgraph.store.base import BaseStore
-from langgraph.types import RetryPolicy
+from langgraph.types import Command, RetryPolicy, interrupt
 from openai import APIStatusError
 from psycopg import Connection
 from psycopg.rows import DictRow, dict_row
@@ -209,6 +210,11 @@ def remember(state: ClaimState, config: RunnableConfig) -> None:
         record(state, config, "memory_save", "", tools.as_text(saved))
 
 
+def wait_for_sign_off(state: ClaimState) -> None:
+    """Pause until a handler answers. The check that follows reads what they said."""
+    interrupt({"claim_id": state["claim_id"], "payout": state["payout"]})
+
+
 def pay(state: ClaimState, config: RunnableConfig) -> None:
     """Pay the claim; the backend pays it once, however often this runs.
 
@@ -236,6 +242,12 @@ def last_calls(state: ClaimState) -> list[str]:
     return [call["name"] for call in replies[-1].tool_calls]
 
 
+def calls_made(state: ClaimState) -> int:
+    """Count the model's calls since it was last asked to decide the claim."""
+    kinds = [message.type for message in reversed(state["messages"])]
+    return kinds[: kinds.index("human")].count("ai")
+
+
 def after_agent(state: ClaimState) -> str:
     """Run the tools the model asked for, or stop when it asked for none."""
     return "tools" if last_calls(state) else END
@@ -247,14 +259,13 @@ def after_tools(state: ClaimState) -> str:
 
 
 def after_check(state: ClaimState) -> str:
-    """Remember a claim that is decided, or go back to the model."""
-    return "remember" if state["decision"] else "agent"
-
-
-def after_remember(state: ClaimState) -> str:
-    """Pay an approval, unless it waits for a handler, whose sign-off pays it."""
-    held = state["status"] == "waiting_for_sign_off"
-    return "pay" if state["decision"] == "approve" and not held else END
+    """Choose what a claim needs next, from where the backend says it stands."""
+    if state["status"] == "waiting_for_sign_off" and state["can_pause"]:
+        return "wait_for_sign_off"
+    if state["decision"] is None:
+        return "agent"
+    unpaid = state["decision"] == "approve" and state["status"] == "in_progress"
+    return "pay" if unpaid else "remember"
 
 
 def with_retries(model: Runnable[Any, Any]) -> Runnable[Any, Any]:
@@ -304,7 +315,7 @@ def claim_graph(
 
     def agent(state: ClaimState, config: RunnableConfig) -> dict[str, Any]:
         """Call the model with the conversation so far, and record its reply."""
-        calls = sum(isinstance(message, AIMessage) for message in state["messages"])
+        calls = calls_made(state)
         if calls >= MODEL_CALL_LIMIT:
             raise RuntimeError(f"The agent reached its limit of {calls} model calls")
         with spending_refusals():
@@ -331,16 +342,19 @@ def claim_graph(
     builder.add_node("agent", agent)
     builder.add_node("tools", run_tools)
     builder.add_node("check", check)
-    builder.add_node("remember", remember)
     builder.add_node("pay", pay)
+    builder.add_node("wait_for_sign_off", wait_for_sign_off)
+    builder.add_node("remember", remember)
     builder.add_edge(START, "screen")
     builder.add_conditional_edges("screen", after_screen, ["refer", "agent"])
     builder.add_edge("refer", END)
     builder.add_conditional_edges("agent", after_agent, ["tools", END])
     builder.add_conditional_edges("tools", after_tools, ["check", "agent"])
-    builder.add_conditional_edges("check", after_check, ["agent", "remember"])
-    builder.add_conditional_edges("remember", after_remember, ["pay", END])
-    builder.add_edge("pay", END)
+    nexts = ["agent", "pay", "wait_for_sign_off", "remember"]
+    builder.add_conditional_edges("check", after_check, nexts)
+    builder.add_edge("pay", "check")
+    builder.add_edge("wait_for_sign_off", "check")
+    builder.add_edge("remember", END)
     return builder
 
 
@@ -431,15 +445,25 @@ class ClaimAgent:
             print(f"{refused.detail}, so there is nothing to do", flush=True)
             return None
 
+    def take_answer(self, claim_id: str) -> api.Json:
+        """Return a paused claim that a handler has answered, or refuse with why not."""
+        claim = api.get_claim(claim_id)
+        paused = claim["thread_id"] and self.open_thread(claim, None).is_paused()
+        if not paused:
+            raise api.Refused(f"Claim {claim_id} isn't paused")
+        if claim["status"] != "decided":
+            raise api.Refused(f"No handler has answered on claim {claim_id} yet")
+        return claim
+
     def work(self, claim: api.Json, run: api.Json | None) -> bool:
         """Run a claim's thread as far as it goes, print a line and settle a failure."""
         claim_id, thread_id = claim["claim_id"], claim["thread_id"]
-        error = None
+        error, paused = None, False
         # Before the try: with no AWS credentials, no claim could be worked.
         route = routes.choose()
         work_id = api.start_work(claim_id, run["run_id"] if run else None)
         try:
-            self.run_graph(claim, run, Work(work_id, route))
+            paused = self.open_thread(claim, run).run(Work(work_id, route))
         except (ModelRateLimitError, ModelTimeoutError, OutOfCredit):
             raise
         except Exception as raised:  # One bad claim must never stop the run.
@@ -447,7 +471,7 @@ class ClaimAgent:
         finally:
             api.finish_work(work_id)
         claim = api.get_claim(claim_id)
-        if claim["decision"]:
+        if claim["decision"] or paused:
             after = f", after an error: {error}" if error else ""
             print(outcome(claim) + after, flush=True)
         else:
@@ -458,8 +482,8 @@ class ClaimAgent:
             self.new_saver().delete_thread(thread_id)
         return claim["status"] == "waiting"
 
-    def run_graph(self, claim: api.Json, run: api.Json | None, work: Work) -> None:
-        """Run the graph on the claim's thread, traced in a session of its own."""
+    def open_thread(self, claim: api.Json, run: api.Json | None) -> "ClaimThread":
+        """Put a claim's thread on the graph, for the version its run or we use now."""
         claim_id, thread_id = claim["claim_id"], claim["thread_id"]
         metadata: api.Json = {"langfuse_session_id": f"{claim_id}-{thread_id}"}
         if run:
@@ -476,12 +500,35 @@ class ClaimAgent:
         graph = claim_graph(model, self.new_model, remembers=store is not None).compile(
             checkpointer=self.new_saver(), store=store
         )
-        saved = graph.get_state(config)
-        new = saved.created_at is None
-        given = first_input(claim, version) if new else None
+        return ClaimThread(graph, config, first_input(claim, version))
+
+
+@dataclass(frozen=True)
+class ClaimThread:
+    """One claim's thread on the graph: where it stands, and running it on."""
+
+    graph: CompiledStateGraph[Any, Any, Any, Any]
+    config: RunnableConfig
+    start: ClaimState
+
+    def is_paused(self) -> bool:
+        """Say whether the thread waits for a handler's answer."""
+        return bool(self.graph.get_state(self.config).interrupts)
+
+    def run(self, work: Work) -> bool:
+        """Run the thread from where it stands, and say whether it paused."""
+        saved = self.graph.get_state(self.config)
+        given: Any = None
+        if saved.interrupts:
+            given = Command(resume=True)
+        elif saved.created_at is None:
+            given = self.start
         # A clean context: under the dispatcher this would run as a child of its
         # worker, and Langfuse gives a session only to a top-level run.
-        Context().run(graph.invoke, given, config, context=work, durability="sync")
+        result = Context().run(
+            self.graph.invoke, given, self.config, context=work, durability="sync"
+        )
+        return "__interrupt__" in result
 
 
 def run_tags(run: api.Json) -> list[str]:
@@ -499,6 +546,7 @@ def first_input(claim: api.Json, version: api.Json) -> ClaimState:
         "policy_id": claim["policy_id"],
         "customer_id": claim["customer_id"],
         "version": version["version"],
+        "can_pause": claim["evaluation_id"] is None,
         "instructions_found": None,
         "status": claim["status"],
         "decision": None,

@@ -3,6 +3,7 @@
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import (
     ColumnElement,
     Connection,
@@ -15,8 +16,9 @@ from sqlalchemy import (
     update,
 )
 
+from backend import agent_service
 from backend.auth import AGENT_ONLY, AGENT_OR_HANDLER, HANDLER_ONLY, Senior
-from backend.db import Db, StatementDb, found, now, one
+from backend.db import Db, StatementDb, found, now, on_own_connection, one
 from backend.documents import version_in_force
 from backend.models import (
     RECORDS,
@@ -25,6 +27,7 @@ from backend.models import (
     Decision,
     DecisionInput,
     FailureInput,
+    Handler,
     PaymentInput,
     StartInput,
     Status,
@@ -127,9 +130,12 @@ def load_claim(db: Connection, claim_id: str) -> Claim:
 
 
 def lock_claim(db: Connection, claim_id: str) -> Claim:
-    """Read a claim to change it, holding others off until the transaction ends."""
-    held = select(claims.c.claim_id).where(claims.c.claim_id == claim_id)
-    db.execute(held.with_for_update())
+    """Read a claim to change it, holding others off until the transaction ends.
+
+    An update that changes nothing holds the claim on Postgres and SQLite alike, where
+    SQLite would ignore a SELECT ... FOR UPDATE.
+    """
+    db.execute(update_claim(claim_id).values(failures=claims.c.failures))
     return load_claim(db, claim_id)
 
 
@@ -360,9 +366,8 @@ def hold_payment(claim_id: str, db: Db) -> Claim:
         return load_claim(db, claim_id)
 
 
-@handler_routes.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
-def sign_off_claim(claim_id: str, handler: Senior, db: Db) -> Claim:
-    """Sign off a held payout as the signed-in handler, and pay it."""
+def sign_off(db: Connection, claim_id: str, handler: Handler) -> Claim:
+    """Record a handler's sign-off of a held payout, and pay it, in one transaction."""
     with db.begin():
         claim = lock_claim(db, claim_id)
         if claim.evaluation_id is not None:
@@ -376,3 +381,11 @@ def sign_off_claim(claim_id: str, handler: Senior, db: Db) -> Claim:
         db.execute(insert(sign_offs).values(signed))
         add_payment(db, claim_id, payout, signed_off_by=who, signed_off_at=when)
         return load_claim(db, claim_id)
+
+
+@handler_routes.post("/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
+async def sign_off_claim(claim_id: str, handler: Senior) -> Claim:
+    """Sign off a held payout as the signed-in handler, pay it, and tell the agent."""
+    claim = await on_own_connection(sign_off, claim_id, handler)
+    await run_in_threadpool(agent_service.resume_claim, claim_id)
+    return claim

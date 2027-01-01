@@ -11,10 +11,11 @@ from typing import Annotated, Any
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import Connection, RowMapping, select
 
-from backend.db import Db, one
+from backend.db import on_own_connection, one
 from backend.models import Handler
 from backend.tables import handlers
 
@@ -57,14 +58,19 @@ def read_token(token: str) -> dict[str, Any]:
         ) from error
 
 
-def signed_in(credentials: Credentials, db: Db) -> Handler:
+def find_handler(db: Connection, email: str) -> RowMapping | None:
+    """Read the handler with an email address, if there is one."""
+    once = db.execution_options(isolation_level="AUTOCOMMIT")
+    return one(once, select(handlers).where(handlers.c.email == email))
+
+
+async def signed_in(credentials: Credentials) -> Handler:
     """Return the handler who is signed in, or refuse the request."""
     if credentials is None:
         raise HTTPException(401, "Sign in first")
-    email = read_token(credentials.credentials)["email"]
-    # A transaction of its own, so the operation can still begin one.
-    with db.begin():
-        row = one(db, select(handlers).where(handlers.c.email == email))
+    said = await run_in_threadpool(read_token, credentials.credentials)
+    email = said["email"]
+    row = await on_own_connection(find_handler, email)
     if row is None:
         raise HTTPException(403, f"{email} isn't one of our claims handlers")
     return Handler.model_validate(dict(row))
@@ -90,10 +96,10 @@ def from_agent(right_key: HasKey) -> None:
         raise HTTPException(401, "This needs the agent's key in X-API-Key")
 
 
-def from_agent_or_handler(right_key: HasKey, credentials: Credentials, db: Db) -> None:
+async def from_agent_or_handler(right_key: HasKey, credentials: Credentials) -> None:
     """Refuse a request with neither the agent's key nor a handler's sign-in."""
     if not right_key:
-        signed_in(credentials, db)
+        await signed_in(credentials)
 
 
 AGENT_ONLY = [Depends(from_agent)]

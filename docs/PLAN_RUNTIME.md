@@ -162,16 +162,18 @@ The dashboard's paths for starting work don't change. The claim agent's API docu
 
 **Success criteria**
 
-- [ ] An approval over the limit pauses: its thread has one interrupt waiting, its status is waiting for sign-off, and its run counts it as handled
-- [ ] A payment the Gateway refuses pauses the same way, and so does one caught by a limit that fell
-- [ ] An evaluation's copy over the limit doesn't pause, and its saved progress is cleared
-- [ ] A resume after a sign-off, from a second claim agent on the same saver, ends the work and saves the claim once to a stand-in memory, with no model call and no payment by the agent
-- [ ] An approval within the limit is paid and then saved once. A failed save leaves the payment as it is
-- [ ] `resume_claim` refuses, with the reason, a claim that is waiting, decided without a pause, or paused with no answer yet
-- [ ] A sign-off answers with the paid claim when the agent is away, refuses, or times out, and logs one warning
-- [ ] Two sign-offs at the same moment pay once, and the second gets a 409
-- [ ] A test with a limit of one connection signs off while the agent's call reads from the app
-- [ ] `npm run check` passes
+- [x] An approval over the limit pauses: its thread has one interrupt waiting, its status is waiting for sign-off, and its run counts it as handled
+- [x] A payment the Gateway refuses pauses the same way, and so does one caught by a limit that fell
+- [x] An evaluation's copy over the limit doesn't pause, and its saved progress is cleared
+- [x] A resume after a sign-off, from a second claim agent on the same saver, ends the work and saves the claim once to a stand-in memory, with no model call and no payment by the agent
+- [x] An approval within the limit is paid and then saved once. A failed save leaves the payment as it is
+- [x] `resume_claim` refuses, with the reason, a claim that is waiting, decided without a pause, or paused with no answer yet
+- [x] A sign-off answers with the paid claim when the agent is away, refuses, or times out, and logs one warning
+- [x] Two sign-offs at the same moment pay once, and the second gets a 409
+- [x] A test with a limit of one connection signs off while the agent's call reads from the app
+- [x] `npm run check` passes
+
+**As built:** the pause says nothing of the answer. `check` runs again after it, and after a payment, and reads where the claim stands, so every fact about a claim reaches the graph in one place. Whether a claim can pause is in the graph's state. The connection helper is `on_own_connection` in `db.py`.
 
 ## Phase 2: Sign off or send back
 

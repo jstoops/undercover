@@ -4,8 +4,10 @@ import contextlib
 import io
 import json
 import re
+from datetime import UTC, datetime
 from typing import Any
 
+from fastapi.testclient import TestClient
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -13,11 +15,14 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.store.base import BaseStore, PutOp, SearchItem, SearchOp
 
-from agent import harness
+from agent import harness, service
+from backend import agent_service
 from backend.tests.stubs import calculated
 
 REASON = "The delay was over the waiting period. The receipts total $420.00."
+WHEN = datetime(2026, 12, 30, tzinfo=UTC)
 
 
 def metered_message(message, tokens_in=100, tokens_out=20, cost=0.001):
@@ -121,6 +126,39 @@ class Trace(BaseCallbackHandler):
             self.sessions[found.get("langfuse_session_id")] = tags
 
 
+class StandInStore(BaseStore):
+    """Keeps what is saved, and finds the memories it is given, or fails."""
+
+    def __init__(self, found=(), error=None):
+        self.found, self.error = list(found), error
+        self.saved, self.searched = [], []
+
+    def batch(self, ops) -> list[Any]:
+        return [self.answer(op) for op in ops]
+
+    async def abatch(self, ops) -> list[Any]:
+        return self.batch(ops)
+
+    def answer(self, op):
+        if self.error:
+            raise self.error
+        if isinstance(op, PutOp) and op.value:
+            self.saved.append((op.namespace, op.value["message"]))
+            return None
+        assert isinstance(op, SearchOp)
+        self.searched.append((op.namespace_prefix, op.query))
+        return [
+            SearchItem(
+                namespace=op.namespace_prefix,
+                key=str(number),
+                value={"content": text, "namespaces": [path]},
+                created_at=WHEN,
+                updated_at=WHEN,
+            )
+            for number, (path, text) in enumerate(self.found)
+        ]
+
+
 def claim_agent(model, saver=None, callbacks=(), store=None):
     """The claim agent on a stub model; two with one saver are two processes."""
     kept = saver or InMemorySaver()
@@ -130,6 +168,13 @@ def claim_agent(model, saver=None, callbacks=(), store=None):
         callbacks=list(callbacks),
         store=store,
     )
+
+
+def reach(claims, monkeypatch):
+    """Have the backend reach an agent that runs on these claim agents."""
+    agent = TestClient(service.create_app(claims))
+    monkeypatch.setattr(agent_service, "client", agent)
+    return agent
 
 
 def work_claim(claim_id, claims):

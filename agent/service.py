@@ -179,6 +179,16 @@ def create_app(claims: harness.ClaimAgent) -> FastAPI:
         desk.answer(round_id, given, given.reason, background)
         return given
 
+    @app.post("/claims/{claim_id}/resume", operation_id="resume_claim", status_code=202)
+    def resume_claim(claim_id: str, background: BackgroundTasks) -> dict[str, str]:
+        """Carry on a claim that a handler has answered, beside anything else."""
+        try:
+            claim = claims.take_answer(claim_id)
+        except api.Refused as refused:
+            raise HTTPException(409, refused.detail) from refused
+        background.add_task(claims.work, claim, None)
+        return {"claim_id": claim_id}
+
     return app
 
 

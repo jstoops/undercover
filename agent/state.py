@@ -17,6 +17,7 @@ class ClaimState(TypedDict):
     policy_id: str
     customer_id: str
     version: int  # The version whose instructions the thread began with.
+    can_pause: bool  # Nobody signs off an evaluation's copy, so it never waits.
     instructions_found: str | None  # The security check's reason, when it found any.
     status: str
     decision: str | None
