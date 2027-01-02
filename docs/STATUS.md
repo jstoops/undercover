@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md`, the security changes from `docs/PLAN_SECURE.md`, the context layer from `docs/PLAN_CONTEXT.md` and the agent on AgentCore Runtime from `docs/PLAN_RUNTIME.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs in the context layer, decides its claim and pays it. Every decision record holds what claims manual section 14 asks for. A payout over $1,000 waits for a handler, who signs it off, which pays it, or sends it back with a note, and the agent decides again. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. The agent is an AgentCore app, which the app reaches on the laptop or on AgentCore Runtime. Nothing has run on Runtime yet: Lab 2 does that. Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
+The pilot from `docs/PLAN.md`, the harness from `docs/PLAN_HARNESS.md`, durable state from `docs/PLAN_DURABLE.md`, the swarm from `docs/PLAN_SWARM.md`, the self-improvement from `docs/PLAN_IMPROVE.md`, the security changes from `docs/PLAN_SECURE.md`, the context layer from `docs/PLAN_CONTEXT.md` and the agent on AgentCore Runtime from `docs/PLAN_RUNTIME.md` are built. A dispatcher with no model works the queue with up to 25 claim agents at once. A security check first reads each claim for hidden instructions, and refers one that has some. The claim agent then looks up what it needs in the context layer, decides its claim and pays it. Every decision record holds what claims manual section 14 asks for. A payout over $1,000 waits for a handler, who signs it off, which pays it, or sends it back with a note, and the agent decides again. Every request needs the agent's key or a handler's sign-in, and the app is ready to deploy to AWS Lambda. The agent is an AgentCore app, which the app reaches on the laptop or on AgentCore Runtime. It has run on both (see "On AWS" below). Work that is stopped partway carries on in the next dispatch. Evaluations score the agent against our handlers' decisions, on a Scoreboard page, and a judge grades how it explains each one. An improver proposes new versions of the agent's instructions, model and effort in rounds. A senior handler approves each one, and our rule keeps it or rolls it back after testing. Handlers sign in. Our records and the agent's progress are on Supabase, and each claim is traced in Langfuse.
 
 After the harness build, a code review (`docs/HUMAN_REVIEW_HARNESS.md`) found problems in the code and the instructions:
 
@@ -253,7 +253,10 @@ The dictionary is data governance's, so these are for you to pass on to them.
 - **An agent that loses touch for five minutes but is still alive**, such as on a laptop that slept, can go on working beside the next dispatch. The app still allows one decision and one payment for each claim.
 - **A round that a handler stops** lets the claims in hand finish, so a new dispatch can start beside them for a few seconds.
 - **A reload of the agent on Windows**: when a file changes in `npm run dev`, uvicorn's reloader doesn't get its signal through to the agent on the Windows build we tested (26300), so the old code can keep running. An idle app of any kind does the same. Press Ctrl-C and start it again. To test it in your own terminal, see "Testing a reload and Ctrl-C on Windows" below.
-- **Nothing has run on AgentCore Runtime yet.** The tests use stand-ins for it and for AgentCore Identity.
+- **The dashboard doesn't ask again after a 429.** Only the agent does. While a run keeps our AWS account at its limit of Lambda calls, a page can show an error for a few seconds, until it is loaded again or refreshes itself.
+- **An evaluation's claim that is left in progress is never carried on**, since no dispatch works copies. It counts as a referral, which lowers the score, and the evaluation still says finished. Look for claims with no decision before trusting a score.
+- **The app needs `OPENROUTER_API_KEY` to finish an evaluation.** Without it the judge raises an error, and the evaluation stops with its claims decided but not graded.
+- **The tests use stand-ins** for AgentCore Runtime, AgentCore Identity and the Gateway, so a change to how the agent reaches them needs a run on AWS.
 
 ### Testing a reload and Ctrl-C on Windows
 
@@ -486,3 +489,25 @@ The live runs on December 31, 2026, with version 1 on GPT-6 Luna at `low`, after
 - Ctrl-C stops all four parts of `npm run dev` on Windows in 2 seconds and frees their ports.
 - `runtime/main.py`, with only the `runtime` group's packages, answers the health check. The first try failed, because `.env` has Langfuse's keys and the group leaves Langfuse out. Tracing is now off without the package.
 - The live runs cost about $0.065.
+
+### On AWS, with the agent on AgentCore Runtime
+
+The live runs of Lab 2 on January 1, 2027 (January 2 in UTC, as the logs have it), with GPT-6 Luna at `low`. The app and the context layer were on Lambda, and the tools and payments went through the real Gateway. Our account allowed 10 Lambda calls at once throughout.
+
+What went wrong, and what changed:
+
+- **A 429 from Lambda failed claims.** The agent took it for a refusal from the app, and failed with `KeyError('detail')`. At N=25, 17 of 26 claims never started, and at N=5, 20 were left for a handler. Through the Gateway, the model was told that the context layer had refused. The agent now makes the call again, and a claim that still finds no room waits for the dispatcher with no failure counted.
+- **Three claims found no AWS credentials** (`NoCredentialsError`) as an evaluation at N=25 started, and went undecided. Each claim agent looked them up for itself. We think some of those lookups timed out, but the logs don't say. The claim agents now share one signature, and a lookup is tried up to 3 times. It hasn't happened since, in two runs at N=25.
+- **An evaluation stopped before its grades**, because the app on Lambda had no `OPENROUTER_API_KEY` for the judge. The lab's settings for the app leave it out.
+
+With both changes to the agent in place:
+
+| Run                         | Claims decided | Failures | Time  | Cost   |
+| --------------------------- | -------------- | -------- | ----- | ------ |
+| Dispatch at N=25            | 26 of 26       | 0        | 108 s | $0.029 |
+| Evaluation set at N=25      | 25 of 25       | 0        | 103 s | $0.026 |
+| Evaluation set at N=5       | 25 of 25       | 0        | 147 s | $0.029 |
+
+- Lambda turned away about 1,500 calls in that dispatch and 1,300 in the evaluation at N=25, and every one got through in the end.
+- A round of improvement at N=5 had two proposals rejected and the third approved. Version 2 rose from 80% to 92% accuracy on the evaluation set but fell from 82% to 78% on the held-out set, so our rule rolled it back. The improver's new recipe was approved.
+- Version 1 scored 80% and then 88% accuracy on the same evaluation set, so a difference of that size between two runs is noise.

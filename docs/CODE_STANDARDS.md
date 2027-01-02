@@ -47,6 +47,7 @@ Code is written to be read and reviewed by a person, as a pull request. These ru
 - **The dispatcher (LangGraph 1.x):**
   - It has no model and saves nothing: each claim saves its own progress, on its own thread.
   - Retries go to the worker's `RetryPolicy`, and its `error_handler` keeps one claim's error from stopping the others.
+- **A call that AWS has no room for** (a 429) is not a refusal. Both ways to the app and the context layer on AWS, `api.call` and `Gateway.call`, raise `api.Busy` for it and make the call again through `api.ask_again`, the one place that sets the waits. It never counts as a claim's failure.
 - **The improver (LangChain 1.x `create_agent`):**
   - It only ever proposes. Only `record_review` in `backend/rounds.py` makes a version, from the text a handler saw and approved.
   - What it is allowed to do is in the backend and its middleware, never only in its instructions or its recipe.
