@@ -3,9 +3,12 @@
 import json
 import re
 from collections.abc import Generator
+from functools import cache
+from threading import Lock
 from typing import Any
 
 import boto3
+import botocore.session
 import httpx
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
@@ -24,6 +27,9 @@ BUSY = re.compile(
     r"API request failed with status: 429|returned HTTP 429|statusCode=429"
 )
 POLICY_REFUSAL = "Tool Execution Denied"
+# On Runtime the credentials may come from a service that boto3 asks only once.
+CREDENTIAL_TRIES = 3
+looking_up = Lock()
 
 
 class Signature(httpx.Auth):
@@ -32,7 +38,9 @@ class Signature(httpx.Auth):
     requires_request_body = True
 
     def __init__(self) -> None:
-        session = boto3.Session()
+        settings = botocore.session.Session()
+        settings.set_config_variable("metadata_service_num_attempts", CREDENTIAL_TRIES)
+        session = boto3.Session(botocore_session=settings)
         credentials = session.get_credentials()
         if credentials is None:
             raise NoCredentialsError
@@ -59,12 +67,28 @@ class Signature(httpx.Auth):
         yield request
 
 
+@cache
+def make_signature() -> Signature:
+    """Make the one signature, or raise when there are no credentials, to ask again."""
+    return Signature()
+
+
+def shared_signature() -> Signature:
+    """Return the signature that every claim agent shares.
+
+    Claim agents that start together would otherwise each look up the credentials at
+    once. The lock has the first look them up, while the others wait for its answer.
+    """
+    with looking_up:
+        return make_signature()
+
+
 class Gateway:
     """Calls each layer's tools through the Gateway, whose Policy may refuse one."""
 
     def __init__(self, url: str) -> None:
         self.url = url
-        self.signature = Signature()
+        self.signature = shared_signature()
 
     @api.ask_again.wraps
     def call(self, name: str, arguments: api.Json) -> mcp_calls.Answer:

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from tenacity import wait_none
 
 from agent import api, dispatcher, harness
+from agent import gateway as gateway_route
 from agent.tests.servers import StandInGateway, serve
 from backend.main import app
 from context.server import build_server
@@ -57,6 +58,12 @@ def context_layer(monkeypatch):
     with serve(build_server(None).streamable_http_app()) as address:
         monkeypatch.setenv("UNDERCOVER_CONTEXT", f"{address}/mcp")
         yield
+
+
+@pytest.fixture(autouse=True)
+def new_signature():
+    """Have each test look up AWS's credentials for itself."""
+    gateway_route.make_signature.cache_clear()
 
 
 @pytest.fixture

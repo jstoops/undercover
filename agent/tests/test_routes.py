@@ -3,7 +3,9 @@
 import asyncio
 import json
 import os
+import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -12,6 +14,7 @@ from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent import api, routes
+from agent import gateway as gateway_route
 from agent.direct import Direct
 from agent.gateway import Gateway
 from agent.tests.servers import answered, read
@@ -261,6 +264,31 @@ def test_the_gateway_needs_aws_credentials(gateway, backend, monkeypatch):
     with pytest.raises(NoCredentialsError):
         work_claim("CLM-1001", claim_agent(approve(420)))
     assert claim(backend)["failures"] == 0
+
+
+def test_claim_agents_that_start_together_look_up_the_credentials_once(
+    aws, monkeypatch
+):
+    looked_up, real = [], gateway_route.Signature
+
+    def look_up():
+        looked_up.append(1)
+        time.sleep(0.05)
+        return real()
+
+    monkeypatch.setattr(gateway_route, "Signature", look_up)
+    with ThreadPoolExecutor(25) as pool:
+        made = list(pool.map(Gateway, ["https://gateway.test/mcp"] * 25))
+    assert len(looked_up) == 1
+    assert len({id(route.signature) for route in made}) == 1
+
+
+def test_credentials_that_were_missing_are_looked_up_again(aws, monkeypatch):
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID")
+    with pytest.raises(NoCredentialsError):
+        Gateway("https://gateway.test/mcp")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "a-false-key")
+    assert Gateway("https://gateway.test/mcp").signature.credentials
 
 
 def test_the_apps_address_is_read_for_each_call(backend, monkeypatch):
