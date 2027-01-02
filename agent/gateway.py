@@ -18,6 +18,11 @@ SERVICE = "bedrock-agentcore"
 APP, CONTEXT = "undercover-app", "undercover-context"
 # How the Gateway words an answer from the app that isn't a success.
 APP_ERROR = re.compile(r"API request failed with status: (\d+) - (.*)", re.DOTALL)
+# How the Gateway words a 429 from Lambda: from the app, then from the context layer as
+# it opens a session and as it calls the tool.
+BUSY = re.compile(
+    r"API request failed with status: 429|returned HTTP 429|statusCode=429"
+)
 POLICY_REFUSAL = "Tool Execution Denied"
 
 
@@ -61,14 +66,21 @@ class Gateway:
         self.url = url
         self.signature = Signature()
 
+    @api.ask_again.wraps
     def call(self, name: str, arguments: api.Json) -> mcp_calls.Answer:
-        """Call a tool, or raise the refusal when the Policy forbids it."""
+        """Call a tool, or raise the refusal when the Policy forbids it.
+
+        A call that Lambda has no room for is made again, as in agent/api.py.
+        """
         try:
-            return mcp_calls.call_tool(self.url, name, arguments, self.signature)
+            answer = mcp_calls.call_tool(self.url, name, arguments, self.signature)
         except McpError as error:
             if error.error.message.startswith(POLICY_REFUSAL):
                 raise api.GatewayRefused(error.error.message) from error
             raise
+        if answer.failed and BUSY.search(answer.text):
+            raise api.Busy(f"AWS had no room for {name}")
+        return answer
 
     def call_app(self, operation: str, arguments: api.Json) -> Any:
         """Call one of the app's operations and return its answer."""

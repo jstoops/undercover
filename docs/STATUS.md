@@ -163,7 +163,7 @@ The context layer: data governance's seven files, whose content is theirs to cha
 
 The UnderCover Agent, in modules with one job each:
 
-- `api.py`: every call to the backend over HTTP, with its address (`UNDERCOVER_API`, or `http://127.0.0.1:8000`) and the key once. A refusal (a 4xx) raises `api.Refused` with the backend's reason.
+- `api.py`: every call to the backend over HTTP, with its address (`UNDERCOVER_API`, or `http://127.0.0.1:8000`) and the key once. A refusal (a 4xx) raises `api.Refused` with the backend's reason. A 429 from Lambda, when our AWS account has too many calls going at once, isn't a refusal: the call never ran, so it is made again up to 5 times over at most 15 seconds, and then raises `api.Busy`. `gateway.py` does the same with a 429 that the Gateway passes on.
 - `routes.py`: which route a claim's tools and payment take. With `UNDERCOVER_GATEWAY_URL` set it is the AgentCore Gateway (`gateway.py`), which signs each request and names each tool after its target, such as `undercover-app___get_claim`. Otherwise it is `direct.py`, which calls the app through `api.py` and the context layer at its own address. The bookkeeping and the security check always use `api.py`.
 - `mcp_calls.py`: calling one tool on an MCP server from the synchronous agent.
 - `tools.py`: the claim agent's twelve tools, each a thin layer over the route: `get_claim`, `get_policy`, `get_claim_history`, `calculate_payout` and `record_decision` from the app, and the context layer's seven. Those about the claim take its id, its policy and its customer from the graph, so the model can't name another's.
@@ -201,7 +201,7 @@ The claim agent works one claim. It is a LangGraph graph (`harness.claim_graph`)
 The dispatcher (`dispatcher.work_run(run, claims)`) is a LangGraph graph with no model, as in `labs/week2day4.ipynb`. `list_claims` reads the run's claims, `fan_out` sends each to a worker, and `max_concurrency` keeps to N.
 
 - The worker calls `run_claim`, for a dispatch and an evaluation alike, and calls it again if the claim failed and went back to the queue. The backend leaves a claim that fails twice for a handler.
-- A rate limit or a timeout waits about 10, 20 and then 40 seconds and carries on, on the same thread and as the same attempt. When the waits run out, or a backend call fails outright, the claim stays as it is for the next dispatch, and the others go on.
+- A rate limit, a timeout or `api.Busy` waits about 10, 20 and then 40 seconds and carries on, on the same thread and as the same attempt. When the waits run out, or a backend call fails outright, the claim stays as it is for the next dispatch, and the others go on.
 - This needs LangGraph 1.2.21 or later. Before that, an error the worker's `error_handler` had handled was still raised at the end.
 
 The instructions (`backend/instructions/claim.md`) are written from the policy wording and the claims manual alone, never from the handlers' decisions. They give the agent its goal, what it has to work with and the rules it must keep, and leave the steps to the agent.

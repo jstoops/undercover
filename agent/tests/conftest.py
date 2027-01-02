@@ -2,6 +2,7 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
+from tenacity import wait_none
 
 from agent import api, dispatcher, harness
 from agent.tests.servers import StandInGateway, serve
@@ -26,6 +27,7 @@ AWS = {
 def no_retry_waits(monkeypatch):
     monkeypatch.setattr(harness, "RETRY_DELAY", 0)
     monkeypatch.setattr(dispatcher, "FIRST_WAIT", 0)
+    monkeypatch.setattr(api.ask_again, "wait", wait_none())
 
 
 @pytest.fixture(autouse=True)

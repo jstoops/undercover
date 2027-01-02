@@ -449,8 +449,8 @@ class ClaimAgent:
         """Carry on a claim in progress or start a waiting one, in a run or none.
 
         Return whether the claim failed and went back to the queue for another try. A
-        rate limit or a timeout is raised, for the caller to wait and carry on, and
-        so is OutOfCredit, for the caller to stop.
+        rate limit, a timeout or Busy is raised, for the caller to wait and carry on,
+        and so is OutOfCredit, for the caller to stop.
         """
         claim = self.pick_up(claim_id)
         return claim is not None and self.work(claim, run)
@@ -491,7 +491,7 @@ class ClaimAgent:
         work_id = api.start_work(claim_id, run["run_id"] if run else None)
         try:
             paused = self.open_thread(claim, run).run(Work(work_id, route))
-        except (ModelRateLimitError, ModelTimeoutError, OutOfCredit):
+        except (ModelRateLimitError, ModelTimeoutError, api.Busy, OutOfCredit):
             raise
         except Exception as raised:  # One bad claim must never stop the run.
             error = f"{type(raised).__name__}: {raised}"[:300]

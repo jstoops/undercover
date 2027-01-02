@@ -4,6 +4,12 @@ import os
 from typing import Any, Literal
 
 import httpx
+from tenacity import (
+    Retrying,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_random_exponential,
+)
 
 LAPTOP = "http://127.0.0.1:8000"
 TIMEOUT = 30
@@ -64,6 +70,21 @@ class GatewayRefused(Refused):
     by = "gateway"
 
 
+class Busy(Exception):
+    """AWS had no room for a call, which never ran, so it is safe to ask again."""
+
+
+# Lambda answers 429 when our account has too many calls going at once. The waits are
+# random, so claim agents turned away together don't all come back together. They come
+# to 15 seconds at most, since the app waits for its answer while we take its work.
+ask_again = Retrying(
+    retry=retry_if_exception_type(Busy),
+    wait=wait_random_exponential(multiplier=0.5),
+    stop=stop_after_attempt(6),
+    reraise=True,
+)
+
+
 class MissingKey(Exception):
     """The agent has no key, so the app would refuse everything it asks."""
 
@@ -75,6 +96,8 @@ def is_refusal(status: int) -> bool:
 
 def refusal_text(answer: Json) -> str:
     """Return why the app refused, with its list of wrong inputs as one sentence."""
+    if "detail" not in answer:
+        raise RuntimeError(f"The refusal isn't the app's own: {answer}")
     detail = answer["detail"]
     if isinstance(detail, str):
         return detail
@@ -99,14 +122,18 @@ def key() -> str:
     return value
 
 
+@ask_again.wraps
 def call(method: str, path: str, body: Json | None = None) -> Any:
     """Call the backend and return its reply, or raise Refused when it says no.
 
     The address and the key are read for each request, since .env may load after this
-    module. A wrong key stops the work rather than being a refusal.
+    module. A wrong key stops the work rather than being a refusal. A call that AWS
+    has no room for is made again, and raises Busy when there is still none.
     """
     headers = {"X-API-Key": key()}
     response = client.request(method, address() + path, json=body, headers=headers)
+    if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
+        raise Busy(f"AWS had no room for {method} {path}")
     if is_refusal(response.status_code):
         raise Refused(refusal_text(response.json()))
     return response.raise_for_status().json()

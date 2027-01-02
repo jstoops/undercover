@@ -3553,6 +3553,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "requests" },
     { name = "sqlalchemy" },
+    { name = "tenacity" },
     { name = "tqdm" },
     { name = "uvicorn" },
 ]
@@ -3581,6 +3582,7 @@ runtime = [
     { name = "mcp" },
     { name = "psycopg", extra = ["binary"] },
     { name = "psycopg-pool" },
+    { name = "tenacity" },
 ]
 server = [
     { name = "boto3" },
@@ -3628,6 +3630,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "sqlalchemy", specifier = ">=2.1.3" },
+    { name = "tenacity", specifier = ">=9.1.4" },
     { name = "tqdm", specifier = ">=4.70.1" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
@@ -3656,6 +3659,7 @@ runtime = [
     { name = "mcp", specifier = ">=1.30.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },
     { name = "psycopg-pool", specifier = ">=3.3.3" },
+    { name = "tenacity", specifier = ">=9.1.4" },
 ]
 server = [
     { name = "boto3", specifier = ">=1.43.108" },

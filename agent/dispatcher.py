@@ -70,7 +70,7 @@ def build(
     waits = RetryPolicy(
         max_attempts=TRIES,
         initial_interval=FIRST_WAIT,
-        retry_on=(ModelRateLimitError, ModelTimeoutError),
+        retry_on=(ModelRateLimitError, ModelTimeoutError, api.Busy),
     )
     builder = StateGraph(Dispatch)
     builder.add_node("list_claims", list_claims)
